@@ -42,11 +42,11 @@ import {
 	writeAgentAccessEnabled,
 } from "./agentAccess";
 import {
+	agentForDoc,
 	createOpenDocsTracker,
 	emitDecision,
 	emitHookEvent,
 	listPendingProposals,
-	agentForDoc,
 	type OpenDocsTracker,
 	resolveHookTarget,
 	sendEditsToAgent,

@@ -50,9 +50,10 @@ export function agentBarLabel(
 	return `${agent.name} (${agent.machine}) · last seen ${timeAgo(agent.heartbeatAt, now)}`;
 }
 
-export function sendToastMessage(
-	result: AgentHookSendResult,
-): { kind: "success" | "warning"; message: string } {
+export function sendToastMessage(result: AgentHookSendResult): {
+	kind: "success" | "warning";
+	message: string;
+} {
 	if (result.status === "unchanged")
 		return { kind: "success", message: "No edits since the agent's last look" };
 	const sent = `${result.changes} change${result.changes === 1 ? "" : "s"}`;

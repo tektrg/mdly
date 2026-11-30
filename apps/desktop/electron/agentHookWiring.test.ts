@@ -41,10 +41,12 @@ describe("agent hook wiring", () => {
 		expect(await sendEditsToAgent(target, "the quick fox")).toEqual({
 			status: "sent",
 			changes: 1,
+			webhook: { status: "none" },
 		});
 		expect(await sendEditsToAgent(target, "the slow fox")).toEqual({
 			status: "sent",
 			changes: 1,
+			webhook: { status: "none" },
 		});
 		expect(await sendEditsToAgent(target, "the slow fox")).toEqual({
 			status: "unchanged",
@@ -367,7 +369,10 @@ describe("send edits webhook", () => {
 				return new Response(null);
 			}) as unknown as typeof fetch,
 		});
-		expect(result).toMatchObject({ status: "sent", webhook: { status: "none" } });
+		expect(result).toMatchObject({
+			status: "sent",
+			webhook: { status: "none" },
+		});
 		expect(calls).toBe(0);
 	});
 

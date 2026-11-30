@@ -79,13 +79,19 @@ describe("AgentHookBar", () => {
 				<AgentHookBar path="/w/a.md" getMarkdown={() => ""} watchers={[]} />,
 			);
 		});
-		expect(container.querySelector('[data-testid="agent-hook-bar"]')).toBeNull();
+		expect(
+			container.querySelector('[data-testid="agent-hook-bar"]'),
+		).toBeNull();
 		expect(agentBarLabel([], null)).toBeNull();
 	});
 
 	it("toast text covers sent / delivered / webhook failed", () => {
 		expect(
-			sendToastMessage({ status: "sent", changes: 2, webhook: { status: "none" } }),
+			sendToastMessage({
+				status: "sent",
+				changes: 2,
+				webhook: { status: "none" },
+			}),
 		).toEqual({ kind: "success", message: "Sent 2 changes to the agent" });
 		expect(
 			sendToastMessage({

@@ -146,9 +146,9 @@ async function resolveScope(
 	throw new Error('"scope" must be "file", "open" or "workspace".');
 }
 
-function metaInput(
-	input: Record<string, unknown>,
-): { meta?: Record<string, string> } {
+function metaInput(input: Record<string, unknown>): {
+	meta?: Record<string, string>;
+} {
 	const value = input.meta;
 	if (value === undefined || value === null) return {};
 	if (typeof value !== "object" || Array.isArray(value))
