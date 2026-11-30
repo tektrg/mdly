@@ -398,3 +398,79 @@ export async function writeSeen(
 	await fs.mkdir(hookDir(workspaceRoot), { recursive: true });
 	await fs.writeFile(seenPath(workspaceRoot, relativePath), text);
 }
+
+// --- "Send to agent" cursor --------------------------------------------------
+// Which of the human's comments the agent was last told about. Stored as the
+// last sent event's id + time: the id locates it while it is still in the
+// event file; after compaction rotated it out, the time still orders.
+
+export interface SentCursor {
+	eventId: string;
+	at: string;
+}
+
+export function sentCursorPath(
+	workspaceRoot: string,
+	relativePath: string,
+): string {
+	return path.join(hookDir(workspaceRoot), `${docKey(relativePath)}.sent.json`);
+}
+
+export async function readSentCursor(
+	workspaceRoot: string,
+	relativePath: string,
+): Promise<SentCursor | null> {
+	try {
+		const parsed = JSON.parse(
+			await fs.readFile(sentCursorPath(workspaceRoot, relativePath), "utf8"),
+		) as Partial<SentCursor>;
+		return typeof parsed.eventId === "string" && typeof parsed.at === "string"
+			? { eventId: parsed.eventId, at: parsed.at }
+			: null;
+	} catch {
+		return null;
+	}
+}
+
+export async function writeSentCursor(
+	workspaceRoot: string,
+	relativePath: string,
+	cursor: SentCursor,
+): Promise<void> {
+	await fs.mkdir(hookDir(workspaceRoot), { recursive: true });
+	await fs.writeFile(
+		sentCursorPath(workspaceRoot, relativePath),
+		JSON.stringify(cursor),
+	);
+}
+
+const COMMENT_TYPES = new Set<HookEventType>([
+	"comment.added",
+	"comment.replied",
+]);
+
+/**
+ * The human's comments/replies the agent has not been sent yet: user comment
+ * events after the cursor. With no cursor, `since` (when the agent last saw
+ * the doc, e.g. the seen file's time) bounds them; with neither, all count.
+ */
+export function unsentComments(
+	events: readonly HookEvent[],
+	cursor: SentCursor | null,
+	since?: string,
+): HookEvent[] {
+	let start = 0;
+	if (cursor) {
+		const index = events.findIndex((e) => e.id === cursor.eventId);
+		if (index >= 0) start = index + 1;
+		else since = cursor.at;
+	}
+	return events
+		.slice(start)
+		.filter(
+			(e) =>
+				e.origin === "user" &&
+				COMMENT_TYPES.has(e.type) &&
+				(cursor && start > 0 ? true : !since || e.at > since),
+		);
+}

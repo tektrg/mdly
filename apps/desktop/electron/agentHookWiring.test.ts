@@ -5,6 +5,8 @@ import path from "node:path";
 import {
 	eventsPath,
 	readHookEvents,
+	readSentCursor,
+	unsentComments,
 	readOpenDocs,
 	registerSubscriber,
 	rememberSubscriber,
@@ -18,6 +20,7 @@ import {
 	emitHookEvent,
 	listPendingProposals,
 	listWatchers,
+	pendingComments,
 	proposeEdit,
 	resolveHookTarget,
 	sendEditsToAgent,
@@ -41,11 +44,13 @@ describe("agent hook wiring", () => {
 		expect(await sendEditsToAgent(target, "the quick fox")).toEqual({
 			status: "sent",
 			changes: 1,
+			comments: 0,
 			webhook: { status: "none" },
 		});
 		expect(await sendEditsToAgent(target, "the slow fox")).toEqual({
 			status: "sent",
 			changes: 1,
+			comments: 0,
 			webhook: { status: "none" },
 		});
 		expect(await sendEditsToAgent(target, "the slow fox")).toEqual({
@@ -328,6 +333,7 @@ describe("send edits webhook", () => {
 			expect(result).toEqual({
 				status: "sent",
 				changes: 1,
+				comments: 0,
 				webhook: { status: "delivered", httpStatus: 204 },
 			});
 			expect(received).toHaveLength(1);
@@ -335,15 +341,16 @@ describe("send edits webhook", () => {
 			const payload = JSON.parse(received[0].body);
 			const [event] = await readHookEvents(root, target.doc);
 			expect(payload).toEqual({
-				version: 1,
-				type: "doc.edited",
-				eventId: event.id,
+				version: 2,
+				type: "agent.send",
+				eventIds: [event.id],
 				at: event.at,
 				path: doc,
 				doc: target.doc,
 				workspaceRoot: root,
 				eventsFile: eventsPath(root, target.doc),
 				changes: 1,
+				comments: 0,
 				watching: false,
 				agent: expect.objectContaining({
 					name: "Claude",
@@ -402,5 +409,106 @@ describe("send edits webhook", () => {
 			}),
 		).toMatchObject({ webhook: { status: "failed", error: "HTTP 500" } });
 		expect(await readHookEvents(root, target.doc)).toHaveLength(2);
+	});
+});
+
+describe("send to agent: comments", () => {
+	async function comment(target: ReturnType<typeof resolveHookTarget>, text: string) {
+		return emitHookEvent(target, "comment.added", "user", { text });
+	}
+
+	it("comments only: no doc.edited, counts comments, then unchanged", async () => {
+		const target = resolveHookTarget(path.join(root, "a.md"), [root]);
+		await sendEditsToAgent(target, "base");
+		const c1 = await comment(target, "one");
+		await emitHookEvent(target, "comment.replied", "agent", { text: "bot" });
+		const c2 = await emitHookEvent(target, "comment.replied", "user", {
+			text: "two",
+		});
+		expect(await pendingComments(target)).toHaveLength(2);
+		expect(await sendEditsToAgent(target, "base")).toEqual({
+			status: "sent",
+			changes: 0,
+			comments: 2,
+			webhook: { status: "none" },
+		});
+		const events = await readHookEvents(root, target.doc);
+		expect(events.filter((e) => e.type === "doc.edited")).toHaveLength(1);
+		expect(await readSentCursor(root, target.doc)).toEqual({
+			eventId: c2.id,
+			at: c2.at,
+		});
+		expect(c1.id).not.toBe(c2.id);
+		expect(await sendEditsToAgent(target, "base")).toEqual({
+			status: "unchanged",
+		});
+		expect(await pendingComments(target)).toEqual([]);
+	});
+
+	it("edits + comments in one send, payload v2 lists both ids", async () => {
+		const appData = path.join(root, "appdata");
+		await fs.mkdir(path.dirname(webhookConfigPath(appData)), {
+			recursive: true,
+		});
+		await fs.writeFile(
+			webhookConfigPath(appData),
+			JSON.stringify({ url: "http://hook" }),
+		);
+		const bodies: Record<string, unknown>[] = [];
+		const fetchImpl = (async (_u: string, init: RequestInit) => {
+			bodies.push(JSON.parse(String(init.body)));
+			return new Response(null, { status: 200 });
+		}) as unknown as typeof fetch;
+		const target = resolveHookTarget(path.join(root, "a.md"), [root]);
+		const c = await comment(target, "fix this");
+		const result = await sendEditsToAgent(target, "new text here", {
+			appDataDir: appData,
+			fetchImpl,
+		});
+		expect(result).toMatchObject({ status: "sent", changes: 1, comments: 1 });
+		const edited = (await readHookEvents(root, target.doc)).find(
+			(e) => e.type === "doc.edited",
+		);
+		expect(bodies[0]).toMatchObject({
+			version: 2,
+			type: "agent.send",
+			changes: 1,
+			comments: 1,
+			eventIds: [edited?.id, c.id],
+		});
+		expect(JSON.stringify(bodies[0])).not.toContain("fix this");
+		// cursor advanced past both: nothing new, no second post
+		expect(
+			await sendEditsToAgent(target, "new text here", {
+				appDataDir: appData,
+				fetchImpl,
+			}),
+		).toEqual({ status: "unchanged" });
+		expect(bodies).toHaveLength(1);
+	});
+
+	it("nothing new at all: unchanged", async () => {
+		const target = resolveHookTarget(path.join(root, "a.md"), [root]);
+		expect(await sendEditsToAgent(target, "")).toEqual({ status: "unchanged" });
+	});
+
+	it("cursor rotated out of the file: falls back to its time", () => {
+		const ev = (id: string, at: string) =>
+			({
+				v: 1,
+				id,
+				type: "comment.added",
+				at,
+				doc: "a.md",
+				origin: "user",
+			}) as const;
+		const events = [ev("a", "2026-01-01T00:00:01Z"), ev("b", "2026-01-01T00:00:03Z")];
+		expect(
+			unsentComments(events, { eventId: "gone", at: "2026-01-01T00:00:02Z" }).map(
+				(e) => e.id,
+			),
+		).toEqual(["b"]);
+		expect(unsentComments(events, null, "2026-01-01T00:00:02Z")).toHaveLength(1);
+		expect(unsentComments(events, null)).toHaveLength(2);
 	});
 });

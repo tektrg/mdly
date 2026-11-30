@@ -608,7 +608,7 @@ export type DesktopApi = {
 	resolveCommentThread(path: string, threadId: string): Promise<void>;
 	reopenCommentThread(path: string, threadId: string): Promise<void>;
 	deleteCommentThread(path: string, threadId: string): Promise<void>;
-	/** Agent hook: the explicit "send edits to agent" action (word diff vs what the agent last saw). */
+	/** Agent hook: the explicit "Send to agent" action (word diff vs what the agent last saw + new comments). */
 	agentHookSendEdits(
 		path: string,
 		markdown: string,
@@ -789,6 +789,8 @@ export type AgentHookState = {
 	watchers: { id: string; name: string; machine: string }[];
 	/** Who the bar names: the newest live watcher, else the last remembered agent covering the note. */
 	agent?: AgentHookAgent | null;
+	/** The human's comments/replies not yet sent to the agent. */
+	pendingComments?: number;
 };
 
 export type AgentHookAgent = {
@@ -803,6 +805,7 @@ export type AgentHookSendResult =
 	| {
 			status: "sent";
 			changes: number;
+			comments: number;
 			webhook:
 				| { status: "none" }
 				| { status: "delivered"; httpStatus: number }

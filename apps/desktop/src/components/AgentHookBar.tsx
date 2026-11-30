@@ -1,7 +1,7 @@
 /**
  * Agent hook UI for the open note: a "watching" badge naming each live
- * `mdly watch` subscriber (and its machine), plus the explicit "Send edits to
- * agent" action — typing alone never wakes an agent. Also shown (grey dot,
+ * `mdly watch` subscriber (and its machine), plus the explicit "Send to agent"
+ * action (edits + new comments) — typing alone never wakes an agent. Also shown (grey dot,
  * "last seen") for the last remembered agent after it stopped watching; mdly
  * then only records the event and calls the webhook, if one is configured.
  * Hidden when no agent, live or remembered, covers the note.
@@ -55,8 +55,17 @@ export function sendToastMessage(result: AgentHookSendResult): {
 	message: string;
 } {
 	if (result.status === "unchanged")
-		return { kind: "success", message: "No edits since the agent's last look" };
-	const sent = `${result.changes} change${result.changes === 1 ? "" : "s"}`;
+		return {
+			kind: "success",
+			message: "Nothing new since the agent's last look",
+		};
+	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+	const sent = [
+		result.changes > 0 ? plural(result.changes, "change") : null,
+		result.comments > 0 ? plural(result.comments, "comment") : null,
+	]
+		.filter(Boolean)
+		.join(" and ");
 	if (result.webhook.status === "delivered")
 		return {
 			kind: "success",
@@ -75,11 +84,14 @@ export function AgentHookBar({
 	getMarkdown,
 	watchers,
 	agent = null,
+	pendingComments = 0,
 }: {
 	path: string;
 	getMarkdown: () => string;
 	watchers: AgentHookState["watchers"];
 	agent?: AgentHookAgent | null;
+	/** Unsent comments, shown as a hint on the button. */
+	pendingComments?: number;
 }) {
 	const [status, setStatus] = useState<SendStatus>("idle");
 	const live = watchers.length > 0;
@@ -94,7 +106,7 @@ export function AgentHookBar({
 			else toast.success(message);
 		} catch (error) {
 			setStatus("failed");
-			toast.error("Could not send edits", {
+			toast.error("Could not send to the agent", {
 				description: error instanceof Error ? error.message : String(error),
 			});
 		}
@@ -123,7 +135,9 @@ export function AgentHookBar({
 					? "Sending…"
 					: status === "failed"
 						? "Retry send"
-						: "Send edits to agent"}
+						: pendingComments > 0
+							? `Send to agent (${pendingComments} new comment${pendingComments === 1 ? "" : "s"})`
+							: "Send to agent"}
 			</button>
 		</div>
 	);

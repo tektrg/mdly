@@ -20,8 +20,13 @@ import {
 	listRememberedSubscribers,
 	mostRecent,
 	newHookEvent,
+	readHookEvents,
 	readSeen,
+	readSentCursor,
 	resolveDocStore,
+	seenPath,
+	unsentComments,
+	writeSentCursor,
 	type Subscriber,
 	subscriberCovers,
 	wordChanges,
@@ -119,11 +124,16 @@ export type WebhookStatus =
 	| { status: "failed"; error: string };
 
 export type SendEditsResult =
-	| { status: "sent"; changes: number; webhook: WebhookStatus }
+	| {
+			status: "sent";
+			changes: number;
+			comments: number;
+			webhook: WebhookStatus;
+	  }
 	| { status: "unchanged" };
 
 export interface SendEditsOptions {
-	/** With it, a configured webhook is called after the event is appended. */
+	/** With it, a configured webhook is called after the send is recorded. */
 	appDataDir?: string;
 	openDocs?: readonly string[];
 	fetchImpl?: typeof fetch;
@@ -131,9 +141,30 @@ export interface SendEditsOptions {
 }
 
 /**
- * The explicit "send edits to agent" action: word diff of `markdown` against
- * the version the agent last saw, then that version becomes `markdown`.
- * Typing alone never calls this. mdly never wakes an agent itself; when
+ * The human's comments/replies on this doc not yet sent to the agent (see
+ * `unsentComments`). Before the first send, only those after the agent last
+ * saw the doc (the seen file's time) count.
+ */
+export async function pendingComments(target: HookTarget): Promise<HookEvent[]> {
+	const [events, cursor] = await Promise.all([
+		readHookEvents(target.workspaceRoot, target.doc),
+		readSentCursor(target.workspaceRoot, target.doc),
+	]);
+	const since = cursor
+		? undefined
+		: await fs
+				.stat(seenPath(target.workspaceRoot, target.doc))
+				.then((st) => st.mtime.toISOString())
+				.catch(() => undefined);
+	return unsentComments(events, cursor, since);
+}
+
+/**
+ * The explicit "Send to agent" action: everything new since the last send,
+ * i.e. the word diff of `markdown` against the version the agent last saw
+ * (recorded as a `doc.edited` event, only when there are word changes) plus
+ * the human's comments/replies after the "last sent" cursor. Typing alone
+ * never calls this. mdly never wakes an agent itself; when
  * `<appData>/agent-hook/webhook.json` exists it POSTs a pointer payload there
  * so an external harness can. A webhook failure never fails the send.
  */
@@ -144,19 +175,41 @@ export async function sendEditsToAgent(
 ): Promise<SendEditsResult> {
 	const seen = (await readSeen(target.workspaceRoot, target.doc)) ?? "";
 	const changes = wordChanges(seen, markdown);
-	if (changes.length === 0) return { status: "unchanged" };
-	const event = await emitHookEvent(target, "doc.edited", "user", {
-		diff: formatWordDiff(seen, markdown),
-		changes: changes.map(({ before, after }) => ({ before, after })),
+	const comments = await pendingComments(target);
+	if (changes.length === 0 && comments.length === 0)
+		return { status: "unchanged" };
+	let edited: HookEvent | null = null;
+	if (changes.length > 0) {
+		edited = await emitHookEvent(target, "doc.edited", "user", {
+			diff: formatWordDiff(seen, markdown),
+			changes: changes.map(({ before, after }) => ({ before, after })),
+		});
+		await writeSeen(target.workspaceRoot, target.doc, markdown);
+	}
+	const sent = [...(edited ? [edited] : []), ...comments];
+	const last = edited ?? comments[comments.length - 1];
+	await writeSentCursor(target.workspaceRoot, target.doc, {
+		eventId: last.id,
+		at: last.at,
 	});
-	await writeSeen(target.workspaceRoot, target.doc, markdown);
 	const webhook = options.appDataDir
-		? await postEditWebhook(target, event, changes.length, {
-				...options,
-				appDataDir: options.appDataDir,
-			})
+		? await postSendWebhook(
+				target,
+				{
+					at: last.at,
+					changes: changes.length,
+					comments: comments.length,
+					eventIds: sent.map((e) => e.id),
+				},
+				{ ...options, appDataDir: options.appDataDir },
+			)
 		: ({ status: "none" } as const);
-	return { status: "sent", changes: changes.length, webhook };
+	return {
+		status: "sent",
+		changes: changes.length,
+		comments: comments.length,
+		webhook,
+	};
 }
 
 export interface WebhookConfig {
@@ -187,24 +240,27 @@ export async function readWebhookConfig(
 	};
 }
 
-export interface EditWebhookPayload {
-	version: 1;
-	type: "doc.edited";
-	eventId: string;
+/** Webhook body, version 2 ("agent.send"). Pointers only: no diff, no comment text. */
+export interface SendWebhookPayload {
+	version: 2;
+	type: "agent.send";
+	/** Time of the newest event sent. */
 	at: string;
+	/** The doc.edited event (if any), then the new comment events, in order. */
+	eventIds: string[];
+	changes: number;
+	comments: number;
 	path: string;
 	doc: string;
 	workspaceRoot: string;
 	eventsFile: string;
-	changes: number;
 	watching: boolean;
 	agent: Subscriber | null;
 }
 
-async function postEditWebhook(
+async function postSendWebhook(
 	target: HookTarget,
-	event: HookEvent,
-	changes: number,
+	sent: Pick<SendWebhookPayload, "at" | "eventIds" | "changes" | "comments">,
 	options: SendEditsOptions & { appDataDir: string },
 ): Promise<WebhookStatus> {
 	try {
@@ -215,16 +271,14 @@ async function postEditWebhook(
 			options.appDataDir,
 			options.openDocs ?? [],
 		);
-		const payload: EditWebhookPayload = {
-			version: 1,
-			type: "doc.edited",
-			eventId: event.id,
-			at: event.at,
+		const payload: SendWebhookPayload = {
+			version: 2,
+			type: "agent.send",
+			...sent,
 			path: target.path,
 			doc: target.doc,
 			workspaceRoot: target.workspaceRoot,
 			eventsFile: eventsPath(target.workspaceRoot, target.doc),
-			changes,
 			watching: watchers.length > 0,
 			agent: agent?.subscriber ?? null,
 		};

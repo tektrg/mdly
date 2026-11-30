@@ -592,6 +592,7 @@ function MarkdownEditor({
 				getMarkdown={getCurrentMarkdown}
 				watchers={agentHook.watchers}
 				agent={agentHook.agent ?? null}
+				pendingComments={agentHook.pendingComments ?? 0}
 			/>
 			<EditorView
 				path={path}

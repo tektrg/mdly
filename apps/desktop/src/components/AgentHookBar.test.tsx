@@ -49,7 +49,7 @@ describe("AgentHookBar", () => {
 		});
 		const bar = container.querySelector('[data-testid="agent-hook-bar"]');
 		expect(bar?.textContent).toContain("Claude (oracle) · last seen 2h ago");
-		expect(bar?.textContent).toContain("Send edits to agent");
+		expect(bar?.textContent).toContain("Send to agent");
 		expect(
 			container
 				.querySelector('[data-testid="agent-hook-dot"]')
@@ -90,6 +90,7 @@ describe("AgentHookBar", () => {
 			sendToastMessage({
 				status: "sent",
 				changes: 2,
+				comments: 0,
 				webhook: { status: "none" },
 			}),
 		).toEqual({ kind: "success", message: "Sent 2 changes to the agent" });
@@ -97,6 +98,7 @@ describe("AgentHookBar", () => {
 			sendToastMessage({
 				status: "sent",
 				changes: 1,
+				comments: 0,
 				webhook: { status: "delivered", httpStatus: 200 },
 			}).message,
 		).toBe("Sent 1 change to the agent; webhook delivered");
@@ -104,11 +106,28 @@ describe("AgentHookBar", () => {
 			sendToastMessage({
 				status: "sent",
 				changes: 1,
+				comments: 0,
 				webhook: { status: "failed", error: "HTTP 500" },
 			}),
 		).toEqual({
 			kind: "warning",
 			message: "Saved 1 change for the agent; webhook failed: HTTP 500",
 		});
+		expect(
+			sendToastMessage({
+				status: "sent",
+				changes: 3,
+				comments: 2,
+				webhook: { status: "none" },
+			}).message,
+		).toBe("Sent 3 changes and 2 comments to the agent");
+		expect(
+			sendToastMessage({
+				status: "sent",
+				changes: 0,
+				comments: 1,
+				webhook: { status: "none" },
+			}).message,
+		).toBe("Sent 1 comment to the agent");
 	});
 });

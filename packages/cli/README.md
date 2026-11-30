@@ -42,11 +42,17 @@ ssh mbp-m4 "$L" watch ~/notes/plan.md --name Claude --machine oracle \
 are usually absent, so remote agents pass them with `--meta`. The MCP tool
 `watch_events` takes the same thing as an optional `meta` object.
 
-## Send-edits webhook
+## "Send to agent" and the webhook
 
-mdly never wakes an agent itself. When the user presses "Send edits to agent"
-and an event is recorded (not when nothing changed), the app POSTs to a webhook
-if `<appData>/agent-hook/webhook.json` exists (`<appData>` =
+The button sends everything new since the last send: the doc's word changes
+(recorded as one `doc.edited` event, only if there are any) plus the human's
+comments and replies (`comment.added` / `comment.replied`, origin `user`) after
+the per-doc "last sent" cursor (`.mdly/agent-hook/<doc>.sent.json`). Nothing new
+= nothing recorded, no webhook. Before the first send, comments made before the
+agent last saw the doc are not counted.
+
+mdly never wakes an agent itself. When a send records something, the app POSTs
+to a webhook if `<appData>/agent-hook/webhook.json` exists (`<appData>` =
 `~/Library/Application Support/mdly`). It is read on every send; no restart.
 
 ```json
@@ -54,21 +60,22 @@ if `<appData>/agent-hook/webhook.json` exists (`<appData>` =
 ```
 
 `token` is sent as `Authorization: Bearer <token>`. Timeout 3 s. A failure never
-fails the send: the event is still recorded and the toast says
-"Saved N changes for the agent; webhook failed: ...". Body (pointers only, no diff;
-read `eventsFile` for the event with the diff):
+fails the send: the toast says "Saved ... for the agent; webhook failed: ...".
+Body, version 2 (pointers only: no diff, no comment text; read the events in
+`eventsFile` by `eventIds`):
 
 ```json
 {
-  "version": 1,
-  "type": "doc.edited",
-  "eventId": "6f0c...",
+  "version": 2,
+  "type": "agent.send",
   "at": "2026-11-30T10:00:00.000Z",
+  "eventIds": ["6f0c...", "91ab...", "c3d4..."],
+  "changes": 3,
+  "comments": 2,
   "path": "/Users/me/notes/plan.md",
   "doc": "plan.md",
   "workspaceRoot": "/Users/me/notes",
   "eventsFile": "/Users/me/notes/.mdly/agent-hook/plan-1a2b3c4d5e6f7a8b.events.jsonl",
-  "changes": 3,
   "watching": false,
   "agent": {
     "id": "a1b2c3", "name": "Claude", "machine": "oracle",
@@ -80,8 +87,12 @@ read `eventsFile` for the event with the diff):
 }
 ```
 
-`watching` = a live watcher covers the doc right now. `agent` = the newest live
-watcher, else the last remembered agent covering the doc, else `null`.
+- `eventIds`: the `doc.edited` event first (when `changes` > 0), then the new
+  comment/reply events in order. `at`: time of the newest of them.
+- `changes`: word-change count; `comments`: new comment/reply count.
+- `watching`: a live watcher covers the doc right now. `agent`: the newest live
+  watcher, else the last remembered agent covering the doc, else `null`.
+- Version 1 (`type: "doc.edited"`, single `eventId`, edits only) is gone.
 
 ## From source
 

@@ -48,6 +48,7 @@ import {
 	emitHookEvent,
 	listPendingProposals,
 	type OpenDocsTracker,
+	pendingComments,
 	resolveHookTarget,
 	sendEditsToAgent,
 } from "./agentHookWiring";
@@ -2253,9 +2254,10 @@ function registerIpc() {
 		async (_event, { path: filePath }) => {
 			const resolved = assertGranted(filePath);
 			const target = hookTarget(resolved);
-			const [proposals, { watchers, agent }] = await Promise.all([
+			const [proposals, { watchers, agent }, unsent] = await Promise.all([
 				listPendingProposals(target),
 				agentForDoc(target, app.getPath("userData"), openDocsTracker().list()),
+				pendingComments(target).catch(() => []),
 			]);
 			return {
 				proposals,
@@ -2273,6 +2275,7 @@ function registerIpc() {
 							live: agent.live,
 						}
 					: null,
+				pendingComments: unsent.length,
 			};
 		},
 	);
