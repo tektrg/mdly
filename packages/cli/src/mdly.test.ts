@@ -12,6 +12,8 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	isEntryModule,
+	parseWatchMeta,
+	parseWatchScope,
 	readMcpEndpoint,
 	relayMcpMessage,
 	runMdly,
@@ -196,5 +198,34 @@ describe("isEntryModule", () => {
 		} finally {
 			await fs.rm(dir, { recursive: true, force: true });
 		}
+	});
+});
+
+describe("parseWatchMeta", () => {
+	it("captures herdr ids from env; explicit --meta wins and adds keys", () => {
+		const args = [
+			"a.md",
+			"--meta",
+			"herdrPaneId=w2:p1",
+			"--meta",
+			"sshHost=oracle",
+			"--meta",
+			"note=a=b",
+		];
+		expect(
+			parseWatchMeta(args, { HERDR_PANE_ID: "env-pane", HERDR_TAB_ID: "t1" }),
+		).toEqual({
+			herdrPaneId: "w2:p1",
+			herdrTabId: "t1",
+			sshHost: "oracle",
+			note: "a=b",
+		});
+		expect(parseWatchScope(args)).toMatchObject({ kind: "file" });
+	});
+
+	it("empty without env or flags; rejects a malformed pair", () => {
+		expect(parseWatchMeta(["--open"], {})).toEqual({});
+		expect(typeof parseWatchMeta(["--meta", "novalue"], {})).toBe("string");
+		expect(typeof parseWatchMeta(["--meta"], {})).toBe("string");
 	});
 });

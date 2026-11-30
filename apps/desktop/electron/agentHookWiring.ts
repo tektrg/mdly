@@ -11,10 +11,14 @@ import {
 	appendHookEvent,
 	createProposalReader,
 	type EditProposal,
+	eventsPath,
 	formatWordDiff,
+	type HookEvent,
 	type HookEventType,
 	type HookOrigin,
 	listLiveSubscribers,
+	listRememberedSubscribers,
+	mostRecent,
 	newHookEvent,
 	readSeen,
 	resolveDocStore,
@@ -67,11 +71,10 @@ export async function emitHookEvent(
 	type: HookEventType,
 	origin: HookOrigin,
 	payload: Record<string, unknown> = {},
-): Promise<void> {
-	await appendHookEvent(
-		target.workspaceRoot,
-		newHookEvent(type, target.doc, origin, payload),
-	);
+): Promise<HookEvent> {
+	const event = newHookEvent(type, target.doc, origin, payload);
+	await appendHookEvent(target.workspaceRoot, event);
+	return event;
 }
 
 export interface Decision {
@@ -110,28 +113,139 @@ export async function emitDecision(
 	});
 }
 
+export type WebhookStatus =
+	| { status: "none" }
+	| { status: "delivered"; httpStatus: number }
+	| { status: "failed"; error: string };
+
 export type SendEditsResult =
-	| { status: "sent"; changes: number }
+	| { status: "sent"; changes: number; webhook: WebhookStatus }
 	| { status: "unchanged" };
+
+export interface SendEditsOptions {
+	/** With it, a configured webhook is called after the event is appended. */
+	appDataDir?: string;
+	openDocs?: readonly string[];
+	fetchImpl?: typeof fetch;
+	timeoutMs?: number;
+}
 
 /**
  * The explicit "send edits to agent" action: word diff of `markdown` against
  * the version the agent last saw, then that version becomes `markdown`.
- * Typing alone never calls this.
+ * Typing alone never calls this. mdly never wakes an agent itself; when
+ * `<appData>/agent-hook/webhook.json` exists it POSTs a pointer payload there
+ * so an external harness can. A webhook failure never fails the send.
  */
 export async function sendEditsToAgent(
 	target: HookTarget,
 	markdown: string,
+	options: SendEditsOptions = {},
 ): Promise<SendEditsResult> {
 	const seen = (await readSeen(target.workspaceRoot, target.doc)) ?? "";
 	const changes = wordChanges(seen, markdown);
 	if (changes.length === 0) return { status: "unchanged" };
-	await emitHookEvent(target, "doc.edited", "user", {
+	const event = await emitHookEvent(target, "doc.edited", "user", {
 		diff: formatWordDiff(seen, markdown),
 		changes: changes.map(({ before, after }) => ({ before, after })),
 	});
 	await writeSeen(target.workspaceRoot, target.doc, markdown);
-	return { status: "sent", changes: changes.length };
+	const webhook = options.appDataDir
+		? await postEditWebhook(target, event, changes.length, {
+				...options,
+				appDataDir: options.appDataDir,
+			})
+		: ({ status: "none" } as const);
+	return { status: "sent", changes: changes.length, webhook };
+}
+
+export interface WebhookConfig {
+	url: string;
+	token?: string;
+}
+
+export function webhookConfigPath(appDataDir: string): string {
+	return path.join(appDataDir, "agent-hook", "webhook.json");
+}
+
+/** Read on every send so a harness can (re)configure it without a restart. Null = no webhook. */
+export async function readWebhookConfig(
+	appDataDir: string,
+): Promise<WebhookConfig | null> {
+	let raw: string;
+	try {
+		raw = await fs.readFile(webhookConfigPath(appDataDir), "utf8");
+	} catch {
+		return null;
+	}
+	const parsed = JSON.parse(raw) as Partial<WebhookConfig>;
+	if (typeof parsed?.url !== "string" || !parsed.url)
+		throw new Error('webhook.json needs a "url"');
+	return {
+		url: parsed.url,
+		token: typeof parsed.token === "string" ? parsed.token : undefined,
+	};
+}
+
+export interface EditWebhookPayload {
+	version: 1;
+	type: "doc.edited";
+	eventId: string;
+	at: string;
+	path: string;
+	doc: string;
+	workspaceRoot: string;
+	eventsFile: string;
+	changes: number;
+	watching: boolean;
+	agent: Subscriber | null;
+}
+
+async function postEditWebhook(
+	target: HookTarget,
+	event: HookEvent,
+	changes: number,
+	options: SendEditsOptions & { appDataDir: string },
+): Promise<WebhookStatus> {
+	try {
+		const config = await readWebhookConfig(options.appDataDir);
+		if (!config) return { status: "none" };
+		const { watchers, agent } = await agentForDoc(
+			target,
+			options.appDataDir,
+			options.openDocs ?? [],
+		);
+		const payload: EditWebhookPayload = {
+			version: 1,
+			type: "doc.edited",
+			eventId: event.id,
+			at: event.at,
+			path: target.path,
+			doc: target.doc,
+			workspaceRoot: target.workspaceRoot,
+			eventsFile: eventsPath(target.workspaceRoot, target.doc),
+			changes,
+			watching: watchers.length > 0,
+			agent: agent?.subscriber ?? null,
+		};
+		const response = await (options.fetchImpl ?? fetch)(config.url, {
+			method: "POST",
+			headers: {
+				"content-type": "application/json",
+				...(config.token ? { authorization: `Bearer ${config.token}` } : {}),
+			},
+			body: JSON.stringify(payload),
+			signal: AbortSignal.timeout(options.timeoutMs ?? 3_000),
+		});
+		if (!response.ok)
+			return { status: "failed", error: `HTTP ${response.status}` };
+		return { status: "delivered", httpStatus: response.status };
+	} catch (error) {
+		return {
+			status: "failed",
+			error: error instanceof Error ? error.message : String(error),
+		};
+	}
 }
 
 function countOccurrences(haystack: string, needle: string): number {
@@ -217,6 +331,35 @@ export async function listWatchers(
 	return (await listLiveSubscribers(appDataDir)).filter((sub) =>
 		subscriberCovers(sub, target.path, openDocs),
 	);
+}
+
+export interface DocAgent {
+	subscriber: Subscriber;
+	live: boolean;
+}
+
+/**
+ * The live watchers of a doc, plus the one agent the bar names: the most
+ * recent live watcher, else the most recently seen remembered agent whose
+ * scope covers the doc (remembered agents never expire).
+ */
+export async function agentForDoc(
+	target: HookTarget,
+	appDataDir: string,
+	openDocs: readonly string[],
+): Promise<{ watchers: Subscriber[]; agent: DocAgent | null }> {
+	const watchers = await listWatchers(target, appDataDir, openDocs);
+	const live = mostRecent(watchers);
+	if (live) return { watchers, agent: { subscriber: live, live: true } };
+	const remembered = mostRecent(
+		(await listRememberedSubscribers(appDataDir)).filter((sub) =>
+			subscriberCovers(sub, target.path, openDocs),
+		),
+	);
+	return {
+		watchers,
+		agent: remembered ? { subscriber: remembered, live: false } : null,
+	};
 }
 
 export interface OpenDocsTracker {

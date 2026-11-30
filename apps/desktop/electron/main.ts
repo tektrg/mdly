@@ -46,7 +46,7 @@ import {
 	emitDecision,
 	emitHookEvent,
 	listPendingProposals,
-	listWatchers,
+	agentForDoc,
 	type OpenDocsTracker,
 	resolveHookTarget,
 	sendEditsToAgent,
@@ -2102,7 +2102,10 @@ function registerIpc() {
 		"desktop:agent-hook-send-edits",
 		async (_event, { path: filePath, markdown }) => {
 			const resolved = assertGranted(filePath);
-			return sendEditsToAgent(hookTarget(resolved), String(markdown));
+			return sendEditsToAgent(hookTarget(resolved), String(markdown), {
+				appDataDir: app.getPath("userData"),
+				openDocs: openDocsTracker().list(),
+			});
 		},
 	);
 	ipcMain.handle(
@@ -2247,9 +2250,9 @@ function registerIpc() {
 		async (_event, { path: filePath }) => {
 			const resolved = assertGranted(filePath);
 			const target = hookTarget(resolved);
-			const [proposals, watchers] = await Promise.all([
+			const [proposals, { watchers, agent }] = await Promise.all([
 				listPendingProposals(target),
-				listWatchers(target, app.getPath("userData"), openDocsTracker().list()),
+				agentForDoc(target, app.getPath("userData"), openDocsTracker().list()),
 			]);
 			return {
 				proposals,
@@ -2258,6 +2261,15 @@ function registerIpc() {
 					name,
 					machine,
 				})),
+				agent: agent
+					? {
+							id: agent.subscriber.id,
+							name: agent.subscriber.name,
+							machine: agent.subscriber.machine,
+							heartbeatAt: agent.subscriber.heartbeatAt,
+							live: agent.live,
+						}
+					: null,
 			};
 		},
 	);

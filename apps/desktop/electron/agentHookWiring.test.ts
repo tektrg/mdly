@@ -1,13 +1,18 @@
 import fs from "node:fs/promises";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import {
+	eventsPath,
 	readHookEvents,
 	readOpenDocs,
 	registerSubscriber,
+	rememberSubscriber,
+	type Subscriber,
 } from "@mdly/agent-hook";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	agentForDoc,
 	createOpenDocsTracker,
 	emitDecision,
 	emitHookEvent,
@@ -16,6 +21,7 @@ import {
 	proposeEdit,
 	resolveHookTarget,
 	sendEditsToAgent,
+	webhookConfigPath,
 } from "./agentHookWiring";
 
 let root: string;
@@ -201,5 +207,195 @@ describe("agent hook wiring", () => {
 		expect(await readOpenDocs(appData)).toEqual([a]);
 		await tracker.closeOwner(2);
 		expect(await readOpenDocs(appData)).toEqual([]);
+	});
+});
+
+function fakeSub(over: Partial<Subscriber>): Subscriber {
+	return {
+		id: "x",
+		scope: { kind: "open" },
+		name: "Claude",
+		machine: "oracle",
+		host: "elsewhere",
+		pid: 1,
+		startedAt: "2026-01-01T00:00:00Z",
+		heartbeatAt: "2026-01-01T00:00:00Z",
+		...over,
+	};
+}
+
+describe("agent for doc (remembered)", () => {
+	it("falls back to the most recent remembered agent covering the doc", async () => {
+		const appData = path.join(root, "appdata");
+		const doc = path.join(root, "a.md");
+		const target = resolveHookTarget(doc, [root]);
+		expect((await agentForDoc(target, appData, [])).agent).toBeNull();
+		await rememberSubscriber(
+			appData,
+			fakeSub({ machine: "old", scope: { kind: "file", path: doc } }),
+		);
+		await rememberSubscriber(
+			appData,
+			fakeSub({
+				machine: "newer",
+				heartbeatAt: "2026-02-01T00:00:00Z",
+				scope: { kind: "workspace", root },
+			}),
+		);
+		await rememberSubscriber(
+			appData,
+			fakeSub({
+				machine: "newest-but-elsewhere",
+				heartbeatAt: "2026-03-01T00:00:00Z",
+				scope: { kind: "file", path: path.join(root, "b.md") },
+			}),
+		);
+		// open scope covers only while the doc is open
+		await rememberSubscriber(
+			appData,
+			fakeSub({ machine: "open", heartbeatAt: "2026-04-01T00:00:00Z" }),
+		);
+		let found = await agentForDoc(target, appData, []);
+		expect(found.watchers).toEqual([]);
+		expect(found.agent).toMatchObject({
+			live: false,
+			subscriber: { machine: "newer" },
+		});
+		found = await agentForDoc(target, appData, [doc]);
+		expect(found.agent?.subscriber.machine).toBe("open");
+	});
+
+	it("a live watcher wins over remembered ones", async () => {
+		const appData = path.join(root, "appdata");
+		const doc = path.join(root, "a.md");
+		const target = resolveHookTarget(doc, [root]);
+		await registerSubscriber(appData, {
+			scope: { kind: "file", path: doc },
+			name: "Claude",
+			machine: "live",
+		});
+		const found = await agentForDoc(target, appData, []);
+		expect(found.agent).toMatchObject({
+			live: true,
+			subscriber: { machine: "live" },
+		});
+	});
+});
+
+describe("send edits webhook", () => {
+	async function setup(config?: object) {
+		const appData = path.join(root, "appdata");
+		const doc = path.join(root, "a.md");
+		await fs.mkdir(path.dirname(webhookConfigPath(appData)), {
+			recursive: true,
+		});
+		if (config)
+			await fs.writeFile(webhookConfigPath(appData), JSON.stringify(config));
+		return { appData, doc, target: resolveHookTarget(doc, [root]) };
+	}
+
+	it("posts the pointer payload with the bearer token (real http server)", async () => {
+		const received: { auth?: string; body: string }[] = [];
+		const server = http.createServer((req, res) => {
+			let body = "";
+			req.on("data", (c) => {
+				body += c;
+			});
+			req.on("end", () => {
+				received.push({ auth: req.headers.authorization, body });
+				res.writeHead(204).end();
+			});
+		});
+		await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+		const port = (server.address() as { port: number }).port;
+		try {
+			const { appData, doc, target } = await setup({
+				url: `http://127.0.0.1:${port}/hook`,
+				token: "s3cret",
+			});
+			await rememberSubscriber(
+				appData,
+				fakeSub({
+					scope: { kind: "file", path: doc },
+					meta: { herdrPaneId: "w2:p1" },
+				}),
+			);
+			const result = await sendEditsToAgent(target, "hello world", {
+				appDataDir: appData,
+			});
+			expect(result).toEqual({
+				status: "sent",
+				changes: 1,
+				webhook: { status: "delivered", httpStatus: 204 },
+			});
+			expect(received).toHaveLength(1);
+			expect(received[0].auth).toBe("Bearer s3cret");
+			const payload = JSON.parse(received[0].body);
+			const [event] = await readHookEvents(root, target.doc);
+			expect(payload).toEqual({
+				version: 1,
+				type: "doc.edited",
+				eventId: event.id,
+				at: event.at,
+				path: doc,
+				doc: target.doc,
+				workspaceRoot: root,
+				eventsFile: eventsPath(root, target.doc),
+				changes: 1,
+				watching: false,
+				agent: expect.objectContaining({
+					name: "Claude",
+					meta: { herdrPaneId: "w2:p1" },
+				}),
+			});
+			expect(payload.diff).toBeUndefined();
+			// unchanged: no event, no post
+			await sendEditsToAgent(target, "hello world", { appDataDir: appData });
+			expect(received).toHaveLength(1);
+		} finally {
+			await new Promise((r) => server.close(r));
+		}
+	});
+
+	it("no webhook.json: no post, status none", async () => {
+		const { appData, target } = await setup();
+		let calls = 0;
+		const result = await sendEditsToAgent(target, "x", {
+			appDataDir: appData,
+			fetchImpl: (async () => {
+				calls++;
+				return new Response(null);
+			}) as unknown as typeof fetch,
+		});
+		expect(result).toMatchObject({ status: "sent", webhook: { status: "none" } });
+		expect(calls).toBe(0);
+	});
+
+	it("failure or timeout never throws and the event is still recorded", async () => {
+		const { appData, target } = await setup({ url: "http://127.0.0.1:1/x" });
+		const hang = ((_url: string, init: RequestInit) =>
+			new Promise((_resolve, reject) => {
+				init.signal?.addEventListener("abort", () =>
+					reject(new Error("timed out")),
+				);
+			})) as unknown as typeof fetch;
+		const result = await sendEditsToAgent(target, "a b", {
+			appDataDir: appData,
+			fetchImpl: hang,
+			timeoutMs: 50,
+		});
+		expect(result).toMatchObject({
+			status: "sent",
+			webhook: { status: "failed" },
+		});
+		const failing = (async () =>
+			new Response("no", { status: 500 })) as unknown as typeof fetch;
+		expect(
+			await sendEditsToAgent(target, "a b c", {
+				appDataDir: appData,
+				fetchImpl: failing,
+			}),
+		).toMatchObject({ webhook: { status: "failed", error: "HTTP 500" } });
+		expect(await readHookEvents(root, target.doc)).toHaveLength(2);
 	});
 });

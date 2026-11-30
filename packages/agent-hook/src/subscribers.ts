@@ -8,7 +8,7 @@
  * executes here) its pid is alive. Files survive a restart; dead ones are
  * filtered out and pruned.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -28,6 +28,11 @@ export interface Subscriber {
 	pid: number;
 	startedAt: string;
 	heartbeatAt: string;
+	/**
+	 * Opaque pointers a harness can use to find the agent later (e.g.
+	 * `herdrPaneId`, `sshHost`). mdly never interprets them.
+	 */
+	meta?: Record<string, string>;
 }
 
 /** The registry: `<app data>/agent-hook/subscribers/`. */
@@ -50,7 +55,12 @@ export function defaultMachineLabel(
 
 export async function registerSubscriber(
 	appDataDir: string,
-	init: { scope: WatchScope; name: string; machine: string },
+	init: {
+		scope: WatchScope;
+		name: string;
+		machine: string;
+		meta?: Record<string, string>;
+	},
 	now: Date = new Date(),
 ): Promise<Subscriber> {
 	const sub: Subscriber = {
@@ -62,9 +72,13 @@ export async function registerSubscriber(
 		pid: process.pid,
 		startedAt: now.toISOString(),
 		heartbeatAt: now.toISOString(),
+		...(init.meta && Object.keys(init.meta).length > 0
+			? { meta: init.meta }
+			: {}),
 	};
 	await fs.mkdir(subscribersDir(appDataDir), { recursive: true });
 	await fs.writeFile(subscriberPath(appDataDir, sub), JSON.stringify(sub));
+	await rememberSubscriber(appDataDir, sub);
 	return sub;
 }
 
@@ -75,6 +89,7 @@ export async function upsertSubscriber(
 ): Promise<void> {
 	await fs.mkdir(subscribersDir(appDataDir), { recursive: true });
 	await fs.writeFile(subscriberPath(appDataDir, sub), JSON.stringify(sub));
+	await rememberSubscriber(appDataDir, sub);
 }
 
 export async function heartbeatSubscriber(
@@ -84,6 +99,7 @@ export async function heartbeatSubscriber(
 ): Promise<void> {
 	sub.heartbeatAt = now.toISOString();
 	await fs.writeFile(subscriberPath(appDataDir, sub), JSON.stringify(sub));
+	await rememberSubscriber(appDataDir, sub);
 }
 
 export async function unregisterSubscriber(
@@ -143,4 +159,71 @@ export async function listLiveSubscribers(
 		live.push(sub);
 	}
 	return live;
+}
+
+// --- Remembered agents -------------------------------------------------------
+// The live registry forgets an agent the moment it stops watching. This one
+// never prunes, so the app can still offer "Send edits to agent" (and a
+// webhook can still locate the agent) after the watch ended. Bounded: one
+// file per (name, machine, scope), overwritten on every register/heartbeat.
+
+/** `<app data>/agent-hook/remembered/`. */
+export function rememberedDir(appDataDir: string): string {
+	return path.join(appDataDir, "agent-hook", "remembered");
+}
+
+export function rememberedKey(
+	sub: Pick<Subscriber, "name" | "machine" | "scope">,
+): string {
+	return createHash("sha256")
+		.update(`${sub.name}\0${sub.machine}\0${JSON.stringify(sub.scope)}`)
+		.digest("hex")
+		.slice(0, 16);
+}
+
+export async function rememberSubscriber(
+	appDataDir: string,
+	sub: Subscriber,
+): Promise<void> {
+	await fs.mkdir(rememberedDir(appDataDir), { recursive: true });
+	await fs.writeFile(
+		path.join(rememberedDir(appDataDir), `${rememberedKey(sub)}.json`),
+		JSON.stringify(sub),
+	);
+}
+
+export async function listRememberedSubscribers(
+	appDataDir: string,
+): Promise<Subscriber[]> {
+	const dir = rememberedDir(appDataDir);
+	let names: string[];
+	try {
+		names = await fs.readdir(dir);
+	} catch {
+		return [];
+	}
+	const out: Subscriber[] = [];
+	for (const name of names) {
+		if (!name.endsWith(".json")) continue;
+		try {
+			const sub = JSON.parse(
+				await fs.readFile(path.join(dir, name), "utf8"),
+			) as Subscriber;
+			if (sub?.scope && typeof sub.heartbeatAt === "string") out.push(sub);
+		} catch {
+			// unreadable: skip, never delete (it may be mid-write)
+		}
+	}
+	return out;
+}
+
+/** Newest first by `heartbeatAt`. */
+export function mostRecent<T extends Pick<Subscriber, "heartbeatAt">>(
+	subs: readonly T[],
+): T | null {
+	let best: T | null = null;
+	for (const sub of subs)
+		if (!best || Date.parse(sub.heartbeatAt) > Date.parse(best.heartbeatAt))
+			best = sub;
+	return best;
 }

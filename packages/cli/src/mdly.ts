@@ -5,13 +5,17 @@
  * network port):
  *
  *   mdly watch <doc.md> | --open | --workspace <folder>
- *              [--name Claude] [--machine Air] [--from-start] [--app-data <dir>]
+ *              [--name Claude] [--machine Air] [--meta key=value]...
+ *              [--from-start] [--app-data <dir>]
  *     One JSON line per event (comments, "send edits to agent", suggestion
  *     accepted/partially accepted/rejected, tool requests); each line names its
  *     doc (`doc`, plus the absolute `path`). Scope: one file (in a workspace or
  *     standalone), every doc in a workspace folder, or whatever is open in
  *     mdly (following opens and closes). Registers a "watching" subscriber the
  *     app shows as a badge on every doc in scope. Exits when its ssh session dies.
+ *     `--meta` (repeatable) attaches opaque pointers to the agent (herdr pane,
+ *     ssh host, ...) that the "send edits" webhook passes on; HERDR_PANE_ID,
+ *     HERDR_TAB_ID and HERDR_WORKSPACE_ID are captured from the env too.
  *
  *   mdly mcp [--app-data <dir>]
  *     A stdio MCP server that relays to the app's loopback MCP endpoint.
@@ -41,7 +45,8 @@ import {
 export const MDLY_USAGE = [
 	"Usage:",
 	"  mdly watch <doc.md> | --open | --workspace <folder>",
-	"             [--name <who>] [--machine <where>] [--from-start] [--app-data <dir>]",
+	"             [--name <who>] [--machine <where>] [--meta key=value]...",
+	"             [--from-start] [--app-data <dir>]",
 	"  mdly mcp [--app-data <dir>]",
 ];
 
@@ -55,7 +60,38 @@ const VALUE_FLAGS = new Set([
 	"--machine",
 	"--workspace",
 	"--app-data",
+	"--meta",
 ]);
+
+const ENV_META: Record<string, string> = {
+	HERDR_PANE_ID: "herdrPaneId",
+	HERDR_TAB_ID: "herdrTabId",
+	HERDR_WORKSPACE_ID: "herdrWorkspaceId",
+};
+
+/**
+ * Subscriber meta: herdr ids from the env, then every `--meta key=value`
+ * (explicit wins). Over ssh the env is usually absent, so remote agents pass
+ * `--meta` themselves. Returns an error message for a malformed pair.
+ */
+export function parseWatchMeta(
+	args: string[],
+	env: NodeJS.ProcessEnv = process.env,
+): Record<string, string> | string {
+	const meta: Record<string, string> = {};
+	for (const [envName, key] of Object.entries(ENV_META)) {
+		const value = env[envName];
+		if (value) meta[key] = value;
+	}
+	for (let i = 0; i < args.length; i++) {
+		if (args[i] !== "--meta") continue;
+		const pair = args[i + 1] ?? "";
+		const eq = pair.indexOf("=");
+		if (eq <= 0) return `--meta expects key=value, got "${pair}".`;
+		meta[pair.slice(0, eq)] = pair.slice(eq + 1);
+	}
+	return meta;
+}
 
 function expandHome(p: string): string {
 	return path.resolve(p.replace(/^~(?=\/|$)/, os.homedir()));
@@ -91,6 +127,11 @@ async function runWatch(args: string[]): Promise<number> {
 		console.error(`${scope}\n${MDLY_USAGE.join("\n")}`);
 		return 2;
 	}
+	const meta = parseWatchMeta(args);
+	if (typeof meta === "string") {
+		console.error(`${meta}\n${MDLY_USAGE.join("\n")}`);
+		return 2;
+	}
 	const appDataDir = flag(args, "--app-data") ?? defaultAppDataDir();
 	if (scope.kind === "workspace") await ensureWorkspace(scope.root);
 	if (scope.kind === "file") {
@@ -112,6 +153,7 @@ async function runWatch(args: string[]): Promise<number> {
 		scope,
 		name: flag(args, "--name") ?? "Agent",
 		machine: flag(args, "--machine") ?? defaultMachineLabel(),
+		meta,
 	});
 	const controller = new AbortController();
 	const stop = () => controller.abort();
