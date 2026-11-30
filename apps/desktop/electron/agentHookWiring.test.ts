@@ -5,12 +5,12 @@ import path from "node:path";
 import {
 	eventsPath,
 	readHookEvents,
-	readSentCursor,
-	unsentComments,
 	readOpenDocs,
+	readSentCursor,
 	registerSubscriber,
 	rememberSubscriber,
 	type Subscriber,
+	unsentComments,
 } from "@mdly/agent-hook";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -413,7 +413,10 @@ describe("send edits webhook", () => {
 });
 
 describe("send to agent: comments", () => {
-	async function comment(target: ReturnType<typeof resolveHookTarget>, text: string) {
+	async function comment(
+		target: ReturnType<typeof resolveHookTarget>,
+		text: string,
+	) {
 		return emitHookEvent(target, "comment.added", "user", { text });
 	}
 
@@ -502,13 +505,19 @@ describe("send to agent: comments", () => {
 				doc: "a.md",
 				origin: "user",
 			}) as const;
-		const events = [ev("a", "2026-01-01T00:00:01Z"), ev("b", "2026-01-01T00:00:03Z")];
+		const events = [
+			ev("a", "2026-01-01T00:00:01Z"),
+			ev("b", "2026-01-01T00:00:03Z"),
+		];
 		expect(
-			unsentComments(events, { eventId: "gone", at: "2026-01-01T00:00:02Z" }).map(
-				(e) => e.id,
-			),
+			unsentComments(events, {
+				eventId: "gone",
+				at: "2026-01-01T00:00:02Z",
+			}).map((e) => e.id),
 		).toEqual(["b"]);
-		expect(unsentComments(events, null, "2026-01-01T00:00:02Z")).toHaveLength(1);
+		expect(unsentComments(events, null, "2026-01-01T00:00:02Z")).toHaveLength(
+			1,
+		);
 		expect(unsentComments(events, null)).toHaveLength(2);
 	});
 });

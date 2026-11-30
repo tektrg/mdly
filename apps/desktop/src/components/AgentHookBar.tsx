@@ -59,7 +59,8 @@ export function sendToastMessage(result: AgentHookSendResult): {
 			kind: "success",
 			message: "Nothing new since the agent's last look",
 		};
-	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+	const plural = (n: number, word: string) =>
+		`${n} ${word}${n === 1 ? "" : "s"}`;
 	const sent = [
 		result.changes > 0 ? plural(result.changes, "change") : null,
 		result.comments > 0 ? plural(result.comments, "comment") : null,

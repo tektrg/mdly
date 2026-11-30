@@ -24,14 +24,14 @@ import {
 	readSeen,
 	readSentCursor,
 	resolveDocStore,
-	seenPath,
-	unsentComments,
-	writeSentCursor,
 	type Subscriber,
+	seenPath,
 	subscriberCovers,
+	unsentComments,
 	wordChanges,
 	writeOpenDocs,
 	writeSeen,
+	writeSentCursor,
 } from "@mdly/agent-hook";
 import { resolveHistoryWorkspaceRoot } from "./docHistoryWiring";
 
@@ -145,7 +145,9 @@ export interface SendEditsOptions {
  * `unsentComments`). Before the first send, only those after the agent last
  * saw the doc (the seen file's time) count.
  */
-export async function pendingComments(target: HookTarget): Promise<HookEvent[]> {
+export async function pendingComments(
+	target: HookTarget,
+): Promise<HookEvent[]> {
 	const [events, cursor] = await Promise.all([
 		readHookEvents(target.workspaceRoot, target.doc),
 		readSentCursor(target.workspaceRoot, target.doc),
