@@ -27,8 +27,19 @@ vi.mock("../desktopApi", () => ({
 	desktopApi: { readRevisionContent: vi.fn() },
 }));
 vi.mock("./DocumentViewer", () => ({
-	DocumentViewer: ({ path }: { path: string }) => (
-		<div data-testid="document-viewer">{path}</div>
+	DocumentViewer: ({
+		path,
+		hasWorkspaceSidecar,
+	}: {
+		path: string;
+		hasWorkspaceSidecar?: boolean;
+	}) => (
+		<div
+			data-testid="document-viewer"
+			data-has-workspace-sidecar={String(Boolean(hasWorkspaceSidecar))}
+		>
+			{path}
+		</div>
 	),
 }));
 vi.mock("./RevisionHistoryPanel", () => ({
@@ -67,13 +78,16 @@ describe("MainPanel", () => {
 
 	function renderPanel({
 		hasWorkspace = true,
+		hasWorkspaceSidecar,
 	}: {
 		hasWorkspace?: boolean;
+		hasWorkspaceSidecar?: boolean;
 	} = {}) {
 		act(() => {
 			root.render(
 				<MainPanel
 					hasWorkspace={hasWorkspace}
+					hasWorkspaceSidecar={hasWorkspaceSidecar}
 					onCreateFolder={vi.fn()}
 					onOpenFolder={vi.fn()}
 					onMoveFile={vi.fn()}
@@ -156,6 +170,30 @@ describe("MainPanel", () => {
 		);
 		expect(viewers).toHaveLength(1);
 		expect(documentPane()?.contains(viewers[0] as Node)).toBe(true);
+		expect(viewers[0]?.getAttribute("data-has-workspace-sidecar")).toBe(
+			"false",
+		);
+	});
+
+	it("forwards hasWorkspaceSidecar=true in single-file mode when the file is inside a known workspace", () => {
+		act(() => {
+			workspaceStore.set((workspace) => ({
+				...workspace,
+				workspacePath: null,
+				files: [],
+				hasListedOnce: false,
+				listingError: null,
+			}));
+		});
+		setViewer({
+			requestedPath: OPEN_PATH,
+			currentPath: OPEN_PATH,
+			status: "ready",
+		});
+		renderPanel({ hasWorkspace: false, hasWorkspaceSidecar: true });
+
+		const viewer = container.querySelector('[data-testid="document-viewer"]');
+		expect(viewer?.getAttribute("data-has-workspace-sidecar")).toBe("true");
 	});
 
 	it("shows the opening state with no welcome screen while a single file loads", () => {

@@ -81,6 +81,7 @@ type MainPanelProps = {
  */
 export function MainPanel({
 	hasWorkspace,
+	hasWorkspaceSidecar = hasWorkspace,
 	onCreateFolder,
 	onOpenFolder,
 	onMoveFile,
@@ -196,6 +197,7 @@ export function MainPanel({
 			>
 				<DocumentPaneBody
 					isSingleFile
+					hasWorkspaceSidecar={hasWorkspaceSidecar}
 					status={status}
 					error={error}
 					currentPath={currentPath}
@@ -272,6 +274,7 @@ export function MainPanel({
 			>
 				<DocumentPaneBody
 					isSingleFile={false}
+					hasWorkspaceSidecar={hasWorkspaceSidecar}
 					status={status}
 					error={error}
 					currentPath={currentPath}
@@ -294,6 +297,7 @@ export function MainPanel({
 // layouts cannot drift apart.
 function DocumentPaneBody({
 	isSingleFile,
+	hasWorkspaceSidecar,
 	currentPath,
 	status,
 	error,
@@ -307,6 +311,7 @@ function DocumentPaneBody({
 	onViewingRevisionChange,
 }: {
 	isSingleFile: boolean;
+	hasWorkspaceSidecar: boolean;
 	currentPath: string | null;
 	status: "idle" | "loading" | "ready" | "error";
 	error: string | null;
@@ -342,6 +347,7 @@ function DocumentPaneBody({
 			{status === "ready" && currentPath ? (
 				<ReadyDocument
 					isSingleFile={isSingleFile}
+					hasWorkspaceSidecar={hasWorkspaceSidecar}
 					currentPath={currentPath}
 					notionDatabaseRefreshToken={notionDatabaseRefreshToken}
 					onScrollContainerChange={onScrollContainerChange}
@@ -361,6 +367,7 @@ function DocumentPaneBody({
 // re-render only the document view, not the whole App shell.
 function ReadyDocument({
 	isSingleFile,
+	hasWorkspaceSidecar,
 	currentPath,
 	notionDatabaseRefreshToken,
 	onScrollContainerChange,
@@ -372,6 +379,7 @@ function ReadyDocument({
 	onViewingRevisionChange,
 }: {
 	isSingleFile: boolean;
+	hasWorkspaceSidecar: boolean;
 	currentPath: string;
 	notionDatabaseRefreshToken: number;
 	onScrollContainerChange: (el: HTMLDivElement | null) => void;
@@ -438,6 +446,7 @@ function ReadyDocument({
 					commentsOpen={commentsOpen}
 					onCommentsOpenChange={onCommentsOpenChange}
 					isSingleFile={isSingleFile}
+					hasWorkspaceSidecar={hasWorkspaceSidecar}
 				/>
 			)}
 			<RevisionHistoryPanel

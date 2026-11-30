@@ -4,22 +4,21 @@ import { usePortalContainer } from "@mdly/workspace-kit";
 import { type FormEvent, useState } from "react";
 import type { DocumentTableRow } from "../documentTableView";
 
-export type BoardDialogState =
-	| { kind: "rename"; row: DocumentTableRow; title: string }
-	| { kind: "delete"; row: DocumentTableRow; title: string }
-	| null;
+export type BoardDialogState = {
+	kind: "rename";
+	row: DocumentTableRow;
+	title: string;
+} | null;
 
-/** Rename (file name) and Delete confirmation for a board card. */
+/** Rename (file name) dialog for a board card. */
 export function BoardDialogs({
 	state,
 	onClose,
 	onRename,
-	onDelete,
 }: {
 	state: BoardDialogState;
 	onClose: () => void;
 	onRename: (row: DocumentTableRow, name: string) => void;
-	onDelete: (row: DocumentTableRow) => void;
 }) {
 	const portalContainer = usePortalContainer();
 	return (
@@ -42,30 +41,6 @@ export function BoardDialogs({
 								onClose();
 							}}
 						/>
-					) : state?.kind === "delete" ? (
-						<>
-							<AlertDialog.Title className="m-0 text-sm font-semibold">
-								Delete “{state.title}”?
-							</AlertDialog.Title>
-							<AlertDialog.Description className="m-0 text-xs text-muted-foreground">
-								The file {state.row.name}.md will be removed from disk.
-							</AlertDialog.Description>
-							<div className="flex justify-end gap-2">
-								<Button size="sm" variant="ghost" onClick={onClose}>
-									Cancel
-								</Button>
-								<Button
-									size="sm"
-									variant="destructive"
-									onClick={() => {
-										onDelete(state.row);
-										onClose();
-									}}
-								>
-									Delete
-								</Button>
-							</div>
-						</>
 					) : null}
 				</AlertDialog.Popup>
 			</AlertDialog.Portal>

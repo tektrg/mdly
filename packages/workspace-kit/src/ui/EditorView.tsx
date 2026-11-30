@@ -311,6 +311,7 @@ export function EditorView({
 		frontMatterStateFromMarkdown(initialMarkdown),
 	);
 	const [findReplaceOpen, setFindReplaceOpen] = useState(false);
+	const [findFocusTrigger, setFindFocusTrigger] = useState(0);
 	const [frontMatterSearchActive, setFrontMatterSearchActive] = useState(false);
 	const pathRef = useRef(path);
 	const editorRef = useRef<Editor | null>(null);
@@ -807,6 +808,7 @@ export function EditorView({
 			if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
 			event.preventDefault();
 			setFindReplaceOpen(true);
+			setFindFocusTrigger((count) => count + 1);
 		};
 		window.addEventListener("keydown", handleFindShortcut, true);
 		return () =>
@@ -912,6 +914,7 @@ export function EditorView({
 			<FindReplaceBar
 				editor={editor}
 				open={findReplaceOpen}
+				focusTrigger={findFocusTrigger}
 				frontMatter={{
 					text: partsRef.current.frontMatter,
 					onReplace: updateFrontMatter,

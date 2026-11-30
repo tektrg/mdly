@@ -5,8 +5,8 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clampZoom, MAX_ZOOM, MermaidViewer, MIN_ZOOM } from "./MermaidViewer";
 
-vi.mock("@tektrg/diagram-kit/react", () => ({
-	MermaidDiagram: () => <div data-testid="diagram" />,
+vi.mock("./MermaidSvg", () => ({
+	MermaidSvg: () => <div data-testid="diagram" />,
 }));
 
 (

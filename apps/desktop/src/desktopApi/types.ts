@@ -673,6 +673,12 @@ export type DesktopApi = {
 	getLaunchWorkspacePath(): Promise<string | null>;
 	/** A single-file window that just became a workspace window calls this so its saves record history again. */
 	exitSingleFileMode(): Promise<void>;
+	/**
+	 * Read-only check: returns the innermost granted workspace root containing
+	 * `path`, or `null` if the file sits outside every known workspace. Never
+	 * touches disk or mints a `.mdly` sidecar.
+	 */
+	resolveWorkspaceRootForPath(path: string): Promise<string | null>;
 	setMenuState(state: MenuState): Promise<void>;
 	getUpdateState(): Promise<DesktopUpdateState>;
 	getFullScreen(): Promise<boolean>;

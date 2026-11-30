@@ -21,8 +21,10 @@ import { IframeView, toAssetUrl } from "../editor/IframeView";
 import { createImageExtension } from "../editor/ImageExtension";
 import {
 	type GroupSettled,
+	getSuggestions,
 	placeProposal,
 	SuggestionExtension,
+	suggestionKey,
 } from "../editor/SuggestionExtension";
 import { openOrImportNotionMentionPage } from "../fileActions";
 import { hasHtmlExtension, relativeWorkspacePath } from "../lib/filePath";
@@ -37,7 +39,10 @@ import {
 } from "../store/actions";
 import { registerEditorDraftFlush } from "../store/editorDraft";
 import { observeEditorTransactionStorms } from "../store/editorStormDetector";
-import { externalChangeRawDialogOpenStore } from "../store/externalChangeUi";
+import {
+	externalChangeInlineRequestStore,
+	externalChangeRawDialogOpenStore,
+} from "../store/externalChangeUi";
 import {
 	type ExternalChange,
 	viewerStore,
@@ -63,6 +68,7 @@ export function DocumentViewer({
 	commentsOpen,
 	onCommentsOpenChange,
 	isSingleFile = false,
+	hasWorkspaceSidecar = !isSingleFile,
 }: {
 	path: string;
 	content: string;
@@ -71,11 +77,16 @@ export function DocumentViewer({
 	commentsOpen: boolean;
 	onCommentsOpenChange: (open: boolean) => void;
 	/**
-	 * Strict single-file window: skip the comment-thread identity fetch so
-	 * merely opening the file never mints a `.mdly` sidecar next to it.
-	 * History/comments UI is hidden by the shell in this mode.
+	 * Strict single-file window: no open workspace chrome.
 	 */
 	isSingleFile?: boolean;
+	/**
+	 * True when the document is backed by a granted workspace `.mdly` sidecar
+	 * (either a workspace window, or a standalone file inside an already-known
+	 * workspace). When false, skip the comment-thread identity fetch so merely
+	 * opening a loose file never mints a `.mdly` sidecar next to it.
+	 */
+	hasWorkspaceSidecar?: boolean;
 }) {
 	if (hasHtmlExtension(path)) {
 		return (
@@ -108,7 +119,7 @@ export function DocumentViewer({
 			onScrollContainerChange={onScrollContainerChange}
 			commentsOpen={commentsOpen}
 			onCommentsOpenChange={onCommentsOpenChange}
-			isSingleFile={isSingleFile}
+			hasWorkspaceSidecar={hasWorkspaceSidecar}
 		/>
 	);
 }
@@ -151,14 +162,14 @@ function MarkdownEditor({
 	onScrollContainerChange,
 	commentsOpen,
 	onCommentsOpenChange,
-	isSingleFile,
+	hasWorkspaceSidecar,
 }: {
 	path: string;
 	initialMarkdown: string;
 	onScrollContainerChange?: (el: HTMLDivElement | null) => void;
 	commentsOpen: boolean;
 	onCommentsOpenChange: (open: boolean) => void;
-	isSingleFile: boolean;
+	hasWorkspaceSidecar: boolean;
 }) {
 	const workspace = useStoreValue(workspaceStore);
 	const notionAccount =
@@ -298,9 +309,13 @@ function MarkdownEditor({
 		currentAuthor: CommentOptions["currentAuthor"];
 	} | null>(null);
 	useEffect(() => {
-		// Single-file windows never fetch comment identity: resolving it
-		// would mint a `.mdly` sidecar next to the opened file.
-		if (isSingleFile) return;
+		// Loose single-file windows never fetch comment identity: resolving it
+		// would mint a `.mdly` sidecar next to the opened file. Standalone
+		// files already inside a granted workspace DO have `hasWorkspaceSidecar`.
+		if (!hasWorkspaceSidecar) {
+			setCommentIdentity(null);
+			return;
+		}
 		let active = true;
 		desktopApi
 			.listCommentThreads(path)
@@ -325,7 +340,7 @@ function MarkdownEditor({
 		return () => {
 			active = false;
 		};
-	}, [isSingleFile, path]);
+	}, [hasWorkspaceSidecar, path]);
 	// Slice 4: an agent writing a comment through the WebMCP bridge or the local
 	// MCP server appends to the log behind this editor's back. `CommentOptions`
 	// has always accepted a `refreshSignal` for exactly this, but nothing ever
@@ -351,7 +366,7 @@ function MarkdownEditor({
 		};
 	}, [path]);
 	const commentOptions = useMemo<CommentOptions | undefined>(() => {
-		if (isSingleFile || !commentIdentity) return undefined;
+		if (!hasWorkspaceSidecar || !commentIdentity) return undefined;
 		return {
 			currentAuthor: commentIdentity.currentAuthor,
 			docId: commentIdentity.docId,
@@ -385,7 +400,7 @@ function MarkdownEditor({
 		};
 	}, [
 		commentIdentity,
-		isSingleFile,
+		hasWorkspaceSidecar,
 		path,
 		commentRefreshSignal,
 		commentsOpen,
@@ -432,28 +447,119 @@ function MarkdownEditor({
 		}
 	}, [liveEditor, agentHook.proposals, path]);
 	// External disk edits → inline suggestions in the live WYSIWYG editor.
-	// Keyed on the `externalChange` object reference (new per external reload) so
-	// local edits or per-hunk Undo do not re-trigger diff computation.
+	// Activated when the user clicks "Review external change" in the toolbar
+	// (instead of popping up the raw Markdown modal). If inline review is
+	// already open and a newer external edit arrives, refresh it in place.
 	const externalChange = useStoreValue(
 		viewerStore,
 		(viewer) => viewer.externalChange,
 	);
+	const inlineReviewRequest = useStoreValue(externalChangeInlineRequestStore);
+	const lastHandledSeqRef = useRef(inlineReviewRequest?.seq ?? 0);
 	const lastAppliedExternalRef = useRef<ExternalChange | null>(null);
+	const lastPreviousContentRef = useRef<string | null>(null);
+	const inlineReviewActiveRef = useRef(false);
 	const externalGroupSeqRef = useRef(0);
 	const [externalFrontMatterChanged, setExternalFrontMatterChanged] =
 		useState(false);
+
+	const scrollSuggestionIntoView = useCallback(
+		(editor: Editor, id: string | undefined) => {
+			if (!id || typeof requestAnimationFrame !== "function") return;
+			requestAnimationFrame(() => {
+				if (editor.isDestroyed) return;
+				const el = editor.view.dom.querySelector(
+					`[data-suggestion-id="${id}"]`,
+				);
+				el?.scrollIntoView({ behavior: "smooth", block: "center" });
+			});
+		},
+		[],
+	);
+
+	// 1. Handle explicit clicks on "Review external change" in the toolbar
+	//    (works for BOTH live externalChange and 24h history-backed revisions).
+	useEffect(() => {
+		if (!liveEditor || !inlineReviewRequest) return;
+		if (inlineReviewRequest.path !== path) return;
+		if (inlineReviewRequest.seq === lastHandledSeqRef.current) return;
+		lastHandledSeqRef.current = inlineReviewRequest.seq;
+
+		const previousContent = inlineReviewRequest.previousContent;
+
+		// Already showing inline review for this exact previousContent -> scroll
+		// straight to the active (or first) external hunk.
+		if (
+			inlineReviewActiveRef.current &&
+			lastPreviousContentRef.current === previousContent
+		) {
+			const existing = getSuggestions(liveEditor.state).filter(
+				(c) => c.source === "external",
+			);
+			if (existing.length > 0) {
+				const activeId = suggestionKey.getState(liveEditor.state)?.activeId;
+				const targetId = existing.some((c) => c.id === activeId)
+					? (activeId ?? existing[0].id)
+					: existing[0].id;
+				scrollSuggestionIntoView(liveEditor, targetId);
+				return;
+			}
+		}
+
+		lastPreviousContentRef.current = previousContent;
+		lastAppliedExternalRef.current =
+			externalChange.kind === "applied" ? externalChange : null;
+		const groupId = `ext-${++externalGroupSeqRef.current}`;
+		const { changes, frontMatterChanged } = buildExternalChangeSuggestions(
+			previousContent,
+			initialMarkdown,
+			liveEditor.state.doc,
+			liveEditor.schema,
+			groupId,
+		);
+		setExternalFrontMatterChanged(frontMatterChanged);
+		if (changes.length === 0) {
+			inlineReviewActiveRef.current = false;
+			liveEditor.commands.clearSuggestionsBySource("external");
+			// No inline-renderable body diffs (e.g. frontmatter-only change) ->
+			// fall back to the raw Markdown diff modal so the click still works.
+			externalChangeRawDialogOpenStore.set(true);
+			return;
+		}
+		inlineReviewActiveRef.current = true;
+		liveEditor.commands.setAppliedSuggestions("external", changes);
+		scrollSuggestionIntoView(liveEditor, changes[0]?.id);
+	}, [
+		liveEditor,
+		inlineReviewRequest,
+		path,
+		externalChange,
+		initialMarkdown,
+		scrollSuggestionIntoView,
+	]);
+
+	// 2. Keep live externalChange in sync if inline review is already open and
+	//    a newer external edit arrives, or clear when a live externalChange resets.
 	useEffect(() => {
 		if (!liveEditor) return;
 		if (externalChange.kind !== "applied") {
 			if (lastAppliedExternalRef.current !== null) {
 				lastAppliedExternalRef.current = null;
+				lastPreviousContentRef.current = null;
+				inlineReviewActiveRef.current = false;
 				setExternalFrontMatterChanged(false);
 				liveEditor.commands.clearSuggestionsBySource("external");
 			}
 			return;
 		}
-		if (lastAppliedExternalRef.current === externalChange) return;
+		if (
+			!inlineReviewActiveRef.current ||
+			lastAppliedExternalRef.current === externalChange
+		) {
+			return;
+		}
 		lastAppliedExternalRef.current = externalChange;
+		lastPreviousContentRef.current = externalChange.previousContent;
 		const groupId = `ext-${++externalGroupSeqRef.current}`;
 		const { changes, frontMatterChanged } = buildExternalChangeSuggestions(
 			externalChange.previousContent,
@@ -464,7 +570,8 @@ function MarkdownEditor({
 		);
 		setExternalFrontMatterChanged(frontMatterChanged);
 		liveEditor.commands.setAppliedSuggestions("external", changes);
-	}, [liveEditor, externalChange, initialMarkdown]);
+		scrollSuggestionIntoView(liveEditor, changes[0]?.id);
+	}, [liveEditor, externalChange, initialMarkdown, scrollSuggestionIntoView]);
 	const openExternalRawDiff = useCallback(() => {
 		externalChangeRawDialogOpenStore.set(true);
 	}, []);
@@ -510,9 +617,8 @@ function MarkdownEditor({
 				// The dot holds every selection action (Comment · Link · tools),
 				// replacing the editor's own selection bubble.
 				renderSelectionActions={
-					isSingleFile
-						? undefined
-						: (actions) => (
+					hasWorkspaceSidecar
+						? (actions) => (
 								<WritingDot
 									editor={liveEditor}
 									path={path}
@@ -520,6 +626,7 @@ function MarkdownEditor({
 									onComment={actions.comment}
 								/>
 							)
+						: undefined
 				}
 			/>
 		</>

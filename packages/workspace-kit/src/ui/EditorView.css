@@ -925,6 +925,13 @@
 	--pele-error: var(--destructive);
 }
 
+/* Actor stick figures use --pele-border by default, which is too faint in dark
+   mode; stroke them with the line token instead. */
+[data-hubble-editor] .pm-mermaid-block-diagram .pele-actor-actor circle,
+[data-hubble-editor] .pm-mermaid-block-diagram .pele-actor-actor path {
+	stroke: var(--pele-line);
+}
+
 /* The node view shows its own error box (with the source); hide diagram-kit's. */
 [data-hubble-editor] .pm-mermaid-block-diagram .diagram-kit-error {
 	display: none;
@@ -1115,6 +1122,11 @@
 	--pele-accent: var(--primary);
 	--pele-critical: var(--destructive);
 	--pele-error: var(--destructive);
+}
+
+.pm-mermaid-viewer-diagram .pele-actor-actor circle,
+.pm-mermaid-viewer-diagram .pele-actor-actor path {
+	stroke: var(--pele-line);
 }
 
 .pm-mermaid-viewer-diagram svg {

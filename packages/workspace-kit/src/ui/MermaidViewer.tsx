@@ -21,8 +21,8 @@ import { usePortalContainer } from "../lib/portalContainer";
 import { Button } from "../primitives/button";
 
 const MermaidDiagram = lazy(() =>
-	import("@tektrg/diagram-kit/react").then((module) => ({
-		default: module.MermaidDiagram,
+	import("./MermaidSvg").then((module) => ({
+		default: module.MermaidSvg,
 	})),
 );
 

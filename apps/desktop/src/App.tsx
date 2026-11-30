@@ -55,6 +55,7 @@ import {
 	applyHeadingFontPreference,
 	syncThemePreference,
 } from "./lib/theme";
+import { windowTitleForPath } from "./lib/windowTitle";
 import { notionBrowserUrlForMarkdown } from "./notion/notionBrowserUrl";
 import { parseNotionDatabaseMetadata } from "./notion/notionDatabase";
 import { EDITABLE_FOCUS_SELECTOR, SIDEBAR_NAV_SELECTOR } from "./selectors";
@@ -182,6 +183,9 @@ function App() {
 	);
 	const workspace = useStoreValue(workspaceStore);
 	const workspacePath = useStoreValue(workspacePathStore);
+	useEffect(() => {
+		document.title = windowTitleForPath(state.currentPath, workspacePath);
+	}, [state.currentPath, workspacePath]);
 	const sidebarOpen = useStoreValue(sidebarOpenStore);
 	const sidebarAutoCollapsed = useStoreValue(sidebarAutoCollapsedStore);
 	// The saved preference minus R3's runtime auto-collapse. `sidebarOpen`
@@ -198,6 +202,39 @@ function App() {
 	// Strict single-file mode: a document open with no workspace. The shell
 	// hides the sidebar and the table/list so only that file is visible.
 	const isSingleFile = !hasWorkspace && requestedPath !== null;
+	// If a standalone file happens to sit inside an already-granted workspace,
+	// we can safely use that workspace's `.mdly` sidecar for comments and
+	// revision history without minting a sidecar next to a loose file.
+	const [singleFileWorkspaceMatch, setSingleFileWorkspaceMatch] = useState<{
+		path: string;
+		root: string | null;
+	} | null>(null);
+	useEffect(() => {
+		if (!isSingleFile || !requestedPath) {
+			setSingleFileWorkspaceMatch(null);
+			return;
+		}
+		let active = true;
+		const targetPath = requestedPath;
+		desktopApi
+			.resolveWorkspaceRootForPath(targetPath)
+			.then((root) => {
+				if (active) setSingleFileWorkspaceMatch({ path: targetPath, root });
+			})
+			.catch(() => {
+				if (active) {
+					setSingleFileWorkspaceMatch({ path: targetPath, root: null });
+				}
+			});
+		return () => {
+			active = false;
+		};
+	}, [isSingleFile, requestedPath]);
+	const hasWorkspaceSidecar =
+		!isSingleFile ||
+		(singleFileWorkspaceMatch !== null &&
+			singleFileWorkspaceMatch.path === requestedPath &&
+			singleFileWorkspaceMatch.root !== null);
 	const [scrollContainerEl, setScrollContainerEl] =
 		useState<HTMLDivElement | null>(null);
 	const [settingsOpen, setSettingsOpen] = useState(false);
@@ -849,6 +886,7 @@ function App() {
 			<WindowDragRegion />
 			<Toolbar
 				isSingleFile={isSingleFile}
+				hasWorkspaceSidecar={hasWorkspaceSidecar}
 				scrollContainer={scrollContainerEl}
 				onOpenNotionPage={() => setNotionDialogOpen(true)}
 				onOpenNotionInBrowser={openNotionInBrowser}
@@ -880,6 +918,7 @@ function App() {
 				<section className="flex min-h-0 flex-1 flex-col overflow-hidden">
 					<MainPanel
 						hasWorkspace={hasWorkspace}
+						hasWorkspaceSidecar={hasWorkspaceSidecar}
 						onCreateFolder={() => void createFolderAndOpenWorkspace()}
 						onOpenFolder={() => void pickAndOpenWorkspace()}
 						onMoveFile={openMoveFileCommandBar}

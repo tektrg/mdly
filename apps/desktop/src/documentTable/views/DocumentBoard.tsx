@@ -667,8 +667,7 @@ export function DocumentBoard({
 			onDuplicate: (row) => void duplicateNote(row),
 			onRename: (row) =>
 				setDialog({ kind: "rename", row, title: latest.current.titleOf(row) }),
-			onDelete: (row) =>
-				setDialog({ kind: "delete", row, title: latest.current.titleOf(row) }),
+			onDelete: (row) => void deleteMarkdownFile(row.openPath),
 			onOpenMenu: (row, anchor, card) =>
 				setCardMenu({ row, anchor, card, open: true }),
 		}),
@@ -949,7 +948,6 @@ export function DocumentBoard({
 				state={dialog}
 				onClose={() => setDialog(null)}
 				onRename={(row, name) => void renameMarkdownFile(row.openPath, name)}
-				onDelete={(row) => void deleteMarkdownFile(row.openPath)}
 			/>
 		</div>
 	);

@@ -1950,11 +1950,14 @@ function registerIpc() {
 			const text = String(content);
 			await fs.writeFile(resolved, text);
 			// Never affects the write above (R29) — recordInAppWriteHistory
-			// swallows its own errors. Single-file windows skip recording so
-			// saving never mints a `.mdly` sidecar next to the opened file.
+			// swallows its own errors. Single-file windows skip recording for
+			// loose files so saving never mints a `.mdly` sidecar next to them,
+			// but still record when the file already lives inside a granted
+			// workspace (so comments and revision history stay in sync).
 			if (
 				isInAppHistoryCause(historyCause) &&
-				!singleFileWindowIds.has(event.sender.id)
+				(!singleFileWindowIds.has(event.sender.id) ||
+					resolveHistoryWorkspaceRoot(resolved, grantedRoots) !== null)
 			) {
 				await recordInAppWriteHistory({
 					absoluteFilePath: resolved,
@@ -2621,9 +2624,15 @@ function registerIpc() {
 				// no-ops when the read fails, as defense in depth.
 				const emitFileAndRecordHistory = (changedPath: string) => {
 					emitFile(changedPath);
-					if (hasMarkdownExtension(changedPath) && !watchIsSingleFile) {
+					const resolvedChanged = path.resolve(changedPath);
+					if (
+						hasMarkdownExtension(changedPath) &&
+						(!watchIsSingleFile ||
+							resolveHistoryWorkspaceRoot(resolvedChanged, grantedRoots) !==
+								null)
+					) {
 						void recordExternalWriteHistory({
-							absoluteFilePath: path.resolve(changedPath),
+							absoluteFilePath: resolvedChanged,
 							grantedRoots,
 							echoTracker: historyEchoTracker,
 						});
@@ -2691,6 +2700,14 @@ function registerIpc() {
 	ipcMain.handle("desktop:exit-single-file-mode", (event) => {
 		singleFileWindowIds.delete(event.sender.id);
 	});
+
+	ipcMain.handle(
+		"desktop:resolve-workspace-root-for-path",
+		async (_event, { path: filePath }) => {
+			const resolved = assertGranted(filePath);
+			return resolveHistoryWorkspaceRoot(resolved, grantedRoots);
+		},
+	);
 
 	ipcMain.handle(
 		"desktop:get-launch-workspace-path",

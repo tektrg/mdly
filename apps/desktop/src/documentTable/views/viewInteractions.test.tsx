@@ -18,6 +18,17 @@ vi.mock("../properties/propertyWrite", () => ({
 	writeDocumentProperty: (...args: unknown[]) => writeDocumentProperty(...args),
 }));
 
+const deleteMarkdownFile = vi.fn<(...args: unknown[]) => Promise<void>>(
+	async () => {},
+);
+const renameMarkdownFile = vi.fn<(...args: unknown[]) => Promise<boolean>>(
+	async () => true,
+);
+vi.mock("../../store/actions", () => ({
+	deleteMarkdownFile: (...args: unknown[]) => deleteMarkdownFile(...args),
+	renameMarkdownFile: (...args: unknown[]) => renameMarkdownFile(...args),
+}));
+
 vi.mock("../../desktopApi", () => ({
 	desktopApi: { readFileText: async () => "body" },
 }));
@@ -257,8 +268,19 @@ describe("board interactions", () => {
 		const items = await openMenu("Actions for a");
 		expect(items.map((item) => item.textContent)).not.toContain("PeekSpace");
 		expect(items.map((item) => item.textContent)).toEqual(
-			expect.arrayContaining(["Open↵", "Duplicate", "Rename…", "Delete…"]),
+			expect.arrayContaining(["Open↵", "Duplicate", "Rename…", "Delete"]),
 		);
+	});
+
+	it("clicking Delete in the card menu deletes immediately without a confirmation dialog", async () => {
+		deleteMarkdownFile.mockClear();
+		renderBoard();
+		const items = await openMenu("Actions for a");
+		const del = items.find((item) => item.textContent === "Delete");
+		expect(del).toBeDefined();
+		await act(async () => del?.click());
+		expect(deleteMarkdownFile).toHaveBeenCalledWith("/ws/a.md");
+		expect(document.querySelector('[role="alertdialog"]')).toBeNull();
 	});
 
 	it("right-click opens the shared card menu for that card; its actions target it", async () => {

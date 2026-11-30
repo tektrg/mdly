@@ -58,17 +58,20 @@ export function combineFindReplaceMatches(
 export function FindReplaceBar({
 	editor,
 	open,
+	focusTrigger = 0,
 	frontMatter,
 	onOpenChange,
 	onFrontMatterActiveChange,
 }: {
 	editor: Editor | null;
 	open: boolean;
+	focusTrigger?: number;
 	frontMatter: FrontMatterSearch;
 	onOpenChange: (open: boolean) => void;
 	onFrontMatterActiveChange?: (active: boolean) => void;
 }) {
 	const queryInputRef = useRef<HTMLInputElement>(null);
+	const wasOpenRef = useRef(false);
 	const lastScrolledBodyMatchKeyRef = useRef<string | null>(null);
 	const [query, setQuery] = useState("");
 	const [replacement, setReplacement] = useState("");
@@ -124,17 +127,29 @@ export function FindReplaceBar({
 	}, [editor]);
 
 	useEffect(() => {
-		if (!open) return;
-		const selected = selectedEditorText(editor);
-		if (selected) {
-			setQuery(selected);
-			setActiveIndex(0);
+		void focusTrigger;
+		if (!open) {
+			wasOpenRef.current = false;
+			return;
 		}
-		requestAnimationFrame(() => {
+		const wasOpen = wasOpenRef.current;
+		wasOpenRef.current = true;
+		// Seed from editor selection only when opening or when Cmd+F is pressed
+		// from inside the editor, so re-focusing while already in the find bar
+		// keeps the current query and full-selects it.
+		if (!wasOpen || editor?.isFocused) {
+			const selected = selectedEditorText(editor);
+			if (selected) {
+				setQuery(selected);
+				setActiveIndex(0);
+			}
+		}
+		const frame = requestAnimationFrame(() => {
 			queryInputRef.current?.focus();
 			queryInputRef.current?.select();
 		});
-	}, [editor, open]);
+		return () => cancelAnimationFrame(frame);
+	}, [editor, focusTrigger, open]);
 
 	useEffect(() => {
 		if (!editor) return;

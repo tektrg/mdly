@@ -76,7 +76,7 @@ describe("DocumentNarrowList", () => {
 		);
 	}
 
-	it("shows the folder under each name in the default column order", () => {
+	it("shows the folder under each name in the default column order", async () => {
 		const view = viewWith({ sort: { column: "name", direction: "asc" } });
 		renderList({ rows: buildRows({ view }), view });
 
@@ -93,8 +93,26 @@ describe("DocumentNarrowList", () => {
 			"notes",
 			"deep",
 		]);
-		// Full folder path stays reachable on hover.
-		expect(chips[1].title).toBe("notes/deep");
+		// Full folder path stays reachable via the styled hover tooltip (800ms).
+		vi.useFakeTimers();
+		try {
+			await act(async () => {
+				chips[1].dispatchEvent(
+					new PointerEvent("pointerenter", { pointerType: "mouse" }),
+				);
+				chips[1].dispatchEvent(new MouseEvent("mouseenter"));
+				chips[1].dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
+			});
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(800);
+			});
+			const tooltip = document.body.querySelector(
+				'[data-slot="tooltip-content"]',
+			);
+			expect(tooltip?.textContent).toBe("notes/deep");
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("shows the first ordered data column under each name", () => {

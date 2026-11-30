@@ -12,13 +12,20 @@ import MingcuteMessage3Line from "~icons/mingcute/message-3-line";
 import MingcuteMore2Line from "~icons/mingcute/more-2-line";
 import MingcutePinLine from "~icons/mingcute/pin-line";
 import { desktopApi } from "../desktopApi";
+import type { HistoryRevision } from "../desktopApi/types";
+import { hasMarkdownExtension } from "../lib/filePath";
+import { findRecentExternalRevision } from "../lib/recentExternalChange";
 import { revealFileLabel } from "../lib/revealFile";
 import {
 	deleteMarkdownFile,
+	restoreExternalPreviousContent,
 	togglePinnedNote,
 	undoExternalChange,
 } from "../store/actions";
-import { externalChangeRawDialogOpenStore } from "../store/externalChangeUi";
+import {
+	externalChangeRawDialogOpenStore,
+	requestExternalInlineReview,
+} from "../store/externalChangeUi";
 import {
 	currentPathStore,
 	viewerStore,
@@ -37,6 +44,7 @@ const PILL_SEGMENT_CLASS =
 
 export function Toolbar({
 	isSingleFile,
+	hasWorkspaceSidecar = !isSingleFile,
 	onOpenNotionPage,
 	onOpenNotionInBrowser,
 	onPushNotionPage,
@@ -50,6 +58,12 @@ export function Toolbar({
 }: {
 	/** Strict single-file window: no workspace, so workspace-only actions hide. */
 	isSingleFile: boolean;
+	/**
+	 * True when the current document is backed by a granted workspace `.mdly`
+	 * sidecar (either a workspace window, or a standalone file inside an
+	 * already-known workspace). Controls revision history and comments.
+	 */
+	hasWorkspaceSidecar?: boolean;
 	scrollContainer: HTMLDivElement | null;
 	onOpenNotionPage: () => void;
 	onOpenNotionInBrowser: () => void;
@@ -69,7 +83,16 @@ export function Toolbar({
 		(viewer) => viewer.externalChange,
 	);
 	const currentContent = useStoreValue(viewerStore, (viewer) => viewer.content);
+	const diskContent = useStoreValue(
+		viewerStore,
+		(viewer) => viewer.diskContent,
+	);
 	const hasAppliedChange = externalChange.kind === "applied";
+	const [recentExternalRev, setRecentExternalRev] =
+		useState<HistoryRevision | null>(null);
+	const [historyPreviousContent, setHistoryPreviousContent] = useState<
+		string | null
+	>(null);
 	const reviewOpen = useStoreValue(externalChangeRawDialogOpenStore);
 	const setReviewOpen = (open: boolean) =>
 		externalChangeRawDialogOpenStore.set(open);
@@ -85,6 +108,66 @@ export function Toolbar({
 	useEffect(() => {
 		externalChangeRawDialogOpenStore.set(false);
 	}, [currentPath]);
+
+	// Keep "Review external change" visible for 24h after any external write
+	// to this file, even across saves, note switches, or restarts.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: externalChange and diskContent trigger re-checks when the file updates.
+	useEffect(() => {
+		if (
+			!currentPath ||
+			!hasWorkspaceSidecar ||
+			!hasMarkdownExtension(currentPath)
+		) {
+			setRecentExternalRev(null);
+			return;
+		}
+		let cancelled = false;
+		desktopApi
+			.getRevisionHistory(currentPath)
+			.then((history) => {
+				if (cancelled) return;
+				setRecentExternalRev(findRecentExternalRevision(history));
+			})
+			.catch(() => {
+				if (!cancelled) setRecentExternalRev(null);
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [currentPath, hasWorkspaceSidecar, externalChange, diskContent]);
+
+	useEffect(() => {
+		if (!reviewOpen || hasAppliedChange || !currentPath || !recentExternalRev) {
+			setHistoryPreviousContent(null);
+			return;
+		}
+		if (recentExternalRev.prev === null) {
+			setHistoryPreviousContent("");
+			return;
+		}
+		let cancelled = false;
+		setHistoryPreviousContent(null);
+		desktopApi
+			.readRevisionContent(currentPath, recentExternalRev.prev)
+			.then((result) => {
+				if (cancelled) return;
+				if (result.status === "ok") {
+					setHistoryPreviousContent(result.content);
+				} else {
+					toast.error("Couldn't load previous version");
+					externalChangeRawDialogOpenStore.set(false);
+				}
+			})
+			.catch(() => {
+				if (!cancelled) {
+					toast.error("Couldn't load previous version");
+					externalChangeRawDialogOpenStore.set(false);
+				}
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [reviewOpen, hasAppliedChange, currentPath, recentExternalRev]);
 
 	// Passive pending-folders badge (D-LW5): Settings is somewhere you have
 	// to go look, so the main window surfaces the count. Read-only — it never
@@ -129,17 +212,49 @@ export function Toolbar({
 	// there is nothing to act on.
 	if (!workspacePath && !currentPath) return null;
 
+	const showReviewChip = hasAppliedChange || recentExternalRev !== null;
+	const dialogPreviousContent =
+		hasAppliedChange && externalChange.kind === "applied"
+			? externalChange.previousContent
+			: historyPreviousContent;
+
+	async function handleReviewExternalChangeClick() {
+		if (!currentPath) return;
+		if (hasAppliedChange && externalChange.kind === "applied") {
+			requestExternalInlineReview(currentPath, externalChange.previousContent);
+			return;
+		}
+		if (!recentExternalRev) return;
+		if (recentExternalRev.prev === null) {
+			requestExternalInlineReview(currentPath, "");
+			return;
+		}
+		try {
+			const result = await desktopApi.readRevisionContent(
+				currentPath,
+				recentExternalRev.prev,
+			);
+			if (result.status === "ok") {
+				requestExternalInlineReview(currentPath, result.content);
+			} else {
+				toast.error("Couldn't load previous version");
+			}
+		} catch {
+			toast.error("Couldn't load previous version");
+		}
+	}
+
 	return (
 		<>
 			<div className="desktop-window-no-drag pointer-events-none fixed end-3 top-3 z-30">
 				<div className="pointer-events-auto flex items-center gap-0.5 rounded-full bg-background/78 p-0.5 shadow-[0_2px_8px_rgb(15_23_42/0.045)] backdrop-blur-md">
-					{hasAppliedChange && (
+					{showReviewChip && (
 						<>
 							<Button
 								variant="ghost"
 								size="sm"
 								className={PILL_SEGMENT_CLASS}
-								onClick={() => setReviewOpen(true)}
+								onClick={() => void handleReviewExternalChangeClick()}
 							>
 								Review external change
 							</Button>
@@ -161,7 +276,7 @@ export function Toolbar({
 						path={currentPath ?? null}
 						content={currentContent}
 						canMoveFile={!isSingleFile}
-						hideHistoryItems={isSingleFile}
+						hideHistoryItems={!hasWorkspaceSidecar}
 						onOpenNotionPage={onOpenNotionPage}
 						onOpenNotionInBrowser={onOpenNotionInBrowser}
 						onPushNotionPage={onPushNotionPage}
@@ -175,13 +290,22 @@ export function Toolbar({
 					/>
 				</div>
 			</div>
-			{hasAppliedChange && externalChange.kind === "applied" && (
+			{showReviewChip && dialogPreviousContent !== null && (
 				<ExternalChangeReviewDialog
 					open={reviewOpen}
 					onOpenChange={setReviewOpen}
-					previousContent={externalChange.previousContent}
+					previousContent={dialogPreviousContent}
 					currentContent={currentContent}
-					onUndo={() => void undoExternalChange()}
+					onUndo={() => {
+						if (hasAppliedChange) {
+							void undoExternalChange();
+						} else if (currentPath) {
+							void restoreExternalPreviousContent(
+								currentPath,
+								dialogPreviousContent,
+							);
+						}
+					}}
 				/>
 			)}
 		</>
@@ -416,9 +540,9 @@ function NoteActionsMenu({
 											<MingcuteMessage3Line className="size-3 shrink-0" />
 											<span className="min-w-0 flex-1">View comments</span>
 										</Menu.Item>
-										<BacklinksSubmenu path={path} />
 									</>
 								)}
+								{canMoveFile ? <BacklinksSubmenu path={path} /> : null}
 								{canMoveFile ? (
 									<Menu.Item
 										className="flex w-full cursor-pointer items-center gap-2 rounded-mdly-control [padding-block:0.375rem] [padding-inline:0.5rem] text-start text-[11px] text-destructive outline-hidden select-none data-highlighted:bg-accent"

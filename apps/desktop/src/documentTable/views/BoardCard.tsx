@@ -164,10 +164,7 @@ export const BoardCard = memo(function BoardCard({
 			)}
 		>
 			<div className="flex min-w-0 flex-1 flex-col items-start gap-1">
-				<span
-					className={"w-full break-words line-clamp-2"}
-					title={title}
-				>
+				<span className={"w-full break-words line-clamp-2"} title={title}>
 					{title}
 				</span>
 				{cardProperties.map((fieldId) => (
@@ -253,7 +250,7 @@ export function CardMenuItems({
 			</PropertyMenuItem>
 			<PropertyMenuSeparator />
 			<PropertyMenuItem onClick={() => actions.onDelete(row)}>
-				Delete…
+				Delete
 			</PropertyMenuItem>
 		</>
 	);

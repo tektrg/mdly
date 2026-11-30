@@ -1001,10 +1001,29 @@ export async function createMarkdownFileInFolder(
 	}
 }
 
+let latestFileDeleteToken = 0;
+
 export async function deleteMarkdownFile(
 	path: string,
 	options?: { throwOnError?: boolean },
 ) {
+	const beforeState = appStore.get();
+	const wasCurrent = beforeState.document.currentPath === path;
+	const wasPinned = beforeState.workspace.pinnedNotes.includes(path);
+	const snapshotWorkspacePath = beforeState.workspace.workspacePath;
+
+	let savedContent: string | null = null;
+	if (wasCurrent && beforeState.document.status === "ready") {
+		flushEditorDraft();
+		savedContent = viewerStore.get().content;
+	} else {
+		try {
+			savedContent = await desktopApi.readFileText(path);
+		} catch {
+			savedContent = null;
+		}
+	}
+
 	try {
 		await desktopApi.deleteFile(path);
 		appStore.set((state) => ({
@@ -1039,6 +1058,69 @@ export async function deleteMarkdownFile(
 		removeDocNavigationPath(path);
 		await syncPinnedNotes();
 		await refreshFiles();
+
+		const fileName = basename(path);
+		if (savedContent !== null) {
+			const contentToRestore = savedContent;
+			const deleteToken = ++latestFileDeleteToken;
+			let restored = false;
+			const undo = async () => {
+				if (restored || deleteToken !== latestFileDeleteToken) return;
+				restored = true;
+				latestFileDeleteToken++;
+				try {
+					if (await desktopApi.pathExists(path)) {
+						toast.error("Couldn't restore file", {
+							description: `${fileName} already exists at this location.`,
+						});
+						return;
+					}
+					await desktopApi.writeFileText(path, contentToRestore);
+					if (wasPinned) {
+						appStore.set((state) => {
+							if (
+								snapshotWorkspacePath &&
+								state.workspace.workspacePath !== snapshotWorkspacePath
+							) {
+								return state;
+							}
+							if (state.workspace.pinnedNotes.includes(path)) return state;
+							return {
+								...state,
+								workspace: {
+									...state.workspace,
+									pinnedNotes: [...state.workspace.pinnedNotes, path],
+								},
+							};
+						});
+						await syncPinnedNotes();
+					}
+					await refreshFiles();
+					if (
+						wasCurrent &&
+						viewerStore.get().currentPath === null &&
+						(!snapshotWorkspacePath ||
+							workspaceStore.get().workspacePath === snapshotWorkspacePath)
+					) {
+						await loadPath(path);
+					}
+				} catch (err) {
+					const message = handleFileError(err);
+					toast.error("Failed to restore file", { description: message });
+				}
+			};
+			// One toast id: a second delete replaces it (undo = latest only).
+			toast(`Deleted “${fileName}”`, {
+				id: "file-deleted",
+				duration: 6000,
+				action: {
+					label: "Undo",
+					onClick: () => {
+						void undo();
+					},
+				},
+			});
+		}
 	} catch (err) {
 		const message = handleFileError(err);
 		toast.error("Failed to delete file", { description: message });
@@ -1131,15 +1213,12 @@ export function dismissExternalChange(path?: string) {
  * keystroke autosave debounce or the next note switch — otherwise the
  * reverted content stays visibly stale on disk until one of those fires.
  */
-export async function undoExternalChange() {
-	const current = viewerStore.get();
-	const path = current.currentPath;
-	if (!path || current.externalChange.kind !== "applied") return;
-	const previousContent = current.externalChange.previousContent;
+export async function restoreExternalPreviousContent(
+	path: string,
+	previousContent: string,
+) {
 	viewerStore.set((state) => {
-		if (state.currentPath !== path || state.externalChange.kind !== "applied") {
-			return state;
-		}
+		if (state.currentPath !== path) return state;
 		return {
 			...state,
 			content: previousContent,
@@ -1147,6 +1226,16 @@ export async function undoExternalChange() {
 		};
 	});
 	await savePathContent(path, previousContent, { historyCause: "manual" });
+}
+
+export async function undoExternalChange() {
+	const current = viewerStore.get();
+	const path = current.currentPath;
+	if (!path || current.externalChange.kind !== "applied") return;
+	await restoreExternalPreviousContent(
+		path,
+		current.externalChange.previousContent,
+	);
 }
 
 export type LoadPathOptions = {

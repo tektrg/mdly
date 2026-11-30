@@ -16,8 +16,8 @@ import { MermaidViewer } from "./MermaidViewer";
 // Lazy-load diagram-kit (and pele behind it) only when the first diagram
 // actually renders, keeping editor startup lean for documents without diagrams.
 const MermaidDiagram = lazy(() =>
-	import("@tektrg/diagram-kit/react").then((module) => ({
-		default: module.MermaidDiagram,
+	import("./MermaidSvg").then((module) => ({
+		default: module.MermaidSvg,
 	})),
 );
 
