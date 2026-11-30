@@ -591,6 +591,7 @@ function MarkdownEditor({
 				path={path}
 				getMarkdown={getCurrentMarkdown}
 				watchers={agentHook.watchers}
+				agent={agentHook.agent ?? null}
 			/>
 			<EditorView
 				path={path}

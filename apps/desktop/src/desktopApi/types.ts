@@ -612,7 +612,7 @@ export type DesktopApi = {
 	agentHookSendEdits(
 		path: string,
 		markdown: string,
-	): Promise<{ status: "sent"; changes: number } | { status: "unchanged" }>;
+	): Promise<AgentHookSendResult>;
 	agentHookDecision(path: string, decision: AgentHookDecision): Promise<void>;
 	agentHookRequestTool(
 		path: string,
@@ -787,7 +787,28 @@ export type AgentHookProposal = {
 export type AgentHookState = {
 	proposals: AgentHookProposal[];
 	watchers: { id: string; name: string; machine: string }[];
+	/** Who the bar names: the newest live watcher, else the last remembered agent covering the note. */
+	agent?: AgentHookAgent | null;
 };
+
+export type AgentHookAgent = {
+	id: string;
+	name: string;
+	machine: string;
+	heartbeatAt: string;
+	live: boolean;
+};
+
+export type AgentHookSendResult =
+	| {
+			status: "sent";
+			changes: number;
+			webhook:
+				| { status: "none" }
+				| { status: "delivered"; httpStatus: number }
+				| { status: "failed"; error: string };
+	  }
+	| { status: "unchanged" };
 
 export type WritingTool = {
 	id: string;

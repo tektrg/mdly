@@ -146,6 +146,22 @@ async function resolveScope(
 	throw new Error('"scope" must be "file", "open" or "workspace".');
 }
 
+function metaInput(input: Record<string, unknown>): {
+	meta?: Record<string, string>;
+} {
+	const value = input.meta;
+	if (value === undefined || value === null) return {};
+	if (typeof value !== "object" || Array.isArray(value))
+		throw new Error('"meta" must be an object of strings.');
+	const meta: Record<string, string> = {};
+	for (const [key, v] of Object.entries(value)) {
+		if (typeof v !== "string")
+			throw new Error(`"meta.${key}" must be a string.`);
+		meta[key] = v;
+	}
+	return Object.keys(meta).length > 0 ? { meta } : {};
+}
+
 /** Stable id per (name, scope), so each poll refreshes one badge instead of adding one. */
 function pollerId(name: string, scope: WatchScope): string {
 	return `mcp-${createHash("sha256")
@@ -179,6 +195,12 @@ export const WATCH_EVENTS_TOOL: AgentTool = {
 				type: "string",
 				description: "Where the agent runs, shown on the badge.",
 			},
+			meta: {
+				type: "object",
+				additionalProperties: { type: "string" },
+				description:
+					'Opaque string pointers that let a harness find you later (e.g. {"herdrPaneId":"w2:p1","sshHost":"oracle"}); passed on in the "send edits" webhook.',
+			},
 		},
 		required: ["scope"],
 		additionalProperties: false,
@@ -200,6 +222,7 @@ export const WATCH_EVENTS_TOOL: AgentTool = {
 				pid: process.pid,
 				startedAt: now,
 				heartbeatAt: now,
+				...metaInput(input),
 			});
 			const { events, cursor } = await readScopeEvents(
 				ctx.appDataDir,
