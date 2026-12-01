@@ -52,47 +52,45 @@ the per-doc "last sent" cursor (`.mdly/agent-hook/<doc>.sent.json`). Nothing new
 agent last saw the doc are not counted.
 
 mdly never wakes an agent itself. When a send records something, the app POSTs
-to a webhook if `<appData>/agent-hook/webhook.json` exists (`<appData>` =
-`~/Library/Application Support/mdly`). It is read on every send; no restart.
+a **theindie plugin spec event** (IndieLibKit `spec/plugins/README.md`, app
+`mdly`) to `<appData>/agent-hook/webhook.json`'s URL (`<appData>` =
+`~/Library/Application Support/mdly`), read on every send; no restart. Point it
+at a spec HTTP event sink, e.g. Agent Bar's dashboard:
 
 ```json
-{ "url": "http://127.0.0.1:4800/mdly", "token": "optional" }
+{ "url": "http://127.0.0.1:4711/api/hooks/event", "token": "optional" }
 ```
 
-`token` is sent as `Authorization: Bearer <token>`. Timeout 3 s. A failure never
-fails the send: the toast says "Saved ... for the agent; webhook failed: ...".
-Body, version 2 (pointers only: no diff, no comment text; read the events in
-`eventsFile` by `eventIds`):
+The sink runs the enabled plugins for the event; **agent-relay** types one line
+into the doc's agent (its herdr pane). `token` is sent as
+`Authorization: Bearer <token>`. Timeout 3 s. A failure never fails the send:
+the toast says "Saved ... for the agent; webhook failed: ...". Body (pointers
+only: no diff, no comment text; read the events in `paths.events` by
+`sent.eventIds`):
 
 ```json
 {
-  "version": 2,
-  "type": "agent.send",
-  "at": "2026-11-30T10:00:00.000Z",
-  "eventIds": ["6f0c...", "91ab...", "c3d4..."],
-  "changes": 3,
-  "comments": 2,
-  "path": "/Users/me/notes/plan.md",
-  "doc": "plan.md",
-  "workspaceRoot": "/Users/me/notes",
-  "eventsFile": "/Users/me/notes/.mdly/agent-hook/plan-1a2b3c4d5e6f7a8b.events.jsonl",
-  "watching": false,
-  "agent": {
-    "id": "a1b2c3", "name": "Claude", "machine": "oracle",
-    "scope": { "kind": "file", "path": "/Users/me/notes/plan.md" },
-    "host": "mbp-m4", "pid": 4242,
-    "startedAt": "...", "heartbeatAt": "...",
-    "meta": { "herdrPaneId": "w2:p1", "sshHost": "oracle" }
-  }
+  "event": "doc.sent", "v": 1, "app": "mdly",
+  "eventId": "91ab...", "occurredAt": "2026-11-30T10:00:00.000Z",
+  "item": { "id": "plan-1a2b3c4d5e6f7a8b", "tags": [] },
+  "sent": { "changes": 3, "comments": 2, "eventIds": ["6f0c...", "91ab..."] },
+  "paths": {
+    "document": "/Users/me/notes/plan.md",
+    "events": "/Users/me/notes/.mdly/agent-hook/plan-1a2b3c4d5e6f7a8b.events.jsonl"
+  },
+  "agent": { "herdrPane": "w2:p1", "host": "oracle" }
 }
 ```
 
-- `eventIds`: the `doc.edited` event first (when `changes` > 0), then the new
-  comment/reply events in order. `at`: time of the newest of them.
-- `changes`: word-change count; `comments`: new comment/reply count.
-- `watching`: a live watcher covers the doc right now. `agent`: the newest live
-  watcher, else the last remembered agent covering the doc, else `null`.
-- Version 1 (`type: "doc.edited"`, single `eventId`, edits only) is gone.
+- `item.id`: the doc key (the events file's stem). `eventId`: the newest event
+  sent; `occurredAt`: its time.
+- `sent.eventIds`: the `doc.edited` event first (when `changes` > 0), then the
+  new comment/reply events in order.
+- `agent` (optional): the newest live watcher of the doc, else the last
+  remembered agent covering it, when its meta has `herdrPaneId` (`host` =
+  its `sshHost`). Omitted otherwise; then no agent is woken.
+- The old version-2 body (`type: "agent.send"`) and the dashboard's
+  `/api/mdly/webhook` are gone.
 
 ## Review flow: `property.changed` (no button needed)
 
@@ -131,13 +129,15 @@ app (board move, properties dropdown, any in-app save), mdly appends at once
 to the doc's events file and POSTs the webhook (if configured) immediately:
 
 ```json
-{ "version": 2, "type": "agent.property_changed", "at": "...", "eventIds": ["..."],
-  "field": "review", "from": "needs-review", "to": "changes-requested", "by": "human",
-  "path": "...", "doc": "...", "workspaceRoot": "...", "eventsFile": "...",
-  "watching": false, "agent": { ... } }
+{ "event": "item.property.changed", "v": 1, "app": "mdly", "eventId": "...", "occurredAt": "...",
+  "item": { "id": "plan-1a2b3c4d5e6f7a8b", "tags": [] },
+  "change": { "field": "review", "from": "needs-review", "to": "changes-requested" },
+  "paths": { "document": "...", "events": "..." }, "agent": { "herdrPane": "w2:p1" } }
 ```
 
-`agent` is resolved like `agent.send`. Agent writes (the agent editing the file
+Values outside `^[A-Za-z0-9._/:-]{1,128}$` are sent as `null` (never free text);
+a field name outside `^[A-Za-z0-9_-]{1,64}$` is logged but not posted.
+`agent` is resolved like `doc.sent`. Agent writes (the agent editing the file
 on disk, MCP tools) never emit `property.changed`, so setting `review` yourself
 does not wake you. React to `changes-requested` (read the comments, revise, set
 `review: needs-review` again) and stop on `approved` / `done`.

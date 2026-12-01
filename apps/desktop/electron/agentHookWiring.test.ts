@@ -25,6 +25,8 @@ import {
 	resolveHookTarget,
 	sendEditsToAgent,
 	webhookConfigPath,
+	agentPointer,
+	specValue,
 } from "./agentHookWiring";
 
 let root: string;
@@ -289,6 +291,30 @@ describe("agent for doc (remembered)", () => {
 	});
 });
 
+describe("spec event helpers", () => {
+	it("specValue keeps id-charset values, nulls free text", () => {
+		expect(specValue("changes-requested")).toBe("changes-requested");
+		expect(specValue("two words")).toBeNull();
+		expect(specValue("$(echo INJECTED)")).toBeNull();
+		expect(specValue(null)).toBeNull();
+	});
+
+	it("agentPointer: herdr pane (+ ssh host) from meta, hostile values dropped", () => {
+		const sub = (meta?: Record<string, string>) => fakeSub({ meta });
+		expect(agentPointer(sub({ herdrPaneId: "w2:p1" }))).toEqual({ herdrPane: "w2:p1" });
+		expect(agentPointer(sub({ herdrPaneId: "w2:p1", sshHost: "oracle" }))).toEqual({
+			herdrPane: "w2:p1",
+			host: "oracle",
+		});
+		expect(agentPointer(sub({ herdrPaneId: "w2:p1", sshHost: "-oProxyCommand=x" }))).toEqual({
+			herdrPane: "w2:p1",
+		});
+		expect(agentPointer(sub({ herdrPaneId: "a b" }))).toBeUndefined();
+		expect(agentPointer(sub())).toBeUndefined();
+		expect(agentPointer(null)).toBeUndefined();
+	});
+});
+
 describe("send edits webhook", () => {
 	async function setup(config?: object) {
 		const appData = path.join(root, "appdata");
@@ -301,7 +327,7 @@ describe("send edits webhook", () => {
 		return { appData, doc, target: resolveHookTarget(doc, [root]) };
 	}
 
-	it("posts the pointer payload with the bearer token (real http server)", async () => {
+	it("posts a spec doc.sent event with the bearer token (real http server)", async () => {
 		const received: { auth?: string; body: string }[] = [];
 		const server = http.createServer((req, res) => {
 			let body = "";
@@ -324,7 +350,7 @@ describe("send edits webhook", () => {
 				appData,
 				fakeSub({
 					scope: { kind: "file", path: doc },
-					meta: { herdrPaneId: "w2:p1" },
+					meta: { herdrPaneId: "w2:p1", sshHost: "oracle" },
 				}),
 			);
 			const result = await sendEditsToAgent(target, "hello world", {
@@ -340,23 +366,19 @@ describe("send edits webhook", () => {
 			expect(received[0].auth).toBe("Bearer s3cret");
 			const payload = JSON.parse(received[0].body);
 			const [event] = await readHookEvents(root, target.doc);
+			const eventsFile = eventsPath(root, target.doc);
 			expect(payload).toEqual({
-				version: 2,
-				type: "agent.send",
-				eventIds: [event.id],
-				at: event.at,
-				path: doc,
-				doc: target.doc,
-				workspaceRoot: root,
-				eventsFile: eventsPath(root, target.doc),
-				changes: 1,
-				comments: 0,
-				watching: false,
-				agent: expect.objectContaining({
-					name: "Claude",
-					meta: { herdrPaneId: "w2:p1" },
-				}),
+				event: "doc.sent",
+				v: 1,
+				app: "mdly",
+				eventId: event.id,
+				occurredAt: event.at,
+				item: { id: path.basename(eventsFile, ".events.jsonl"), tags: [] },
+				sent: { changes: 1, comments: 0, eventIds: [event.id] },
+				paths: { document: doc, events: eventsFile },
+				agent: { herdrPane: "w2:p1", host: "oracle" },
 			});
+			expect(payload.item.id).toMatch(/^[A-Za-z0-9._/:-]{1,128}$/);
 			expect(payload.diff).toBeUndefined();
 			// unchanged: no event, no post
 			await sendEditsToAgent(target, "hello world", { appDataDir: appData });
@@ -448,7 +470,7 @@ describe("send to agent: comments", () => {
 		expect(await pendingComments(target)).toEqual([]);
 	});
 
-	it("edits + comments in one send, payload v2 lists both ids", async () => {
+	it("edits + comments in one send, doc.sent lists both ids", async () => {
 		const appData = path.join(root, "appdata");
 		await fs.mkdir(path.dirname(webhookConfigPath(appData)), {
 			recursive: true,
@@ -473,12 +495,12 @@ describe("send to agent: comments", () => {
 			(e) => e.type === "doc.edited",
 		);
 		expect(bodies[0]).toMatchObject({
-			version: 2,
-			type: "agent.send",
-			changes: 1,
-			comments: 1,
-			eventIds: [edited?.id, c.id],
+			event: "doc.sent",
+			app: "mdly",
+			eventId: c.id,
+			sent: { changes: 1, comments: 1, eventIds: [edited?.id, c.id] },
 		});
+		expect(bodies[0]).not.toHaveProperty("agent");
 		expect(JSON.stringify(bodies[0])).not.toContain("fix this");
 		// cursor advanced past both: nothing new, no second post
 		expect(

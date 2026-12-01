@@ -96,18 +96,15 @@ describe("notifyPropertyChanges (property.changed)", () => {
 		});
 		expect(fetchImpl).toHaveBeenCalledTimes(1);
 		const body = JSON.parse(String(fetchImpl.mock.calls[0][1]?.body));
-		expect(body).toMatchObject({
-			version: 2,
-			type: "agent.property_changed",
-			eventIds: [event.id],
-			field: "review",
-			from: "needs-review",
-			to: "changes-requested",
-			by: "human",
-			path: target.path,
-			doc: target.doc,
-			workspaceRoot: root,
-			agent: null,
+		expect(body).toEqual({
+			event: "item.property.changed",
+			v: 1,
+			app: "mdly",
+			eventId: event.id,
+			occurredAt: event.at,
+			item: { id: expect.stringMatching(/^[A-Za-z0-9._/:-]{1,128}$/), tags: [] },
+			change: { field: "review", from: "needs-review", to: "changes-requested" },
+			paths: { document: target.path, events: expect.stringMatching(/\.events\.jsonl$/) },
 		});
 		expect(body).not.toHaveProperty("diff");
 	});

@@ -167,8 +167,8 @@ export async function pendingComments(
  * (recorded as a `doc.edited` event, only when there are word changes) plus
  * the human's comments/replies after the "last sent" cursor. Typing alone
  * never calls this. mdly never wakes an agent itself; when
- * `<appData>/agent-hook/webhook.json` exists it POSTs a pointer payload there
- * so an external harness can. A webhook failure never fails the send.
+ * `<appData>/agent-hook/webhook.json` exists it POSTs a spec `doc.sent` event
+ * there (plugin event sink) so a plugin can. A webhook failure never fails the send.
  */
 export async function sendEditsToAgent(
 	target: HookTarget,
@@ -242,88 +242,107 @@ export async function readWebhookConfig(
 	};
 }
 
-/** Webhook body, version 2 ("agent.send"). Pointers only: no diff, no comment text. */
-export interface SendWebhookPayload {
-	version: 2;
-	type: "agent.send";
-	/** Time of the newest event sent. */
-	at: string;
-	/** The doc.edited event (if any), then the new comment events, in order. */
-	eventIds: string[];
-	changes: number;
-	comments: number;
-	path: string;
-	doc: string;
-	workspaceRoot: string;
-	eventsFile: string;
-	watching: boolean;
-	agent: Subscriber | null;
-}
-
 /**
- * Webhook body for a human change to a notify-flagged property
- * (`property.changed`). Same pointer envelope as `agent.send`, plus the tiny
- * field/from/to so a harness can route without reading the events file.
+ * Webhook bodies are theindie plugin spec events (IndieLibKit
+ * `spec/plugins/README.md`, app `mdly`), so the URL can be any spec HTTP event
+ * sink (Agent Bar's `POST /api/hooks/event`), which hands them to the enabled
+ * plugins (agent-relay types a line into the doc's agent). Pointers only: no
+ * diff, no comment text, no free-text property values.
  */
-export interface PropertyChangedWebhookPayload {
-	version: 2;
-	type: "agent.property_changed";
-	at: string;
-	eventIds: string[];
-	field: string;
-	from: string | null;
-	to: string | null;
-	by: "human";
-	path: string;
-	doc: string;
-	workspaceRoot: string;
-	eventsFile: string;
-	watching: boolean;
-	agent: Subscriber | null;
+const SPEC_ID = /^[A-Za-z0-9._/:-]{1,128}$/;
+const SPEC_FIELD = /^[A-Za-z0-9_-]{1,64}$/;
+const SSH_HOST = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+
+interface SpecEnvelope {
+	v: 1;
+	app: "mdly";
+	eventId: string;
+	occurredAt: string;
+	/** `id` = the doc key (the events file's stem); mdly has no tags yet. */
+	item: { id: string; tags: string[] };
+	paths: { document: string; events: string };
+	/** The doc's agent (live watcher, else remembered), when it sits in herdr. */
+	agent?: { herdrPane: string; host?: string };
 }
 
-type WebhookBody =
-	| Pick<
-			SendWebhookPayload,
-			"type" | "at" | "eventIds" | "changes" | "comments"
-	  >
-	| Pick<
-			PropertyChangedWebhookPayload,
-			"type" | "at" | "eventIds" | "field" | "from" | "to" | "by"
-	  >;
+export interface DocSentEvent extends SpecEnvelope {
+	event: "doc.sent";
+	sent: { changes: number; comments: number; eventIds: string[] };
+}
+
+export interface PropertyChangedEvent extends SpecEnvelope {
+	event: "item.property.changed";
+	change: { field: string; from: string | null; to: string | null };
+}
+
+export type SpecEvent = DocSentEvent | PropertyChangedEvent;
+
+type SpecBody =
+	| Pick<DocSentEvent, "event" | "eventId" | "occurredAt" | "sent">
+	| Pick<PropertyChangedEvent, "event" | "eventId" | "occurredAt" | "change">;
+
+/** Values outside the spec id charset never leave as free text. */
+export function specValue(value: string | null): string | null {
+	return value !== null && SPEC_ID.test(value) ? value : null;
+}
+
+/** The spec `agent` pointer from a subscriber's opaque meta, or undefined. */
+export function agentPointer(
+	agent: Subscriber | null | undefined,
+): SpecEnvelope["agent"] {
+	const pane = agent?.meta?.herdrPaneId;
+	if (!pane || !SPEC_ID.test(pane)) return undefined;
+	const host = agent?.meta?.sshHost;
+	return host && SSH_HOST.test(host)
+		? { herdrPane: pane, host }
+		: { herdrPane: pane };
+}
 
 function postSendWebhook(
 	target: HookTarget,
-	sent: Pick<SendWebhookPayload, "at" | "eventIds" | "changes" | "comments">,
+	sent: { at: string; eventIds: string[]; changes: number; comments: number },
 	options: SendEditsOptions & { appDataDir: string },
 ): Promise<WebhookStatus> {
-	return postWebhook(target, { type: "agent.send", ...sent }, options);
+	return postWebhook(
+		target,
+		{
+			event: "doc.sent",
+			eventId: sent.eventIds[sent.eventIds.length - 1],
+			occurredAt: sent.at,
+			sent: {
+				changes: sent.changes,
+				comments: sent.comments,
+				eventIds: sent.eventIds,
+			},
+		},
+		options,
+	);
 }
 
-/** POSTs one pointer payload to the configured webhook; never throws. */
+/** POSTs one spec event to the configured webhook; never throws. */
 async function postWebhook(
 	target: HookTarget,
-	body: WebhookBody,
+	body: SpecBody,
 	options: SendEditsOptions & { appDataDir: string },
 ): Promise<WebhookStatus> {
 	try {
 		const config = await readWebhookConfig(options.appDataDir);
 		if (!config) return { status: "none" };
-		const { watchers, agent } = await agentForDoc(
+		const { agent } = await agentForDoc(
 			target,
 			options.appDataDir,
 			options.openDocs ?? [],
 		);
+		const events = eventsPath(target.workspaceRoot, target.doc);
+		const pointer = agentPointer(agent?.subscriber);
 		const payload = {
-			version: 2 as const,
 			...body,
-			path: target.path,
-			doc: target.doc,
-			workspaceRoot: target.workspaceRoot,
-			eventsFile: eventsPath(target.workspaceRoot, target.doc),
-			watching: watchers.length > 0,
-			agent: agent?.subscriber ?? null,
-		};
+			v: 1 as const,
+			app: "mdly" as const,
+			item: { id: path.basename(events, ".events.jsonl"), tags: [] },
+			paths: { document: target.path, events },
+			...(pointer ? { agent: pointer } : {}),
+		} as SpecEvent;
 		const response = await (options.fetchImpl ?? fetch)(config.url, {
 			method: "POST",
 			headers: {
@@ -539,19 +558,25 @@ export async function emitPropertyChanges(
 		events.push(event);
 		if (options.appDataDir) {
 			webhooks.push(
-				await postWebhook(
-					target,
-					{
-						type: "agent.property_changed",
-						at: event.at,
-						eventIds: [event.id],
-						field: change.field,
-						from: change.from,
-						to: change.to,
-						by: "human",
-					},
-					{ ...options, appDataDir: options.appDataDir },
-				),
+				SPEC_FIELD.test(change.field)
+					? await postWebhook(
+							target,
+							{
+								event: "item.property.changed",
+								eventId: event.id,
+								occurredAt: event.at,
+								change: {
+									field: change.field,
+									from: specValue(change.from),
+									to: specValue(change.to),
+								},
+							},
+							{ ...options, appDataDir: options.appDataDir },
+						)
+					: {
+							status: "failed",
+							error: `field "${change.field}" is outside the event charset`,
+						},
 			);
 		}
 	}
