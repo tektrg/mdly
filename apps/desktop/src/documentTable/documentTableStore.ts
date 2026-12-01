@@ -338,7 +338,26 @@ export function setPropertyGroupBy(fieldId: DocumentGroupBy | null) {
 }
 
 /** "Add a column" / "Hide column": toggles one property column, appended at the end. */
+/**
+ * "Add property" in the view's ⋯ menu. On a board whose cards have their own
+ * property list (`board.cardProperties` set, not null), the board ignores the
+ * table's property columns, so the toggle edits the card list; otherwise the
+ * cards follow the property columns and the column list is what changes.
+ */
 export function togglePropertyColumn(fieldId: PropertyFieldId) {
+	const layout = getCurrentViewLayout();
+	if (layout.viewType === "board" && layout.board.cardProperties !== null) {
+		const cards = layout.board.cardProperties;
+		editCurrentView({
+			board: {
+				...layout.board,
+				cardProperties: cards.includes(fieldId)
+					? cards.filter((id) => id !== fieldId)
+					: [...cards, fieldId],
+			},
+		});
+		return;
+	}
 	const columns = getCurrentPropertyColumns();
 	editCurrentView({
 		propertyColumns: columns.includes(fieldId)

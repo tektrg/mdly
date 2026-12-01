@@ -548,6 +548,11 @@ export function DocumentTable({
 			view.propertyGroupBy !== null ||
 			propertyColumns.length > 0);
 	const canResetColumns = isCustomized && layout.viewType !== "board";
+	// On a board with its own card list, "Add property" toggles that list.
+	const addMenuChecked =
+		layout.viewType === "board"
+			? (layout.board.cardProperties ?? propertyColumns)
+			: propertyColumns;
 	const addColumnFields = addColumnMenuFields(
 		propertyFields,
 		layout.viewType,
@@ -595,7 +600,7 @@ export function DocumentTable({
 							<PropertySubmenu label="Add property">
 								<AddPropertyColumnItems
 									fields={addColumnFields}
-									visibleColumns={propertyColumns}
+									visibleColumns={addMenuChecked}
 									isScanning={scanStatus === "scanning"}
 								/>
 							</PropertySubmenu>
@@ -644,7 +649,7 @@ export function DocumentTable({
 						trailing={
 							<AddPropertyColumnMenu
 								fields={addColumnFields}
-								visibleColumns={propertyColumns}
+								visibleColumns={addMenuChecked}
 								isScanning={scanStatus === "scanning"}
 							/>
 						}

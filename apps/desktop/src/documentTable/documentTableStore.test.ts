@@ -311,6 +311,42 @@ describe("documentTableStore", () => {
 		expect(documentTableViewStore.get().layout.viewType).toBe("board");
 	});
 
+	it("'Add property' on a board with its own card list adds the property to the cards", async () => {
+		const {
+			saveCurrentViewAs,
+			getSavedViews,
+			setBoardField,
+			setDocumentViewType,
+			togglePropertyColumn,
+			updateBoardSettings,
+			workspacePathStore,
+		} = await loadDocumentTableStore();
+		workspacePathStore.set("/ws");
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		setDocumentViewType("board");
+		setBoardField("prop:stage");
+		saveCurrentViewAs("Pipeline");
+		// null card list: cards follow the property columns.
+		togglePropertyColumn("prop:owner");
+		expect(getSavedViews("/ws")[0]?.propertyColumns).toEqual(["prop:owner"]);
+		expect(getSavedViews("/ws")[0]?.board.cardProperties).toBeNull();
+
+		// Once the cards have their own list (the board's Properties picker),
+		// the board ignores propertyColumns, so Add property must edit the list.
+		updateBoardSettings((board) => ({ ...board, cardProperties: ["prop:due"] }));
+		togglePropertyColumn("prop:priority");
+		expect(getSavedViews("/ws")[0]?.board.cardProperties).toEqual([
+			"prop:due",
+			"prop:priority",
+		]);
+		togglePropertyColumn("prop:due");
+		expect(getSavedViews("/ws")[0]?.board.cardProperties).toEqual([
+			"prop:priority",
+		]);
+		expect(getSavedViews("/ws")[0]?.propertyColumns).toEqual(["prop:owner"]);
+	});
+
 	it("routes a header sort into the active saved view and drops a deleted view", async () => {
 		const {
 			deleteSavedView,
