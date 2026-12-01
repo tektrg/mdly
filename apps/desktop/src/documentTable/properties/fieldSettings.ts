@@ -21,11 +21,22 @@
  *
  * Pure: shared by the renderer (options) and the main process (notify).
  */
-// table-core, not ./propertyFields: the main process imports this file, and
-// propertyFields pulls in renderer-only modules.
-import { propertyFieldId } from "@tektrg/table-core";
+// Only table-core + desktopApi types, never ./propertyFields (not even as a
+// type): the main process imports this file, and propertyFields pulls in the
+// renderer's stores.
+import {
+	type FieldDefinition,
+	propertyFieldId,
+	type ViewFieldId,
+} from "@tektrg/table-core";
 import type { ScannedFrontMatterProperty } from "../../desktopApi/types";
-import type { PropertyField, PropertyFieldId } from "./propertyFields";
+
+type PropertyFieldId = ViewFieldId;
+/** Structural `PropertyField` (propertyFields.ts). */
+type SettingsField = FieldDefinition & {
+	id: PropertyFieldId;
+	documentCount: number;
+};
 
 export const FIELD_SETTINGS_RELATIVE_PATH = ".hubble/schema.json";
 
@@ -128,12 +139,12 @@ export function parseFieldSettings(text: string | null): FieldSettings {
  * is added (so a board can group by it before the first card exists); a
  * built-in default never adds a field on its own.
  */
-export function applyFieldSettings(
-	fields: readonly PropertyField[],
+export function applyFieldSettings<F extends SettingsField>(
+	fields: readonly F[],
 	settings: FieldSettings,
-): PropertyField[] {
+): (F | SettingsField)[] {
 	const seen = new Set<PropertyFieldId>();
-	const merged = fields.map((field) => {
+	const merged: (F | SettingsField)[] = fields.map((field) => {
 		seen.add(field.id);
 		const setting = settings.get(field.id);
 		if (!setting || setting.options.length === 0) return field;
@@ -157,7 +168,7 @@ export function applyFieldSettings(
 			...field,
 			type: field.type === "multiSelect" ? "multiSelect" : "select",
 			options,
-		} satisfies PropertyField;
+		};
 	});
 	for (const [id, setting] of settings) {
 		if (seen.has(id) || !setting.declared || setting.options.length === 0)
