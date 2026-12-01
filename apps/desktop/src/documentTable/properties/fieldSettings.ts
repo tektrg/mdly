@@ -21,12 +21,11 @@
  *
  * Pure: shared by the renderer (options) and the main process (notify).
  */
+// table-core, not ./propertyFields: the main process imports this file, and
+// propertyFields pulls in renderer-only modules.
+import { propertyFieldId } from "@tektrg/table-core";
 import type { ScannedFrontMatterProperty } from "../../desktopApi/types";
-import {
-	type PropertyField,
-	type PropertyFieldId,
-	propertyFieldId,
-} from "./propertyFields";
+import type { PropertyField, PropertyFieldId } from "./propertyFields";
 
 export const FIELD_SETTINGS_RELATIVE_PATH = ".hubble/schema.json";
 
