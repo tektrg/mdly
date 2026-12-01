@@ -71,8 +71,8 @@ import { VirtualCursor } from "./VirtualCursor";
 import "./EditorView.css";
 import {
 	FilePropertiesPanel,
-	type PropertyOptionsLookup,
 	frontMatterStateFromMarkdown,
+	type PropertyOptionsLookup,
 } from "./FilePropertiesPanel";
 import { FormatCommandMenu } from "./FormatCommandMenu";
 import { FormattingStatusBar } from "./FormattingStatusBar";

@@ -53,11 +53,6 @@ import {
 	sendEditsToAgent,
 } from "./agentHookWiring";
 import type { AgentToolContext } from "./agentToolContract";
-import {
-	isMarkdownPath,
-	notifyPropertyChanges,
-	readFieldSettingsFile,
-} from "./propertyChangeWiring";
 import { AGENT_TOOL_DESCRIPTORS, AGENT_TOOLS } from "./agentTools";
 import {
 	approvePendingFolder,
@@ -135,6 +130,11 @@ import {
 	setNotionAccount,
 	updateNotionPageMarkdown,
 } from "./notion";
+import {
+	isMarkdownPath,
+	notifyPropertyChanges,
+	readFieldSettingsFile,
+} from "./propertyChangeWiring";
 import { detectLanguage } from "./textLanguage";
 import { readPackageMetadata, resolveUpdateGate } from "./updateGate";
 import { createWorkspaceViewStore } from "./workspaceViewsFile";

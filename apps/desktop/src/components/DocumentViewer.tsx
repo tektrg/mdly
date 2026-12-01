@@ -10,6 +10,8 @@ import type { Editor } from "@tiptap/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { desktopApi } from "../desktopApi";
+import { optionsForKey } from "../documentTable/properties/fieldSettings";
+import { fieldSettingsStore } from "../documentTable/properties/fieldSettingsStore";
 import { createEmbedExtension } from "../editor/EmbedExtension";
 import { buildExternalChangeSuggestions } from "../editor/externalChangeDiff";
 import {
@@ -48,8 +50,6 @@ import {
 	viewerStore,
 	workspaceStore,
 } from "../store/state";
-import { optionsForKey } from "../documentTable/properties/fieldSettings";
-import { fieldSettingsStore } from "../documentTable/properties/fieldSettingsStore";
 import { AgentHookBar, useAgentHookState } from "./AgentHookBar";
 import { NotionDatabaseViewer } from "./NotionDatabaseViewer";
 import { SuggestionReviewBar } from "./SuggestionReviewBar";

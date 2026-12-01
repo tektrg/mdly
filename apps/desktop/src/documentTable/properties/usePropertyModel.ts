@@ -1,13 +1,13 @@
 import { useShallow, useStoreValue } from "@simplestack/store/react";
 import { workspacePathStore, workspaceStore } from "../../store/state";
 import { buildDocumentRows } from "../documentTableView";
+import { applyFieldSettings, type FieldSettings } from "./fieldSettings";
+import { fieldSettingsStore } from "./fieldSettingsStore";
 import {
 	derivePropertyModel,
 	EMPTY_PROPERTY_MODEL,
 	type PropertyModel,
 } from "./propertyFields";
-import { applyFieldSettings, type FieldSettings } from "./fieldSettings";
-import { fieldSettingsStore } from "./fieldSettingsStore";
 import { type PropertyScanState, propertyScanStore } from "./propertyScanStore";
 
 const settingsMemo = new WeakMap<

@@ -3,12 +3,12 @@ import os from "node:os";
 import path from "node:path";
 import { readHookEvents } from "@mdly/agent-hook";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_FIELD_SETTINGS } from "../src/documentTable/properties/fieldSettings";
 import { resolveHookTarget, webhookConfigPath } from "./agentHookWiring";
 import {
 	notifyPropertyChanges,
 	propertyChangesBetween,
 } from "./propertyChangeWiring";
-import { DEFAULT_FIELD_SETTINGS } from "../src/documentTable/properties/fieldSettings";
 
 let root: string;
 let appData: string;
