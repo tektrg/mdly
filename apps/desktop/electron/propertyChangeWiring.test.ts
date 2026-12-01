@@ -23,18 +23,24 @@ afterEach(async () => {
 	await fs.rm(root, { recursive: true, force: true });
 });
 
-const doc = (review: string) => `---\ntitle: A\nreview: ${review}\n---\n\nBody\n`;
+const doc = (review: string) =>
+	`---\ntitle: A\nreview: ${review}\n---\n\nBody\n`;
 
 function okFetch() {
-	return vi.fn(async (_url: unknown, _init?: RequestInit) =>
-		new Response(null, { status: 204 }),
+	return vi.fn(
+		async (_url: unknown, _init?: RequestInit) =>
+			new Response(null, { status: 204 }),
 	) as unknown as typeof fetch & ReturnType<typeof vi.fn>;
 }
 
 describe("propertyChangesBetween", () => {
 	it("detects review changes; body edits and broken YAML report nothing", () => {
 		expect(
-			propertyChangesBetween(doc("needs-review"), doc("approved"), DEFAULT_FIELD_SETTINGS),
+			propertyChangesBetween(
+				doc("needs-review"),
+				doc("approved"),
+				DEFAULT_FIELD_SETTINGS,
+			),
 		).toEqual([{ field: "review", from: "needs-review", to: "approved" }]);
 		expect(
 			propertyChangesBetween(
@@ -44,7 +50,11 @@ describe("propertyChangesBetween", () => {
 			),
 		).toEqual([]);
 		expect(
-			propertyChangesBetween(doc("approved"), "---\nreview: [\n---\n", DEFAULT_FIELD_SETTINGS),
+			propertyChangesBetween(
+				doc("approved"),
+				"---\nreview: [\n---\n",
+				DEFAULT_FIELD_SETTINGS,
+			),
 		).toEqual([]);
 		expect(
 			propertyChangesBetween(null, doc("needs-review"), DEFAULT_FIELD_SETTINGS),

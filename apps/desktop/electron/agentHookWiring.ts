@@ -283,7 +283,10 @@ export interface PropertyChangedWebhookPayload {
 }
 
 type WebhookBody =
-	| Pick<SendWebhookPayload, "type" | "at" | "eventIds" | "changes" | "comments">
+	| Pick<
+			SendWebhookPayload,
+			"type" | "at" | "eventIds" | "changes" | "comments"
+	  >
 	| Pick<
 			PropertyChangedWebhookPayload,
 			"type" | "at" | "eventIds" | "field" | "from" | "to" | "by"

@@ -60,6 +60,7 @@ describe("applyFieldSettings (options merge)", () => {
 		const fields = inferPropertyFields({
 			"/a.md": { review: t("approved"), title: t("A") },
 			"/b.md": { review: t("blocked"), title: t("B") },
+			"/c.md": { review: t("blocked"), title: t("C") },
 		});
 		const merged = applyFieldSettings(fields, DEFAULT_FIELD_SETTINGS);
 		const review = merged.find((field) => field.id === "prop:review");
@@ -73,7 +74,7 @@ describe("applyFieldSettings (options merge)", () => {
 	it("a declared field nobody uses yet is added; a built-in default is not", () => {
 		expect(applyFieldSettings([], DEFAULT_FIELD_SETTINGS)).toEqual([]);
 		const settings = parseFieldSettings(
-			JSON.stringify({ fields: { review: {} , stage: { options: ["a"] } } }),
+			JSON.stringify({ fields: { review: {}, stage: { options: ["a"] } } }),
 		);
 		const merged = applyFieldSettings([], settings);
 		expect(merged.map((field) => field.id)).toEqual(["prop:stage"]);
@@ -112,7 +113,11 @@ describe("notifyFieldChanges", () => {
 			{ field: "review", from: "done", to: null },
 		]);
 		expect(
-			notifyFieldChanges({ review: t("done") }, { review: t(" done ") }, settings),
+			notifyFieldChanges(
+				{ review: t("done") },
+				{ review: t(" done ") },
+				settings,
+			),
 		).toEqual([]);
 	});
 

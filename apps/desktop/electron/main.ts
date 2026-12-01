@@ -1988,7 +1988,8 @@ function registerIpc() {
 				? await fs.readFile(resolved, "utf8").catch(() => null)
 				: undefined;
 			await fs.writeFile(resolved, text);
-			if (before !== undefined) notifyHumanPropertyChanges(resolved, before, text);
+			if (before !== undefined)
+				notifyHumanPropertyChanges(resolved, before, text);
 			// Never affects the write above (R29) — recordInAppWriteHistory
 			// swallows its own errors. Single-file windows skip recording for
 			// loose files so saving never mints a `.mdly` sidecar next to them,

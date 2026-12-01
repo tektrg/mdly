@@ -163,13 +163,16 @@ function referencesMissingField(
 	view: EngineView,
 	propertyFields: readonly PropertyField[],
 ): boolean {
-	return (view.propertyFilters ?? [])
-		.filter(isPropertyValueFilter)
-		// "is not set" on a field nobody uses matches every document.
-		.filter((filter) => filter.kind !== "missing")
-		.some(
-			(filter) => !propertyFields.some((field) => field.id === filter.fieldId),
-		);
+	return (
+		(view.propertyFilters ?? [])
+			.filter(isPropertyValueFilter)
+			// "is not set" on a field nobody uses matches every document.
+			.filter((filter) => filter.kind !== "missing")
+			.some(
+				(filter) =>
+					!propertyFields.some((field) => field.id === filter.fieldId),
+			)
+	);
 }
 
 /** The row's workspace-relative path as `folder:` matching needs it. */

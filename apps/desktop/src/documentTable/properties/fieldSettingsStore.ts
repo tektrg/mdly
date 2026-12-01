@@ -12,7 +12,11 @@ import {
 	parseFieldSettings,
 } from "./fieldSettings";
 
-type State = { scope: string | null; text: string | null; settings: FieldSettings };
+type State = {
+	scope: string | null;
+	text: string | null;
+	settings: FieldSettings;
+};
 
 export const fieldSettingsStore = store<State>({
 	scope: null,
@@ -23,7 +27,10 @@ export const fieldSettingsStore = store<State>({
 export async function refreshFieldSettings(
 	workspacePath: string | null,
 ): Promise<void> {
-	const read = typeof window !== "undefined" ? window.desktopApi?.readFieldSettings : undefined;
+	const read =
+		typeof window !== "undefined"
+			? window.desktopApi?.readFieldSettings
+			: undefined;
 	if (!workspacePath || !read) {
 		fieldSettingsStore.set({
 			scope: workspacePath,

@@ -145,7 +145,9 @@ export function applyFieldSettings(
 		) {
 			return field;
 		}
-		const lower = new Set(setting.options.map((option) => option.toLowerCase()));
+		const lower = new Set(
+			setting.options.map((option) => option.toLowerCase()),
+		);
 		const options = [
 			...setting.options,
 			...(field.options ?? []).filter(
