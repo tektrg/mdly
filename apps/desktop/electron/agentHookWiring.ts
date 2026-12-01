@@ -260,9 +260,47 @@ export interface SendWebhookPayload {
 	agent: Subscriber | null;
 }
 
-async function postSendWebhook(
+/**
+ * Webhook body for a human change to a notify-flagged property
+ * (`property.changed`). Same pointer envelope as `agent.send`, plus the tiny
+ * field/from/to so a harness can route without reading the events file.
+ */
+export interface PropertyChangedWebhookPayload {
+	version: 2;
+	type: "agent.property_changed";
+	at: string;
+	eventIds: string[];
+	field: string;
+	from: string | null;
+	to: string | null;
+	by: "human";
+	path: string;
+	doc: string;
+	workspaceRoot: string;
+	eventsFile: string;
+	watching: boolean;
+	agent: Subscriber | null;
+}
+
+type WebhookBody =
+	| Pick<SendWebhookPayload, "type" | "at" | "eventIds" | "changes" | "comments">
+	| Pick<
+			PropertyChangedWebhookPayload,
+			"type" | "at" | "eventIds" | "field" | "from" | "to" | "by"
+	  >;
+
+function postSendWebhook(
 	target: HookTarget,
 	sent: Pick<SendWebhookPayload, "at" | "eventIds" | "changes" | "comments">,
+	options: SendEditsOptions & { appDataDir: string },
+): Promise<WebhookStatus> {
+	return postWebhook(target, { type: "agent.send", ...sent }, options);
+}
+
+/** POSTs one pointer payload to the configured webhook; never throws. */
+async function postWebhook(
+	target: HookTarget,
+	body: WebhookBody,
 	options: SendEditsOptions & { appDataDir: string },
 ): Promise<WebhookStatus> {
 	try {
@@ -273,10 +311,9 @@ async function postSendWebhook(
 			options.appDataDir,
 			options.openDocs ?? [],
 		);
-		const payload: SendWebhookPayload = {
-			version: 2,
-			type: "agent.send",
-			...sent,
+		const payload = {
+			version: 2 as const,
+			...body,
 			path: target.path,
 			doc: target.doc,
 			workspaceRoot: target.workspaceRoot,
@@ -468,4 +505,52 @@ export function createOpenDocsTracker(appDataDir: string): OpenDocsTracker {
 			return publish();
 		},
 	};
+}
+
+export type PropertyChangeOrigin = "human" | "agent";
+
+/**
+ * A human changed notify-flagged properties of a note (board move, properties
+ * dropdown, any in-app save): one `property.changed` event per field in the
+ * doc's event log, each POSTed to the webhook at once (no "Send" needed).
+ * Agent-originated writes never notify — the agent would wake on its own
+ * edit and loop. A missing webhook just leaves the logged events.
+ */
+export async function emitPropertyChanges(
+	target: HookTarget,
+	changes: readonly { field: string; from: string | null; to: string | null }[],
+	origin: PropertyChangeOrigin,
+	options: SendEditsOptions = {},
+): Promise<{ events: HookEvent[]; webhooks: WebhookStatus[] }> {
+	if (origin !== "human" || changes.length === 0)
+		return { events: [], webhooks: [] };
+	const events: HookEvent[] = [];
+	const webhooks: WebhookStatus[] = [];
+	for (const change of changes) {
+		const event = await emitHookEvent(target, "property.changed", "user", {
+			field: change.field,
+			from: change.from,
+			to: change.to,
+			by: "human",
+		});
+		events.push(event);
+		if (options.appDataDir) {
+			webhooks.push(
+				await postWebhook(
+					target,
+					{
+						type: "agent.property_changed",
+						at: event.at,
+						eventIds: [event.id],
+						field: change.field,
+						from: change.from,
+						to: change.to,
+						by: "human",
+					},
+					{ ...options, appDataDir: options.appDataDir },
+				),
+			);
+		}
+	}
+	return { events, webhooks };
 }

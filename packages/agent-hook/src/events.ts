@@ -18,6 +18,7 @@ export type HookEventType =
 	| "comment.replied"
 	| "doc.edited"
 	| "edit.proposed"
+	| "property.changed"
 	| "suggestion.accepted"
 	| "suggestion.partially_accepted"
 	| "suggestion.rejected"
@@ -28,6 +29,7 @@ export const HOOK_EVENT_TYPES: readonly HookEventType[] = [
 	"comment.replied",
 	"doc.edited",
 	"edit.proposed",
+	"property.changed",
 	"suggestion.accepted",
 	"suggestion.partially_accepted",
 	"suggestion.rejected",

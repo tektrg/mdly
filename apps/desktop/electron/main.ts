@@ -53,6 +53,11 @@ import {
 	sendEditsToAgent,
 } from "./agentHookWiring";
 import type { AgentToolContext } from "./agentToolContract";
+import {
+	isMarkdownPath,
+	notifyPropertyChanges,
+	readFieldSettingsFile,
+} from "./propertyChangeWiring";
 import { AGENT_TOOL_DESCRIPTORS, AGENT_TOOLS } from "./agentTools";
 import {
 	approvePendingFolder,
@@ -867,6 +872,30 @@ function agentToolContext(): AgentToolContext {
 /** A doc's event stream: its `.mdly` workspace, else the standalone store in app data. */
 function hookTarget(resolved: string) {
 	return resolveHookTarget(resolved, grantedRoots, app.getPath("userData"));
+}
+
+/**
+ * A renderer write (save / board move) changed a note: notify the agent of
+ * changes to notify-flagged properties. Runs after the write, never blocks
+ * or fails it. Only the renderer's write handlers call this, so the origin is
+ * always the human (agent tools write files directly).
+ */
+function notifyHumanPropertyChanges(
+	resolved: string,
+	before: string | null,
+	after: string,
+) {
+	void notifyPropertyChanges({
+		before,
+		after,
+		workspaceRoot: resolveHistoryWorkspaceRoot(resolved, grantedRoots),
+		origin: "human",
+		target: () => hookTarget(resolved),
+		options: {
+			appDataDir: app.getPath("userData"),
+			openDocs: openDocsTracker().list(),
+		},
+	});
 }
 
 let openDocs: OpenDocsTracker | null = null;
@@ -1745,6 +1774,12 @@ function registerIpc() {
 	ipcMain.handle("desktop:views-read", async (_event, { workspacePath }) =>
 		createWorkspaceViewStore(assertGrantedRoot(workspacePath)).read(),
 	);
+	// Field settings (`.hubble/schema.json`, fieldSettings.ts): raw text or null.
+	ipcMain.handle(
+		"desktop:field-settings-read",
+		async (_event, { workspacePath }) =>
+			readFieldSettingsFile(assertGrantedRoot(workspacePath)),
+	);
 	ipcMain.handle(
 		"desktop:views-write",
 		async (_event, { workspacePath, file, expected }) =>
@@ -1949,7 +1984,11 @@ function registerIpc() {
 			const resolved = assertGranted(filePath);
 			await fs.mkdir(path.dirname(resolved), { recursive: true });
 			const text = String(content);
+			const before = isMarkdownPath(resolved)
+				? await fs.readFile(resolved, "utf8").catch(() => null)
+				: undefined;
 			await fs.writeFile(resolved, text);
+			if (before !== undefined) notifyHumanPropertyChanges(resolved, before, text);
 			// Never affects the write above (R29) — recordInAppWriteHistory
 			// swallows its own errors. Single-file windows skip recording for
 			// loose files so saving never mints a `.mdly` sidecar next to them,
@@ -1992,6 +2031,8 @@ function registerIpc() {
 				String(expected),
 				text,
 			);
+			if (result.ok && isMarkdownPath(resolved))
+				notifyHumanPropertyChanges(resolved, String(expected), text);
 			if (result.ok && isInAppHistoryCause(historyCause)) {
 				await recordInAppWriteHistory({
 					absoluteFilePath: resolved,

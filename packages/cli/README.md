@@ -94,6 +94,54 @@ Body, version 2 (pointers only: no diff, no comment text; read the events in
   watcher, else the last remembered agent covering the doc, else `null`.
 - Version 1 (`type: "doc.edited"`, single `eventId`, edits only) is gone.
 
+## Review flow: `property.changed` (no button needed)
+
+Agent convention: a note that needs the owner's review gets front matter
+
+```yaml
+review: needs-review
+agent: Claude        # who to wake; free text
+```
+
+The owner filters a saved view (board grouped by `review`; `create_view` with
+`group_by: "review"`, `filters: ["agent"]`, or `"!review"` for "not set") and
+moves cards, or picks a value in the note's properties dropdown. `review`
+always offers `needs-review`, `changes-requested`, `approved`, `done` (empty
+board columns shown).
+
+Field settings live in `<workspace>/.hubble/schema.json` (all keys optional;
+`review` is built in and applies without the file):
+
+```json
+{ "version": 1,
+  "fields": { "review": { "options": ["needs-review", "changes-requested", "approved", "done"],
+                          "notifyAgent": true },
+              "stage":  { "options": ["draft", "final"] } } }
+```
+
+`options` are offered first, then values found in notes. `notifyAgent`
+(default true for `review` only): when a **human** changes the field in the
+app (board move, properties dropdown, any in-app save), mdly appends at once
+
+```json
+{ "v": 1, "type": "property.changed", "origin": "user", "doc": "plan.md",
+  "field": "review", "from": "needs-review", "to": "changes-requested", "by": "human", ... }
+```
+
+to the doc's events file and POSTs the webhook (if configured) immediately:
+
+```json
+{ "version": 2, "type": "agent.property_changed", "at": "...", "eventIds": ["..."],
+  "field": "review", "from": "needs-review", "to": "changes-requested", "by": "human",
+  "path": "...", "doc": "...", "workspaceRoot": "...", "eventsFile": "...",
+  "watching": false, "agent": { ... } }
+```
+
+`agent` is resolved like `agent.send`. Agent writes (the agent editing the file
+on disk, MCP tools) never emit `property.changed`, so setting `review` yourself
+does not wake you. React to `changes-requested` (read the comments, revise, set
+`review: needs-review` again) and stop on `approved` / `done`.
+
 ## From source
 
 `pnpm --filter @hubble.md/cli build`, then `node packages/cli/dist/mdly.js <command>`.
