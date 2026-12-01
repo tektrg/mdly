@@ -48,6 +48,8 @@ import {
 	viewerStore,
 	workspaceStore,
 } from "../store/state";
+import { optionsForKey } from "../documentTable/properties/fieldSettings";
+import { fieldSettingsStore } from "../documentTable/properties/fieldSettingsStore";
 import { AgentHookBar, useAgentHookState } from "./AgentHookBar";
 import { NotionDatabaseViewer } from "./NotionDatabaseViewer";
 import { SuggestionReviewBar } from "./SuggestionReviewBar";
@@ -455,6 +457,14 @@ function MarkdownEditor({
 		(viewer) => viewer.externalChange,
 	);
 	const inlineReviewRequest = useStoreValue(externalChangeInlineRequestStore);
+	const fieldSettings = useStoreValue(
+		fieldSettingsStore,
+		(state) => state.settings,
+	);
+	const propertyOptions = useCallback(
+		(key: string) => optionsForKey(fieldSettings, key),
+		[fieldSettings],
+	);
 	const lastHandledSeqRef = useRef(inlineReviewRequest?.seq ?? 0);
 	const lastAppliedExternalRef = useRef<ExternalChange | null>(null);
 	const lastPreviousContentRef = useRef<string | null>(null);
@@ -596,6 +606,7 @@ function MarkdownEditor({
 			/>
 			<EditorView
 				path={path}
+				propertyOptions={propertyOptions}
 				initialMarkdown={initialMarkdown}
 				wikiTargets={wikiTargets}
 				extensions={editorExtensions}

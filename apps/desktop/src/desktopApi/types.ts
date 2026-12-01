@@ -485,6 +485,8 @@ export type DesktopApi = {
 		workspacePath: string,
 		config: WorkspaceConfig,
 	): Promise<void>;
+	/** Field settings: raw `<workspace>/.hubble/schema.json`, null when absent. */
+	readFieldSettings?(workspacePath: string): Promise<string | null>;
 	/** Saved views: strict read of `<workspace>/.hubble/views.json` (never error → empty). */
 	readWorkspaceViews(workspacePath: string): Promise<ViewStoreReadResult>;
 	/** Compare-and-swap write; `expected` null = the file must not exist yet. */

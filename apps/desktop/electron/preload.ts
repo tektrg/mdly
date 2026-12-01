@@ -47,6 +47,8 @@ const desktopApi = {
 			workspacePath,
 			config,
 		}),
+	readFieldSettings: (workspacePath) =>
+		ipcRenderer.invoke("desktop:field-settings-read", { workspacePath }),
 	readWorkspaceViews: (workspacePath) =>
 		ipcRenderer.invoke("desktop:views-read", { workspacePath }),
 	writeWorkspaceViews: (workspacePath, file, expected) =>

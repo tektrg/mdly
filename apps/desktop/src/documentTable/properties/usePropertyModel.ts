@@ -6,7 +6,30 @@ import {
 	EMPTY_PROPERTY_MODEL,
 	type PropertyModel,
 } from "./propertyFields";
+import { applyFieldSettings, type FieldSettings } from "./fieldSettings";
+import { fieldSettingsStore } from "./fieldSettingsStore";
 import { type PropertyScanState, propertyScanStore } from "./propertyScanStore";
+
+const settingsMemo = new WeakMap<
+	PropertyModel,
+	{ settings: FieldSettings; model: PropertyModel }
+>();
+
+/** The model with the field settings' options merged in; same identity while both are unchanged. */
+export function withFieldSettings(
+	model: PropertyModel,
+	settings: FieldSettings,
+): PropertyModel {
+	const memo = settingsMemo.get(model);
+	if (memo?.settings === settings) return memo.model;
+	const fields = applyFieldSettings(model.fields, settings);
+	const next =
+		fields.length === 0 && model.fields.length === 0
+			? model
+			: { ...model, fields };
+	settingsMemo.set(model, { settings, model: next });
+	return next;
+}
 
 /**
  * The property model for the workspace open now (front matter + built-in
@@ -25,13 +48,17 @@ export function usePropertyModel(): PropertyModel {
 			statsByPath: state.statsByPath,
 		})),
 	);
+	const settings = useStoreValue(fieldSettingsStore, (state) => state.settings);
 	if (scan.scope !== workspacePath) return EMPTY_PROPERTY_MODEL;
 	// Memoized on the listing (the same projection the table renders).
 	const rows = buildDocumentRows(files, workspacePath);
-	return derivePropertyModel(scan.propertiesByPath, {
-		rows,
-		statsByPath: scan.statsByPath,
-	});
+	return withFieldSettings(
+		derivePropertyModel(scan.propertiesByPath, {
+			rows,
+			statsByPath: scan.statsByPath,
+		}),
+		settings,
+	);
 }
 
 export function usePropertyScanState(): PropertyScanState {

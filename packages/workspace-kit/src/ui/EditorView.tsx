@@ -71,6 +71,7 @@ import { VirtualCursor } from "./VirtualCursor";
 import "./EditorView.css";
 import {
 	FilePropertiesPanel,
+	type PropertyOptionsLookup,
 	frontMatterStateFromMarkdown,
 } from "./FilePropertiesPanel";
 import { FormatCommandMenu } from "./FormatCommandMenu";
@@ -129,6 +130,8 @@ export type { WikiTarget };
 
 export type EditorViewProps = {
 	path: string;
+	/** Fixed values per front-matter key: the properties panel shows a dropdown. */
+	propertyOptions?: PropertyOptionsLookup;
 	initialMarkdown: string;
 	wikiTargets?: WikiTarget[];
 	extensions?: EditorOptions["extensions"];
@@ -241,6 +244,7 @@ export type SelectionActions = {
 
 export function EditorView({
 	path,
+	propertyOptions,
 	initialMarkdown,
 	wikiTargets = [],
 	extensions = defaultExtraExtensions,
@@ -834,6 +838,7 @@ export function EditorView({
 					path={path}
 					state={frontMatterState}
 					searchActive={frontMatterSearchActive}
+					propertyOptions={propertyOptions}
 					onChange={(nextState, frontMatter) => {
 						updateFrontMatter(frontMatter, nextState);
 					}}

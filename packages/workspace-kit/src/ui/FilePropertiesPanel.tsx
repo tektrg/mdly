@@ -27,6 +27,10 @@ import { Input } from "../primitives/input";
 
 type DraftFileProperty = FileProperty & { draftId?: string };
 
+export type PropertyOptionsLookup = (
+	key: string,
+) => readonly string[] | undefined;
+
 type FrontMatterState =
 	| { type: "none"; properties: DraftFileProperty[] }
 	| { type: "valid"; properties: DraftFileProperty[] }
@@ -71,11 +75,14 @@ export function FilePropertiesPanel({
 	path,
 	state,
 	searchActive = false,
+	propertyOptions,
 	onChange,
 }: {
 	path: string;
 	state: FrontMatterState;
 	searchActive?: boolean;
+	/** Fixed values for a key (field settings); the value is then a dropdown. */
+	propertyOptions?: PropertyOptionsLookup;
 	onChange: (state: FrontMatterState, frontMatter: string) => void;
 }) {
 	const addButtonRef = useRef<HTMLButtonElement>(null);
@@ -107,6 +114,7 @@ export function FilePropertiesPanel({
 						rowId={property.draftId ?? property.key}
 						path={path}
 						property={property}
+						propertyOptions={propertyOptions}
 						autoFocusName={property.draftId === focusDraftId}
 						onNameAutoFocused={() => {
 							if (property.draftId === focusDraftId) {
@@ -237,6 +245,7 @@ function PropertyRow({
 	rowId,
 	path,
 	property,
+	propertyOptions,
 	autoFocusName,
 	onNameAutoFocused,
 	onChange,
@@ -245,6 +254,7 @@ function PropertyRow({
 	rowId: string;
 	path: string;
 	property: DraftFileProperty;
+	propertyOptions?: PropertyOptionsLookup;
 	autoFocusName: boolean;
 	onNameAutoFocused: () => void;
 	onChange: (property: DraftFileProperty) => void;
@@ -313,6 +323,11 @@ function PropertyRow({
 			<div>
 				<PropertyValue
 					property={property}
+					options={
+						property.type === "text" && property.key.trim() !== ""
+							? propertyOptions?.(property.key)
+							: undefined
+					}
 					autoDetect={typeOverrides.get(overrideKey) !== "text"}
 					onChange={(next) => {
 						const override = typeOverrides.get(overrideKey);
@@ -375,12 +390,14 @@ function UnsupportedPropertyRow({
 
 function PropertyValue({
 	property,
+	options,
 	autoDetect,
 	onChange,
 	onRemoveEmpty,
 	onRemoveEmptyBlur,
 }: {
 	property: Exclude<DraftFileProperty, { type: "unsupported" }>;
+	options?: readonly string[];
 	autoDetect: boolean;
 	onChange: (property: DraftFileProperty) => void;
 	onRemoveEmpty: (options?: { focusAdd?: boolean }) => void;
@@ -405,6 +422,31 @@ function PropertyValue({
 				value={property.value}
 				onChange={(value) => onChange({ ...property, value })}
 			/>
+		);
+	}
+	if (property.type === "text" && options && options.length > 0) {
+		const current = property.value.trim();
+		const choices =
+			current === "" || options.includes(current)
+				? options
+				: [...options, current];
+		return (
+			<select
+				data-property-options
+				aria-label={`${property.key} value`}
+				value={current}
+				className="block h-7 w-full bg-transparent px-1.5 text-[11px] outline-none"
+				onChange={(event) =>
+					onChange({ ...property, value: event.target.value })
+				}
+			>
+				{current === "" ? <option value="">Empty</option> : null}
+				{choices.map((option) => (
+					<option key={option} value={option}>
+						{option}
+					</option>
+				))}
+			</select>
 		);
 	}
 	if (property.type === "tags") {
