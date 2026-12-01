@@ -309,24 +309,28 @@ export function ThreadItem({
 					onJumpToThread?.(thread.id);
 				}}
 			>
-				<div className="flex items-center gap-2">
-					{isOrphaned ? (
+				{/* Only when there is a badge: an empty row would add a stray gap. */}
+				{isOrphaned ? (
+					<div className="flex items-center gap-2">
 						<span
 							className="rounded-full bg-mdly-selected px-2 py-0.5 font-medium text-[10px] text-muted-foreground"
 							data-orphaned-badge
 						>
 							orphaned
 						</span>
-					) : null}
-				</div>
+					</div>
+				) : null}
 				{thread.opener.anchor.quote.trim() ? (
 					<blockquote
-						className="m-0 line-clamp-3 rounded-[10px] bg-foreground/[0.05] px-2.5 py-1.5 text-[11px] text-muted-foreground wrap-break-word"
+						className="m-0 rounded-[10px] bg-foreground/[0.05] px-2.5 py-1.5 text-[12px] text-muted-foreground wrap-break-word"
 						data-thread-quote
 						data-thread-id={thread.id}
 						title={thread.opener.anchor.quote.replace(/\s+/g, " ").trim()}
 					>
-						{formatQuoteForPanel(thread.opener.anchor.quote)}
+						{/* Clamp an inner span: clamping the padded box leaks half a 4th line into the padding. */}
+						<span className="line-clamp-3">
+							{formatQuoteForPanel(thread.opener.anchor.quote)}
+						</span>
 					</blockquote>
 				) : null}
 				<ul className="m-0 flex list-none flex-col gap-1.5 p-0">
@@ -547,8 +551,9 @@ export function ThreadPanel(props: {
 	// threads, same actions, same focused-thread scroll. Desktop is untouched.
 	const isMobile = useMediaQuery(MOBILE_MEDIA_QUERY);
 
+	// One column with one gap, so the composer and thread cards never touch.
 	const content = (
-		<>
+		<div className="flex min-h-0 flex-1 flex-col gap-2">
 			{composing && onSubmitNewThread && onCancelCompose ? (
 				<NewThreadComposer
 					quoteText={composing.quoteText}
@@ -593,7 +598,7 @@ export function ThreadPanel(props: {
 					))}
 				</ul>
 			)}
-		</>
+		</div>
 	);
 
 	if (isMobile) {
