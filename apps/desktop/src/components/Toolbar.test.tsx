@@ -2,7 +2,11 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { externalChangeRawDialogOpenStore } from "../store/externalChangeUi";
+import {
+	externalChangeInlineRequestStore,
+	externalChangeRawDialogOpenStore,
+	externalInlineReviewActivePathStore,
+} from "../store/externalChangeUi";
 import { cleanFileState, viewerStore, workspaceStore } from "../store/state";
 import { Toolbar } from "./Toolbar";
 
@@ -195,25 +199,31 @@ describe("Toolbar external change chip", () => {
 		);
 		expect(chip).toBeDefined();
 
+		// One control: the chip opens the inline review...
 		act(() => chip?.click());
 		await flushEffects();
+		expect(externalChangeInlineRequestStore.get()).toMatchObject({
+			kind: "open",
+			path: "/workspace/note.md",
+			previousContent: "before external edit",
+		});
 
-		const dialog = container.querySelector(
-			'[data-testid="external-review-dialog"]',
+		// ...and, once the review is showing, the same chip hides it.
+		act(() =>
+			externalInlineReviewActivePathStore.set("/workspace/note.md"),
 		);
-		expect(dialog).not.toBeNull();
-		expect(dialog?.getAttribute("data-previous")).toBe("before external edit");
-		expect(dialog?.getAttribute("data-current")).toBe("current text");
-
-		const undoBtn = [...container.querySelectorAll("button")].find(
-			(el) => el.textContent === "Undo",
+		const hideChip = [...container.querySelectorAll("button")].find((el) =>
+			el.textContent?.includes("Hide external change"),
 		);
-		act(() => undoBtn?.click());
-
-		expect(restoreExternalPreviousContentMock).toHaveBeenCalledWith(
-			"/workspace/note.md",
-			"before external edit",
-		);
+		expect(hideChip).toBeDefined();
+		act(() => hideChip?.click());
+		await flushEffects();
+		expect(externalChangeInlineRequestStore.get()).toMatchObject({
+			kind: "close",
+			path: "/workspace/note.md",
+		});
+		act(() => externalInlineReviewActivePathStore.set(null));
+		expect(restoreExternalPreviousContentMock).not.toHaveBeenCalled();
 	});
 
 	it("hides the chip when externalChange is none and the last external-write is older than 24 hours", async () => {

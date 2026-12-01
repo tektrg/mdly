@@ -23,7 +23,10 @@ import {
 	undoExternalChange,
 } from "../store/actions";
 import {
+	closeExternalInlineReview,
 	externalChangeRawDialogOpenStore,
+	externalInlineReviewActivePathStore,
+	externalReviewChipAction,
 	requestExternalInlineReview,
 } from "../store/externalChangeUi";
 import {
@@ -78,6 +81,7 @@ export function Toolbar({
 }) {
 	const workspacePath = useStoreValue(workspacePathStore);
 	const currentPath = useStoreValue(currentPathStore);
+	const reviewActivePath = useStoreValue(externalInlineReviewActivePathStore);
 	const externalChange = useStoreValue(
 		viewerStore,
 		(viewer) => viewer.externalChange,
@@ -212,6 +216,7 @@ export function Toolbar({
 	// there is nothing to act on.
 	if (!workspacePath && !currentPath) return null;
 
+	const reviewShowing = !!currentPath && reviewActivePath === currentPath;
 	const showReviewChip = hasAppliedChange || recentExternalRev !== null;
 	const dialogPreviousContent =
 		hasAppliedChange && externalChange.kind === "applied"
@@ -220,6 +225,12 @@ export function Toolbar({
 
 	async function handleReviewExternalChangeClick() {
 		if (!currentPath) return;
+		if (
+			externalReviewChipAction(reviewActivePath, currentPath) === "close"
+		) {
+			closeExternalInlineReview(currentPath);
+			return;
+		}
 		if (hasAppliedChange && externalChange.kind === "applied") {
 			requestExternalInlineReview(currentPath, externalChange.previousContent);
 			return;
@@ -254,9 +265,17 @@ export function Toolbar({
 								variant="ghost"
 								size="sm"
 								className={PILL_SEGMENT_CLASS}
+								aria-pressed={reviewShowing}
+								title={
+									reviewShowing
+										? "Hide external change review"
+										: "Show external change review"
+								}
 								onClick={() => void handleReviewExternalChangeClick()}
 							>
-								Review external change
+								{reviewShowing
+									? "Hide external change"
+									: "Review external change"}
 							</Button>
 							<PillDivider />
 						</>

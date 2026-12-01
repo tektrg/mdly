@@ -37,11 +37,12 @@ const btn = "rounded px-1.5 py-0.5 hover:bg-muted";
 
 export function SuggestionReviewBar({
 	editor,
-	onOpenRawDiff,
+	onDismissExternal,
 	frontMatterChanged = false,
 }: {
 	editor: Editor | null;
-	onOpenRawDiff?: () => void;
+	/** Hide the external-change review (highlights only; disk is untouched). */
+	onDismissExternal?: () => void;
 	frontMatterChanged?: boolean;
 }) {
 	const { changes, activeId } = useSuggestions(editor);
@@ -116,20 +117,21 @@ export function SuggestionReviewBar({
 			>
 				{isExternal ? "Undo all" : "Reject all"}
 			</button>
-			{hasExternal && onOpenRawDiff && (
+			{hasExternal && onDismissExternal && (
 				<>
 					<span className="mx-1 h-4 border-s border-border" />
 					<button
 						type="button"
 						className={`${btn} text-muted-foreground`}
+						aria-label="Close review"
 						title={
 							frontMatterChanged
-								? "View raw Markdown diff (frontmatter also changed)"
-								: "View raw Markdown diff"
+								? "Close review — file stays as on disk (frontmatter also changed)"
+								: "Close review — file stays as on disk"
 						}
-						onClick={onOpenRawDiff}
+						onClick={onDismissExternal}
 					>
-						{frontMatterChanged ? "Raw diff (+frontmatter)" : "Raw diff"}
+						✕
 					</button>
 				</>
 			)}

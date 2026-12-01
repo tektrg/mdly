@@ -42,8 +42,10 @@ import {
 import { registerEditorDraftFlush } from "../store/editorDraft";
 import { observeEditorTransactionStorms } from "../store/editorStormDetector";
 import {
+	closeExternalInlineReview,
 	externalChangeInlineRequestStore,
 	externalChangeRawDialogOpenStore,
+	externalInlineReviewActivePathStore,
 } from "../store/externalChangeUi";
 import {
 	type ExternalChange,
@@ -495,6 +497,14 @@ function MarkdownEditor({
 		if (inlineReviewRequest.seq === lastHandledSeqRef.current) return;
 		lastHandledSeqRef.current = inlineReviewRequest.seq;
 
+		if (inlineReviewRequest.kind === "close") {
+			inlineReviewActiveRef.current = false;
+			lastPreviousContentRef.current = null;
+			setExternalFrontMatterChanged(false);
+			liveEditor.commands.clearSuggestionsBySource("external");
+			return;
+		}
+
 		const previousContent = inlineReviewRequest.previousContent;
 
 		// Already showing inline review for this exact previousContent -> scroll
@@ -582,9 +592,31 @@ function MarkdownEditor({
 		liveEditor.commands.setAppliedSuggestions("external", changes);
 		scrollSuggestionIntoView(liveEditor, changes[0]?.id);
 	}, [liveEditor, externalChange, initialMarkdown, scrollSuggestionIntoView]);
-	const openExternalRawDiff = useCallback(() => {
-		externalChangeRawDialogOpenStore.set(true);
-	}, []);
+	// Publish whether external review is showing (any external suggestion in
+	// the editor), so the toolbar chip toggles it. Keep/Undo all clear it too.
+	useEffect(() => {
+		if (!liveEditor) return;
+		const sync = () => {
+			const showing = getSuggestions(liveEditor.state).some(
+				(c) => c.source === "external",
+			);
+			const active = externalInlineReviewActivePathStore.get();
+			if (showing && active !== path)
+				externalInlineReviewActivePathStore.set(path);
+			else if (!showing && active === path)
+				externalInlineReviewActivePathStore.set(null);
+		};
+		sync();
+		liveEditor.on("transaction", sync);
+		return () => {
+			liveEditor.off("transaction", sync);
+			if (externalInlineReviewActivePathStore.get() === path)
+				externalInlineReviewActivePathStore.set(null);
+		};
+	}, [liveEditor, path]);
+	const dismissExternalReview = useCallback(() => {
+		closeExternalInlineReview(path);
+	}, [path]);
 	const getCurrentMarkdown = useCallback(() => {
 		const viewer = viewerStore.get();
 		return viewer.currentPath === path ? viewer.content : initialMarkdown;
@@ -594,7 +626,7 @@ function MarkdownEditor({
 		<>
 			<SuggestionReviewBar
 				editor={liveEditor}
-				onOpenRawDiff={openExternalRawDiff}
+				onDismissExternal={dismissExternalReview}
 				frontMatterChanged={externalFrontMatterChanged}
 			/>
 			<AgentHookBar

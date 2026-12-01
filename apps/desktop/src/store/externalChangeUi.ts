@@ -2,15 +2,27 @@ import { store } from "@simplestack/store";
 
 /**
  * Non-persisted UI flag controlling the raw Markdown `ExternalChangeReviewDialog`.
- * Opened from `SuggestionReviewBar`'s "Raw diff" button, or as a fallback when
- * an external change has no inline-renderable body diffs (e.g. frontmatter only).
+ * Opened as a fallback when an external change has no inline-renderable body diffs (e.g. frontmatter only).
  */
 export const externalChangeRawDialogOpenStore = store(false);
 
-export interface ExternalInlineReviewRequest {
-	seq: number;
-	path: string;
-	previousContent: string;
+export type ExternalInlineReviewRequest =
+	| { seq: number; kind: "open"; path: string; previousContent: string }
+	| { seq: number; kind: "close"; path: string };
+
+/**
+ * Path whose inline external-change review (diff highlights + review bar) is
+ * currently showing, or null. Owned by `DocumentViewer`; read by the toolbar
+ * chip so one control both opens and closes the review.
+ */
+export const externalInlineReviewActivePathStore = store<string | null>(null);
+
+/** Chip click: close the review if it's showing for this path, else open it. */
+export function externalReviewChipAction(
+	activePath: string | null,
+	currentPath: string,
+): "open" | "close" {
+	return activePath === currentPath ? "close" : "open";
 }
 
 /**
@@ -30,7 +42,21 @@ export function requestExternalInlineReview(
 ) {
 	externalChangeInlineRequestStore.set({
 		seq: ++inlineRequestSeq,
+		kind: "open",
 		path,
 		previousContent,
+	});
+}
+
+/**
+ * Hide the inline external review: drops the diff highlights only. The file
+ * already holds the external edit on disk, so nothing is kept or undone, and
+ * the toolbar chip can reopen the review.
+ */
+export function closeExternalInlineReview(path: string) {
+	externalChangeInlineRequestStore.set({
+		seq: ++inlineRequestSeq,
+		kind: "close",
+		path,
 	});
 }
