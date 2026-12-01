@@ -15,6 +15,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	agentForDoc,
+	agentPointer,
 	createOpenDocsTracker,
 	emitDecision,
 	emitHookEvent,
@@ -24,9 +25,8 @@ import {
 	proposeEdit,
 	resolveHookTarget,
 	sendEditsToAgent,
-	webhookConfigPath,
-	agentPointer,
 	specValue,
+	webhookConfigPath,
 } from "./agentHookWiring";
 
 let root: string;
@@ -301,12 +301,18 @@ describe("spec event helpers", () => {
 
 	it("agentPointer: herdr pane (+ ssh host) from meta, hostile values dropped", () => {
 		const sub = (meta?: Record<string, string>) => fakeSub({ meta });
-		expect(agentPointer(sub({ herdrPaneId: "w2:p1" }))).toEqual({ herdrPane: "w2:p1" });
-		expect(agentPointer(sub({ herdrPaneId: "w2:p1", sshHost: "oracle" }))).toEqual({
+		expect(agentPointer(sub({ herdrPaneId: "w2:p1" }))).toEqual({
+			herdrPane: "w2:p1",
+		});
+		expect(
+			agentPointer(sub({ herdrPaneId: "w2:p1", sshHost: "oracle" })),
+		).toEqual({
 			herdrPane: "w2:p1",
 			host: "oracle",
 		});
-		expect(agentPointer(sub({ herdrPaneId: "w2:p1", sshHost: "-oProxyCommand=x" }))).toEqual({
+		expect(
+			agentPointer(sub({ herdrPaneId: "w2:p1", sshHost: "-oProxyCommand=x" })),
+		).toEqual({
 			herdrPane: "w2:p1",
 		});
 		expect(agentPointer(sub({ herdrPaneId: "a b" }))).toBeUndefined();
