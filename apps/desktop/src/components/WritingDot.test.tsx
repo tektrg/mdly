@@ -147,7 +147,11 @@ describe("placeWritingMenu", () => {
 	});
 
 	it("caps the height when neither side fits", () => {
-		const p = placeWritingMenu({ x: 100, y: 150 }, { width: 200, height: 900 }, viewport);
+		const p = placeWritingMenu(
+			{ x: 100, y: 150 },
+			{ width: 200, height: 900 },
+			viewport,
+		);
 		expect(p.maxHeight).toBe(800 - 8 - 166);
 		expect(p.blockStart).toBe(16);
 	});

@@ -334,7 +334,10 @@ describe("documentTableStore", () => {
 
 		// Once the cards have their own list (the board's Properties picker),
 		// the board ignores propertyColumns, so Add property must edit the list.
-		updateBoardSettings((board) => ({ ...board, cardProperties: ["prop:due"] }));
+		updateBoardSettings((board) => ({
+			...board,
+			cardProperties: ["prop:due"],
+		}));
 		togglePropertyColumn("prop:priority");
 		expect(getSavedViews("/ws")[0]?.board.cardProperties).toEqual([
 			"prop:due",

@@ -225,9 +225,7 @@ export function Toolbar({
 
 	async function handleReviewExternalChangeClick() {
 		if (!currentPath) return;
-		if (
-			externalReviewChipAction(reviewActivePath, currentPath) === "close"
-		) {
+		if (externalReviewChipAction(reviewActivePath, currentPath) === "close") {
 			closeExternalInlineReview(currentPath);
 			return;
 		}

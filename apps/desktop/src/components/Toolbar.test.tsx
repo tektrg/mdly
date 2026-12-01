@@ -209,9 +209,8 @@ describe("Toolbar external change chip", () => {
 		});
 
 		// ...and, once the review is showing, the same chip hides it.
-		act(() =>
-			externalInlineReviewActivePathStore.set("/workspace/note.md"),
-		);
+		act(() => externalInlineReviewActivePathStore.set("/workspace/note.md"));
+		await flushEffects();
 		const hideChip = [...container.querySelectorAll("button")].find((el) =>
 			el.textContent?.includes("Hide external change"),
 		);
