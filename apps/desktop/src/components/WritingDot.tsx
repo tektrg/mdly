@@ -8,7 +8,13 @@
  * One status owner: `run` (idle → running → idle | failed), per mount.
  */
 import type { Editor } from "@tiptap/core";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { toast } from "sonner";
 import { desktopApi } from "../desktopApi";
 import type { WritingTool } from "../desktopApi/types";
@@ -33,6 +39,50 @@ export function selectionAnchor(editor: Editor): Anchor | null {
 	}
 }
 
+export type MenuPlacement = {
+	/** Offsets from the dot (the menu's positioned parent), in px. */
+	inlineStart: number;
+	blockStart: number;
+	maxHeight: number | null;
+};
+
+const MENU_GAP = 16;
+const VIEWPORT_MARGIN = 8;
+
+/**
+ * Keeps the dot's menu inside the window: shifts it left when it would run
+ * off the end edge (e.g. a selection next to the Comments panel) and opens it
+ * upward, or caps its height, when there's no room below.
+ */
+export function placeWritingMenu(
+	dot: { x: number; y: number },
+	menu: { width: number; height: number },
+	viewport: { width: number; height: number },
+): MenuPlacement {
+	const m = VIEWPORT_MARGIN;
+	let inlineStart = 0;
+	const overflowEnd = dot.x + menu.width - (viewport.width - m);
+	if (overflowEnd > 0) inlineStart = Math.max(m - dot.x, -overflowEnd);
+	const below = viewport.height - m - (dot.y + MENU_GAP);
+	const above = dot.y - 4 - m;
+	if (menu.height <= below) {
+		return { inlineStart, blockStart: MENU_GAP, maxHeight: null };
+	}
+	if (above > below) {
+		const height = Math.min(menu.height, above);
+		return {
+			inlineStart,
+			blockStart: -height - 4,
+			maxHeight: height < menu.height ? height : null,
+		};
+	}
+	return {
+		inlineStart,
+		blockStart: MENU_GAP,
+		maxHeight: Math.max(0, below),
+	};
+}
+
 let runCounter = 0;
 
 export function WritingDot({
@@ -51,6 +101,8 @@ export function WritingDot({
 	const [open, setOpen] = useState(false);
 	const [tools, setTools] = useState<WritingTool[] | null>(null);
 	const [run, setRun] = useState<RunState>({ status: "idle" });
+	const menuRef = useRef<HTMLDivElement | null>(null);
+	const [placement, setPlacement] = useState<MenuPlacement | null>(null);
 	const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
 	// Load Apple's on-device model while the user reads, so the first tool is fast.
@@ -167,13 +219,37 @@ export function WritingDot({
 		toast.success(`${tool.name} prompt reset to default`);
 	};
 
+	// Measure after render (tools load async, changing the height) and flip.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: tools change the menu's size.
+	useLayoutEffect(() => {
+		const el = menuRef.current;
+		if (!open || !anchor || !el) {
+			setPlacement(null);
+			return;
+		}
+		const next = placeWritingMenu(
+			anchor,
+			{ width: el.offsetWidth, height: el.scrollHeight },
+			{ width: window.innerWidth, height: window.innerHeight },
+		);
+		setPlacement((prev) =>
+			prev &&
+			prev.inlineStart === next.inlineStart &&
+			prev.blockStart === next.blockStart &&
+			prev.maxHeight === next.maxHeight
+				? prev
+				: next,
+		);
+	}, [open, anchor, tools]);
+
 	if (!editor || (!anchor && run.status !== "running")) return null;
 	const position = anchor ?? { x: 0, y: 0 };
 	return (
 		<div
 			role="toolbar"
 			aria-label="Writing tools"
-			className="fixed z-50"
+			// Above the Comments side panel (a z-50 portal later in the DOM).
+			className="fixed z-[60]"
 			style={{ insetInlineStart: position.x, insetBlockStart: position.y }}
 			onMouseEnter={show}
 			onMouseLeave={hide}
@@ -207,9 +283,14 @@ export function WritingDot({
 			)}
 			{open && anchor && (
 				<div
+					ref={menuRef}
 					role="menu"
-					className="absolute min-w-44 rounded-lg border border-border bg-popover p-1 text-sm shadow-lg"
-					style={{ insetBlockStart: 16, insetInlineStart: 0 }}
+					className="absolute min-w-44 overflow-y-auto rounded-lg border border-border bg-popover p-1 text-sm shadow-lg"
+					style={{
+						insetBlockStart: placement?.blockStart ?? MENU_GAP,
+						insetInlineStart: placement?.inlineStart ?? 0,
+						maxBlockSize: placement?.maxHeight ?? undefined,
+					}}
 					onMouseDown={(event) => event.preventDefault()}
 				>
 					{onComment && (

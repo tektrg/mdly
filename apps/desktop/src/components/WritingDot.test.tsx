@@ -3,7 +3,7 @@ import type { Editor } from "@tiptap/core";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { WritingDot } from "./WritingDot";
+import { placeWritingMenu, WritingDot } from "./WritingDot";
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -120,5 +120,35 @@ describe("WritingDot", () => {
 		await openDot({ onComment: null });
 		expect(container.textContent).not.toContain("Comment");
 		expect(container.textContent).toContain("Link");
+	});
+});
+
+describe("placeWritingMenu", () => {
+	const viewport = { width: 1000, height: 800 };
+	const menu = { width: 200, height: 300 };
+
+	it("opens below, unshifted, when it fits", () => {
+		expect(placeWritingMenu({ x: 100, y: 100 }, menu, viewport)).toEqual({
+			inlineStart: 0,
+			blockStart: 16,
+			maxHeight: null,
+		});
+	});
+
+	it("shifts back inside the window near the end edge (Comments panel side)", () => {
+		const p = placeWritingMenu({ x: 900, y: 100 }, menu, viewport);
+		expect(900 + p.inlineStart + menu.width).toBeLessThanOrEqual(992);
+	});
+
+	it("opens upward when there is more room above", () => {
+		const p = placeWritingMenu({ x: 100, y: 700 }, menu, viewport);
+		expect(p.blockStart).toBe(-304);
+		expect(p.maxHeight).toBeNull();
+	});
+
+	it("caps the height when neither side fits", () => {
+		const p = placeWritingMenu({ x: 100, y: 150 }, { width: 200, height: 900 }, viewport);
+		expect(p.maxHeight).toBe(800 - 8 - 166);
+		expect(p.blockStart).toBe(16);
 	});
 });
