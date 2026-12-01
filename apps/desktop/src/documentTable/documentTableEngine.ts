@@ -165,6 +165,8 @@ function referencesMissingField(
 ): boolean {
 	return (view.propertyFilters ?? [])
 		.filter(isPropertyValueFilter)
+		// "is not set" on a field nobody uses matches every document.
+		.filter((filter) => filter.kind !== "missing")
 		.some(
 			(filter) => !propertyFields.some((field) => field.id === filter.fieldId),
 		);

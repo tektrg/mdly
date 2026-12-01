@@ -113,6 +113,11 @@ export function PropertyColumnMenu({
 			>
 				Only documents with {label}
 			</PropertyMenuItem>
+			<PropertyMenuItem
+				onClick={() => addPropertyFilter({ fieldId, kind: "missing" })}
+			>
+				Only documents without {label}
+			</PropertyMenuItem>
 			{field
 				? valueFilters(field).map((filter) => (
 						<PropertyMenuItem

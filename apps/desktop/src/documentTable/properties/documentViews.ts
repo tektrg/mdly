@@ -45,7 +45,14 @@ import {
  * the tag, for a multi-value field); `folder:<path>` = documents in that
  * workspace-relative folder or any subfolder (`matchesFolder`).
  */
-export type PropertyValueFilter = SavedViewValueFilter;
+/**
+ * `missing` chip — the document has no (or an empty) value for the field
+ * ("is not set"). mdly-only: persisted as the record's top-level
+ * `missingFilters: string[]` of field ids, like `pathFilters`, so table-core's
+ * sanitizer, the CLI and older app builds keep the record.
+ */
+export type MissingFilter = { kind: "missing"; fieldId: PropertyFieldId };
+export type PropertyValueFilter = SavedViewValueFilter | MissingFilter;
 export type FolderFilter = SavedViewFolderFilter;
 /**
  * `path:` chip — a comma-separated TextPattern list (`memory/*, *spec*.md,
@@ -54,7 +61,7 @@ export type FolderFilter = SavedViewFolderFilter;
  * table-core's sanitizer and older app builds keep the record and the value.
  */
 export type PathFilter = { kind: "path"; pattern: string };
-export type PropertyFilter = SavedViewFilter | PathFilter;
+export type PropertyFilter = SavedViewFilter | PathFilter | MissingFilter;
 export type DocumentViewType = SavedViewType;
 export type DocumentViewLayout = SavedViewLayout;
 
@@ -112,7 +119,14 @@ export {
 	sanitizeBoardSettings,
 };
 
-/** table-core's sanitizer plus mdly's `pathFilters` / `groupByKind` / `icon` keys. */
+/** Field ids of a record's `missingFilters` (unknown / malformed entries dropped). */
+function sanitizeMissingFilters(value: unknown): MissingFilter[] {
+	return sanitizeViewFieldIds(Array.isArray(value) ? value : []).map(
+		(fieldId) => ({ kind: "missing", fieldId }),
+	);
+}
+
+/** table-core's sanitizer plus mdly's `pathFilters` / `missingFilters` / `groupByKind` / `icon` keys. */
 export function sanitizeSavedView(value: unknown): SavedDocumentView | null {
 	const view = sanitizeCoreSavedView(value);
 	if (!view) return null;
@@ -134,7 +148,11 @@ export function sanitizeSavedView(value: unknown): SavedDocumentView | null {
 			: undefined;
 	return {
 		...view,
-		filters: [...view.filters, ...pathFilters],
+		filters: [
+			...view.filters,
+			...pathFilters,
+			...sanitizeMissingFilters(raw.missingFilters),
+		],
 		groupBy: kind ? PATH_GROUP_BY[kind] : view.groupBy,
 		...(icon ? { icon } : {}),
 	};
@@ -151,14 +169,20 @@ export function savedViewToRecord(
 	const pathFilters = view.filters
 		.filter(isPathFilter)
 		.map((filter) => filter.pattern);
+	const missingFilters = view.filters
+		.filter(isMissingFilter)
+		.map((filter) => filter.fieldId);
 	const kind = PATH_GROUP_BY_KINDS.find(
 		(key) => PATH_GROUP_BY[key] === view.groupBy,
 	);
 	return {
 		...view,
-		filters: view.filters.filter((filter) => !isPathFilter(filter)),
+		filters: view.filters.filter(
+			(filter) => !isPathFilter(filter) && !isMissingFilter(filter),
+		),
 		groupBy: kind ? null : view.groupBy,
 		pathFilters: pathFilters.length > 0 ? pathFilters : undefined,
+		missingFilters: missingFilters.length > 0 ? missingFilters : undefined,
 		groupByKind: kind ? GROUP_BY_KIND_VALUE[kind] : undefined,
 		icon: view.icon || undefined,
 	};
@@ -166,6 +190,12 @@ export function savedViewToRecord(
 
 export function isPathFilter(filter: PropertyFilter): filter is PathFilter {
 	return filter.kind === "path";
+}
+
+export function isMissingFilter(
+	filter: PropertyFilter,
+): filter is MissingFilter {
+	return filter.kind === "missing";
 }
 export const DOCUMENT_VIEW_TYPES = SAVED_VIEW_TYPES;
 export const DEFAULT_DOCUMENT_VIEW_LAYOUT = DEFAULT_SAVED_VIEW_LAYOUT;
@@ -180,7 +210,9 @@ export function isFolderFilter(filter: PropertyFilter): filter is FolderFilter {
 export function isPropertyValueFilter(
 	filter: PropertyFilter,
 ): filter is PropertyValueFilter {
-	return filter.kind === "has" || filter.kind === "is";
+	return (
+		filter.kind === "has" || filter.kind === "is" || filter.kind === "missing"
+	);
 }
 
 /** Per-workspace persisted views state. */
@@ -205,7 +237,9 @@ export function sameFilter(a: PropertyFilter, b: PropertyFilter): boolean {
 	return (
 		a.fieldId === b.fieldId &&
 		a.kind === b.kind &&
-		(a.kind === "has" || (b.kind === "is" && a.value === b.value))
+		(a.kind === "has" ||
+			a.kind === "missing" ||
+			(a.kind === "is" && b.kind === "is" && a.value === b.value))
 	);
 }
 
@@ -227,6 +261,7 @@ export function describePropertyFilter(
 	if (filter.kind === "path") return `Path: ${filter.pattern}`;
 	const label = fieldLabel(filter.fieldId, fields);
 	if (filter.kind === "has") return `has ${label}`;
+	if (filter.kind === "missing") return `no ${label}`;
 	const value =
 		typeof filter.value === "boolean"
 			? filter.value
@@ -265,6 +300,9 @@ function toCondition(
 			operator: "is_not_empty",
 		};
 	}
+	if (filter.kind === "missing") {
+		return { kind: "condition", fieldId: filter.fieldId, operator: "is_empty" };
+	}
 	const type = fields.find((field) => field.id === filter.fieldId)?.type;
 	return {
 		kind: "condition",
@@ -284,7 +322,14 @@ export function propertyFiltersToFilterGroup(
 	filters: readonly PropertyFilter[],
 	fields: readonly PropertyField[],
 ): FilterGroup | undefined {
-	const valueFilters = filters.filter(isPropertyValueFilter);
+	const valueFilters = filters
+		.filter(isPropertyValueFilter)
+		// "is not set" on a field no document carries holds for every document.
+		.filter(
+			(filter) =>
+				filter.kind !== "missing" ||
+				fields.some((field) => field.id === filter.fieldId),
+		);
 	if (valueFilters.length === 0) return undefined;
 	return {
 		kind: "group",
@@ -302,7 +347,10 @@ export function matchesFolderFilters(
 	docPath: string,
 	filters: readonly PropertyFilter[],
 ): boolean {
-	return matchesFolderGroup(docPath, filters as readonly SavedViewFilter[]);
+	return matchesFolderGroup(
+		docPath,
+		filters.filter(isFolderFilter) as readonly SavedViewFilter[],
+	);
 }
 
 /**

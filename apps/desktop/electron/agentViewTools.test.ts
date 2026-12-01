@@ -106,6 +106,31 @@ describe("saved-view agent tools (R15)", () => {
 		]);
 	});
 
+	it('create_view: "!key" filter persists as missingFilters and lists as kind missing', async () => {
+		const created = await tool("create_view").execute(
+			{ name: "Review", group_by: "review", filters: ["!Review", "agent"] },
+			ctx(),
+		);
+		expect(created.isError).toBeUndefined();
+		const onDisk = JSON.parse(await fs.readFile(viewsFilePath(ws), "utf8"));
+		expect(onDisk.views[0].missingFilters).toEqual(["prop:review"]);
+		expect(onDisk.views[0].filters).toEqual([
+			{ fieldId: "prop:agent", kind: "has" },
+		]);
+		const listed = await tool("list_views").execute({}, ctx());
+		expect(
+			(listed.structuredContent?.views as { filters: unknown[] }[])[0].filters,
+		).toEqual([
+			{ fieldId: "prop:agent", kind: "has" },
+			{ kind: "missing", fieldId: "prop:review" },
+		]);
+		const bad = await tool("create_view").execute(
+			{ name: "Bad", filters: ["!a=b"] },
+			ctx(),
+		);
+		expect(bad.isError).toBe(true);
+	});
+
 	it("writes the same record as the CLI command (R8-mcp-tools-unchanged)", async () => {
 		const args = { folders: ["notes"], groupBy: "status", filters: ["tag=x"] };
 		const mcp = await tool("create_view").execute(

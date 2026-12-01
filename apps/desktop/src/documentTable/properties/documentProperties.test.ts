@@ -9,7 +9,11 @@ import {
 	resetDocumentRowsMemo,
 	withPropertyValues,
 } from "../documentTableView";
-import { type PropertyFilter, sanitizeDocumentViews } from "./documentViews";
+import {
+	type PropertyFilter,
+	sanitizeDocumentViews,
+	savedViewToRecord,
+} from "./documentViews";
 import { derivePropertyModel } from "./propertyFields";
 import { buildPropertyGroupTree } from "./propertyGroupTree";
 
@@ -398,5 +402,59 @@ describe("folder:<path> filter (saved views R7-R10)", () => {
 			"b",
 			"a",
 		]);
+	});
+});
+
+describe("missing (is not set) filter", () => {
+	it("keeps documents without the field; AND-s with other chips", () => {
+		const { rows, fields } = setup();
+		const noPriority: PropertyFilter = {
+			fieldId: "prop:priority",
+			kind: "missing",
+		};
+		expect(
+			names(rows, view({ propertyFilters: [noPriority] }), fields).sort(),
+		).toEqual(["c", "d"]);
+		const todo: PropertyFilter = {
+			fieldId: "prop:status",
+			kind: "is",
+			value: "Todo",
+		};
+		expect(
+			names(rows, view({ propertyFilters: [noPriority, todo] }), fields),
+		).toEqual(["c"]);
+	});
+
+	it("on a field no document carries, matches everything", () => {
+		const { rows, fields } = setup();
+		const filter: PropertyFilter = { fieldId: "prop:review", kind: "missing" };
+		expect(
+			names(rows, view({ propertyFilters: [filter] }), fields),
+		).toHaveLength(4);
+	});
+
+	it("round-trips through views.json as top-level missingFilters; old records load unchanged", () => {
+		const record = {
+			id: "v1",
+			name: "Inbox",
+			filters: [{ fieldId: "prop:status", kind: "has" }],
+			groupBy: null,
+			missingFilters: ["prop:review", 7, "bogus"],
+		};
+		const [view1] = sanitizeDocumentViews({ "/ws": { saved: [record] } })["/ws"]
+			.saved;
+		expect(view1.filters).toEqual([
+			{ fieldId: "prop:status", kind: "has" },
+			{ kind: "missing", fieldId: "prop:review" },
+		]);
+		const out = savedViewToRecord(view1);
+		expect(out.filters).toEqual([{ fieldId: "prop:status", kind: "has" }]);
+		expect(out.missingFilters).toEqual(["prop:review"]);
+
+		const old = { ...record, missingFilters: undefined };
+		const [oldView] = sanitizeDocumentViews({ "/ws": { saved: [old] } })["/ws"]
+			.saved;
+		expect(oldView.filters).toEqual([{ fieldId: "prop:status", kind: "has" }]);
+		expect(savedViewToRecord(oldView).missingFilters).toBeUndefined();
 	});
 });
