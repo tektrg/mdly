@@ -223,7 +223,7 @@ const BoardColumnView = memo(function BoardColumnView({
 					))}
 				</PropertyMenu>
 			</header>
-			<div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1.5 pb-1.5">
+			<div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-1.5 pb-1.5">
 				{column.rows.map((row) => (
 					<BoardCard
 						key={row.path}
