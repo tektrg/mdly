@@ -1,6 +1,7 @@
 import { Button } from "@hubble.md/ui";
 import {
 	type ComponentProps,
+	type DragEvent,
 	type HTMLAttributes,
 	type ReactNode,
 	useRef,
@@ -19,8 +20,11 @@ import {
 import type { DocumentRowListMenu } from "./DocumentRowMenu";
 import type { DocumentListingState } from "./documentListingState";
 import {
+	type ColumnDragSource,
+	columnDropSlot,
 	type DocumentTableLayoutColumn,
 	moveDocumentTableColumn,
+	resolveColumnDrop,
 	resetDocumentTableColumnWidth,
 	resetDocumentTableLayout,
 	setDocumentTableColumnWidth,
@@ -103,6 +107,34 @@ const SORT_ARROW_CLASS =
 const HEADER_BUTTON_CLASS =
 	"group/sort flex h-8 w-full items-center gap-1 rounded-mdly-control text-start text-[11px] font-medium text-muted-foreground outline-hidden transition-colors duration-150 ease-snappy hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20 motion-reduce:transition-none";
 
+/** Drop indicator: a bar centered in the 8px grid gap before/after a header cell. */
+const DROP_BEFORE_CLASS =
+	"before:pointer-events-none before:absolute before:inset-y-1 before:-start-[5px] before:z-10 before:w-0.5 before:rounded-full before:bg-primary before:content-['']";
+const DROP_AFTER_CLASS =
+	"after:pointer-events-none after:absolute after:inset-y-1 after:-end-[5px] after:z-10 after:w-0.5 after:rounded-full after:bg-primary after:content-['']";
+
+function dropIndicatorClass(cellIndex: number, slot: number | null, total: number) {
+	if (slot === null) return undefined;
+	if (slot === cellIndex) return DROP_BEFORE_CLASS;
+	if (slot === total && cellIndex === total - 1) return DROP_AFTER_CLASS;
+	return undefined;
+}
+
+/** dragstart on a header cell: never from the resize handle (that is a resize). */
+function startHeaderDrag(
+	event: DragEvent<HTMLDivElement>,
+	id: string,
+	begin: () => void,
+) {
+	if ((event.target as HTMLElement | null)?.closest?.("[data-resize-handle]")) {
+		event.preventDefault();
+		return;
+	}
+	begin();
+	event.dataTransfer.effectAllowed = "move";
+	event.dataTransfer.setData("text/plain", id);
+}
+
 /** A front-matter property column header: sort on click (unless multi-value), menu, resize. */
 function PropertyColumnHeader({
 	fieldId,
@@ -117,15 +149,14 @@ function PropertyColumnHeader({
 	view: DocumentTableView;
 	onToggleSort: (column: DocumentTableSortColumn) => void;
 	resizeHandle: ReactNode;
-	/** Drag + Alt+Arrow wiring; property columns reorder among themselves. */
+	/** Drag + Alt+Arrow + menu wiring; property columns reorder among themselves. */
 	reorder: {
 		isSource: boolean;
-		isTarget: boolean;
-		dragProps: Pick<
-			HTMLAttributes<HTMLDivElement>,
-			"onDragStart" | "onDragOver" | "onDrop" | "onDragEnd"
-		>;
+		indicatorClass: string | undefined;
+		dragProps: Pick<HTMLAttributes<HTMLDivElement>, "onDragStart" | "onDragEnd">;
 		onMove: (delta: -1 | 1) => void;
+		canMoveLeft: boolean;
+		canMoveRight: boolean;
 	};
 }) {
 	const label = titleCaseLabel(field?.label ?? fallbackPropertyLabel(fieldId));
@@ -136,12 +167,13 @@ function PropertyColumnHeader({
 			role="columnheader"
 			tabIndex={-1}
 			aria-sort={ariaSortFor(view, fieldId)}
+			data-header-cell
 			draggable
 			{...reorder.dragProps}
 			className={cn(
 				"group relative flex min-w-0 cursor-grab select-none items-center",
 				reorder.isSource && "opacity-40",
-				reorder.isTarget && "bg-accent",
+				reorder.indicatorClass,
 			)}
 		>
 			<button
@@ -189,6 +221,10 @@ function PropertyColumnHeader({
 				field={field}
 				label={label}
 				view={view}
+				onMoveLeft={reorder.canMoveLeft ? () => reorder.onMove(-1) : undefined}
+				onMoveRight={
+					reorder.canMoveRight ? () => reorder.onMove(1) : undefined
+				}
 			/>
 			{resizeHandle}
 		</div>
@@ -208,14 +244,45 @@ function DocumentTableHeader({
 	trailing?: ReactNode;
 }) {
 	const { columns, gridStyle, propertyColumns } = useDocumentTableLayout();
-	const [dragSourceIndex, setDragSourceIndex] = useState<number | null>(null);
-	const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null);
-	// Separate from the built-in drag: the two groups never accept each other's drops.
-	const [propDragIndex, setPropDragIndex] = useState<number | null>(null);
-	const [propDropIndex, setPropDropIndex] = useState<number | null>(null);
-	const endPropDrag = () => {
-		setPropDragIndex(null);
-		setPropDropIndex(null);
+	// One drag for the whole header. The header band (not each cell) is the
+	// drop zone, so gaps, padding, the "+" gutter and the pinned Name cell all
+	// accept the drop; the
+	// slot is clamped into the source's own group (see resolveColumnDrop).
+	// A ref mirrors the state so dragover never reads a stale closure.
+	const [dragSource, setDragSource] = useState<ColumnDragSource | null>(null);
+	const dragSourceRef = useRef<ColumnDragSource | null>(null);
+	const [dropSlot, setDropSlot] = useState<number | null>(null);
+	const rowRef = useRef<HTMLDivElement | null>(null);
+	const totalCells = columns.length + propertyColumns.length;
+	const beginDrag = (source: ColumnDragSource) => {
+		dragSourceRef.current = source;
+		setDragSource(source);
+		setDropSlot(null);
+	};
+	const endDrag = () => {
+		dragSourceRef.current = null;
+		setDragSource(null);
+		setDropSlot(null);
+	};
+	const resolveAt = (clientX: number) => {
+		const source = dragSourceRef.current;
+		const row = rowRef.current;
+		if (!source || !row) return null;
+		const centers = Array.from(
+			row.querySelectorAll<HTMLElement>("[data-header-cell]"),
+		).map((cell) => {
+			const rect = cell.getBoundingClientRect();
+			return rect.left + rect.width / 2;
+		});
+		return {
+			source,
+			...resolveColumnDrop(
+				source,
+				columnDropSlot(centers, clientX),
+				columns.length,
+				propertyColumns.length,
+			),
+		};
 	};
 	const resizeDragRef = useRef<{
 		column: DocumentTableLayoutColumn;
@@ -243,8 +310,36 @@ function DocumentTableHeader({
 	);
 
 	return (
-		<div role="rowgroup" className="flex shrink-0 border-b border-mdly-line">
+		<div
+			role="rowgroup"
+			className="flex shrink-0 border-b border-mdly-line"
+			onDragOver={(event) => {
+				const drop = resolveAt(event.clientX);
+				if (!drop) return;
+				event.preventDefault();
+				event.dataTransfer.dropEffect = "move";
+				setDropSlot(drop.to === null ? null : drop.slot);
+			}}
+			onDragLeave={(event) => {
+				const next = event.relatedTarget as Node | null;
+				if (!next || !event.currentTarget.contains(next)) setDropSlot(null);
+			}}
+			onDrop={(event) => {
+				const drop = resolveAt(event.clientX);
+				if (!drop) return;
+				event.preventDefault();
+				if (drop.to !== null) {
+					if (drop.source.group === "builtin") {
+						moveDocumentTableColumn(drop.source.index, drop.to);
+					} else {
+						movePropertyColumn(drop.source.index, drop.to);
+					}
+				}
+				endDrag();
+			}}
+		>
 			<div
+				ref={rowRef}
 				role="row"
 				aria-rowindex={1}
 				tabIndex={-1}
@@ -264,48 +359,25 @@ function DocumentTableHeader({
 							role="columnheader"
 							tabIndex={-1}
 							aria-sort={ariaSortFor(view, column)}
+							data-header-cell
 							draggable={draggable}
 							onDragStart={(event) => {
-								if (!draggable) return;
-								if (
-									(event.target as HTMLElement | null)?.closest?.(
-										"[data-resize-handle]",
-									)
-								) {
+								if (!draggable) {
 									event.preventDefault();
 									return;
 								}
-								setDragSourceIndex(index);
-								setDropTargetIndex(null);
-								event.dataTransfer.effectAllowed = "move";
-								event.dataTransfer.setData("text/plain", column);
+								startHeaderDrag(event, column, () =>
+									beginDrag({ group: "builtin", index }),
+								);
 							}}
-							onDragOver={(event) => {
-								if (!draggable || dragSourceIndex === null) return;
-								event.preventDefault();
-								event.dataTransfer.dropEffect = "move";
-								if (index !== dragSourceIndex) {
-									setDropTargetIndex(index);
-								}
-							}}
-							onDrop={(event) => {
-								if (!draggable) return;
-								event.preventDefault();
-								if (dragSourceIndex !== null) {
-									moveDocumentTableColumn(dragSourceIndex, index);
-								}
-								setDragSourceIndex(null);
-								setDropTargetIndex(null);
-							}}
-							onDragEnd={() => {
-								setDragSourceIndex(null);
-								setDropTargetIndex(null);
-							}}
+							onDragEnd={endDrag}
 							className={cn(
 								"group relative min-w-0",
 								draggable && "cursor-grab select-none",
-								dragSourceIndex === index && "opacity-40",
-								dropTargetIndex === index && "bg-accent",
+								dragSource?.group === "builtin" &&
+									dragSource.index === index &&
+									"opacity-40",
+								dropIndicatorClass(index, dropSlot, totalCells),
 							)}
 						>
 							<button
@@ -371,37 +443,22 @@ function DocumentTableHeader({
 						onToggleSort={onToggleSort}
 						resizeHandle={resizeHandleFor(fieldId)}
 						reorder={{
-							isSource: propDragIndex === index,
-							isTarget: propDropIndex === index,
+							isSource:
+								dragSource?.group === "property" && dragSource.index === index,
+							indicatorClass: dropIndicatorClass(
+								columns.length + index,
+								dropSlot,
+								totalCells,
+							),
 							onMove: (delta) => movePropertyColumn(index, index + delta),
+							canMoveLeft: index > 0,
+							canMoveRight: index < propertyColumns.length - 1,
 							dragProps: {
-								onDragStart: (event) => {
-									if (
-										(event.target as HTMLElement | null)?.closest?.(
-											"[data-resize-handle]",
-										)
-									) {
-										event.preventDefault();
-										return;
-									}
-									setPropDragIndex(index);
-									setPropDropIndex(null);
-									event.dataTransfer.effectAllowed = "move";
-									event.dataTransfer.setData("text/plain", fieldId);
-								},
-								onDragOver: (event) => {
-									if (propDragIndex === null) return;
-									event.preventDefault();
-									event.dataTransfer.dropEffect = "move";
-									if (index !== propDragIndex) setPropDropIndex(index);
-								},
-								onDrop: (event) => {
-									if (propDragIndex === null) return;
-									event.preventDefault();
-									movePropertyColumn(propDragIndex, index);
-									endPropDrag();
-								},
-								onDragEnd: endPropDrag,
+								onDragStart: (event) =>
+									startHeaderDrag(event, fieldId, () =>
+										beginDrag({ group: "property", index }),
+									),
+								onDragEnd: endDrag,
 							},
 						}}
 					/>

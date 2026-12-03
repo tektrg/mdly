@@ -35,13 +35,22 @@ function fireDrag(
 	target: Element,
 	type: "dragstart" | "dragover" | "drop" | "dragend",
 	dataTransfer: ReturnType<typeof dragData>,
+	clientX = 0,
 ) {
 	const event = new Event(type, { bubbles: true, cancelable: true });
-	(event as Event & { dataTransfer?: unknown }).dataTransfer = dataTransfer;
+	Object.assign(event, { dataTransfer, clientX });
 	act(() => {
 		target.dispatchEvent(event);
 	});
 	return event;
+}
+
+/** Lays header cells out 100px wide each: centers at 50, 150, 250, ... */
+function layOutHeader(container: HTMLElement) {
+	headerCells(container).forEach((cell, index) => {
+		cell.getBoundingClientRect = () =>
+			({ left: index * 100, width: 100 }) as DOMRect;
+	});
 }
 
 function headerCells(container: HTMLElement) {
@@ -86,24 +95,25 @@ describe("DocumentTable column reorder", () => {
 		container.remove();
 	});
 
-	it("drops Folder onto Modified and persists the swapped order", () => {
+	it("drops Folder past Modified, shows the drop bar, and persists", () => {
 		expect(headerLabels(container)).toEqual([
 			"Name",
 			"⠿Folder",
 			"⠿Modified",
 			"⠿Created",
 		]);
-
+		layOutHeader(container);
 		const dataTransfer = dragData();
 		const cells = headerCells(container);
-		const folder = cells[1];
-		const modified = cells[2];
 
-		fireDrag(folder, "dragstart", dataTransfer);
-		const over = fireDrag(modified, "dragover", dataTransfer);
+		fireDrag(cells[1], "dragstart", dataTransfer);
+		const over = fireDrag(cells[2], "dragover", dataTransfer, 260);
 		// Without this the browser snap-backs the drag: drop never fires.
 		expect(over.defaultPrevented).toBe(true);
-		fireDrag(modified, "drop", dataTransfer);
+		expect(headerCells(container)[3]?.className).toContain(
+			"before:bg-primary",
+		);
+		fireDrag(cells[2], "drop", dataTransfer, 260);
 
 		expect(headerLabels(container)).toEqual([
 			"Name",
@@ -114,24 +124,66 @@ describe("DocumentTable column reorder", () => {
 		expect(
 			JSON.parse(localStorage.getItem("mdly-doc-table-column-order") ?? "[]"),
 		).toEqual(["name", "modified", "folder", "created"]);
+		expect(
+			headerCells(container).some((cell) =>
+				cell.className.includes("before:bg-primary"),
+			),
+		).toBe(false);
 	});
 
-	it("pins Name: it is not draggable and accepts no drops", () => {
+	it("accepts a drop over the pinned Name cell as 'first after Name'", () => {
+		layOutHeader(container);
 		const dataTransfer = dragData();
 		const cells = headerCells(container);
-		const name = cells[0];
-		const folder = cells[1];
+		expect(cells[0]?.getAttribute("draggable")).toBe("false");
 
-		expect(name?.getAttribute("draggable")).toBe("false");
-		fireDrag(folder, "dragstart", dataTransfer);
-		const over = fireDrag(name, "dragover", dataTransfer);
-		expect(over.defaultPrevented).toBe(false);
+		fireDrag(cells[3], "dragstart", dataTransfer);
+		const over = fireDrag(cells[0], "dragover", dataTransfer, 10);
+		expect(over.defaultPrevented).toBe(true);
+		fireDrag(cells[0], "drop", dataTransfer, 10);
 		expect(headerLabels(container)).toEqual([
 			"Name",
+			"⠿Created",
 			"⠿Folder",
 			"⠿Modified",
-			"⠿Created",
 		]);
+	});
+
+	it("accepts a drop over the header's gaps and trailing gutter", () => {
+		layOutHeader(container);
+		const dataTransfer = dragData();
+		const cells = headerCells(container);
+		const gutter = container.querySelector("[data-header-add-cell]");
+		if (!gutter) throw new Error("no gutter");
+
+		fireDrag(cells[1], "dragstart", dataTransfer);
+		const over = fireDrag(gutter, "dragover", dataTransfer, 900);
+		expect(over.defaultPrevented).toBe(true);
+		expect(headerCells(container)[3]?.className).toContain("after:bg-primary");
+		fireDrag(gutter, "drop", dataTransfer, 900);
+		expect(headerLabels(container)).toEqual([
+			"Name",
+			"⠿Modified",
+			"⠿Created",
+			"⠿Folder",
+		]);
+	});
+
+	it("never starts a reorder from the resize handle", () => {
+		const dataTransfer = dragData();
+		const handle = headerCells(container)[1]?.querySelector(
+			"[data-resize-handle]",
+		);
+		if (!handle) throw new Error("no handle");
+		const start = fireDrag(handle, "dragstart", dataTransfer);
+		expect(start.defaultPrevented).toBe(true);
+		const over = fireDrag(headerCells(container)[2], "dragover", dataTransfer);
+		expect(over.defaultPrevented).toBe(false);
+	});
+
+	it("ignores drags that did not start on a header cell (files, text)", () => {
+		const over = fireDrag(headerCells(container)[2], "dragover", dragData());
+		expect(over.defaultPrevented).toBe(false);
 	});
 
 	it("moves a column with Alt+Arrow on its focused sort button", () => {
@@ -191,17 +243,16 @@ describe("DocumentTable property column reorder", () => {
 		for (const id of getCurrentPropertyColumns()) togglePropertyColumn(id);
 	});
 
-	it("drags a newly added property column onto another one", () => {
+	it("drags a newly added property column before another one", () => {
+		layOutHeader(container);
 		const cells = headerCells(container);
-		const status = cells[4];
-		const due = cells[5];
-		expect(status?.getAttribute("draggable")).toBe("true");
+		expect(cells[4]?.getAttribute("draggable")).toBe("true");
 
 		const dataTransfer = dragData();
-		fireDrag(due, "dragstart", dataTransfer);
-		const over = fireDrag(status, "dragover", dataTransfer);
+		fireDrag(cells[5], "dragstart", dataTransfer);
+		const over = fireDrag(cells[4], "dragover", dataTransfer, 410);
 		expect(over.defaultPrevented).toBe(true);
-		fireDrag(status, "drop", dataTransfer);
+		fireDrag(cells[4], "drop", dataTransfer, 410);
 
 		expect(getCurrentPropertyColumns()).toEqual(["prop:due", "prop:status"]);
 		// Built-in columns are untouched by a property drag.
@@ -213,12 +264,36 @@ describe("DocumentTable property column reorder", () => {
 		]);
 	});
 
-	it("ignores a built-in column dropped onto a property column", () => {
+	it("clamps a built-in dropped over property columns to the last built-in slot", () => {
+		layOutHeader(container);
 		const cells = headerCells(container);
 		const dataTransfer = dragData();
 		fireDrag(cells[1], "dragstart", dataTransfer);
-		const over = fireDrag(cells[4], "dragover", dataTransfer);
-		expect(over.defaultPrevented).toBe(false);
+		const over = fireDrag(cells[5], "dragover", dataTransfer, 560);
+		expect(over.defaultPrevented).toBe(true);
+		fireDrag(cells[5], "drop", dataTransfer, 560);
+		expect(headerLabels(container).slice(0, 4)).toEqual([
+			"Name",
+			"⠿Modified",
+			"⠿Created",
+			"⠿Folder",
+		]);
 		expect(getCurrentPropertyColumns()).toEqual(["prop:status", "prop:due"]);
+	});
+
+	it("clamps a property dropped over built-ins to the first property slot", () => {
+		layOutHeader(container);
+		const cells = headerCells(container);
+		const dataTransfer = dragData();
+		fireDrag(cells[5], "dragstart", dataTransfer);
+		fireDrag(cells[1], "dragover", dataTransfer, 110);
+		fireDrag(cells[1], "drop", dataTransfer, 110);
+		expect(getCurrentPropertyColumns()).toEqual(["prop:due", "prop:status"]);
+		expect(headerLabels(container).slice(0, 4)).toEqual([
+			"Name",
+			"⠿Folder",
+			"⠿Modified",
+			"⠿Created",
+		]);
 	});
 });

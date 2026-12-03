@@ -73,6 +73,47 @@ export function moveColumnOrder(
 	return next;
 }
 
+/** Which header group a dragged column belongs to; each reorders only within itself. */
+export type ColumnDragGroup = "builtin" | "property";
+
+export type ColumnDragSource = { group: ColumnDragGroup; index: number };
+
+/**
+ * Insertion slot (0..centers.length) for a pointer at `clientX`: the number of
+ * header cells whose horizontal center lies left of the pointer. Works over
+ * gaps, padding and the pinned Name cell, so a drop never lands "nowhere".
+ */
+export function columnDropSlot(
+	centers: readonly number[],
+	clientX: number,
+): number {
+	let slot = 0;
+	for (const center of centers) if (clientX > center) slot += 1;
+	return slot;
+}
+
+/**
+ * Clamps a header-wide insertion slot into the source's own group (Name stays
+ * pinned first; built-ins stay before property columns) and turns it into a
+ * splice move. `slot` is the clamped indicator position, `to` the target index
+ * after removal. `to === null` means the drop is a no-op (same place).
+ */
+export function resolveColumnDrop(
+	source: ColumnDragSource,
+	slot: number,
+	builtinCount: number,
+	propertyCount: number,
+): { slot: number; to: number | null } {
+	const [min, max, offset] =
+		source.group === "builtin"
+			? [1, builtinCount, 0]
+			: [builtinCount, builtinCount + propertyCount, builtinCount];
+	const clamped = Math.min(max, Math.max(min, slot));
+	const local = clamped - offset;
+	const to = local > source.index ? local - 1 : local;
+	return { slot: clamped, to: to === source.index ? null : to };
+}
+
 /** Pure clamp for resize drags. */
 export function clampColumnWidth(widthPx: number): number {
 	if (!Number.isFinite(widthPx)) return MIN_COLUMN_WIDTH_PX;

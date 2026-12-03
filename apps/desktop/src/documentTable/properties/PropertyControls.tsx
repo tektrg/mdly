@@ -57,11 +57,16 @@ export function PropertyColumnMenu({
 	field,
 	label,
 	view,
+	onMoveLeft,
+	onMoveRight,
 }: {
 	fieldId: PropertyFieldId;
 	field: PropertyField | undefined;
 	label: string;
 	view: DocumentTableView;
+	/** Non-drag reorder; omitted at the group's edge (the item is then hidden). */
+	onMoveLeft?: () => void;
+	onMoveRight?: () => void;
 }) {
 	const sortable = field !== undefined && field.type !== "multiSelect";
 	const isGrouped = view.propertyGroupBy === fieldId;
@@ -129,6 +134,12 @@ export function PropertyColumnMenu({
 					))
 				: null}
 			<PropertyMenuSeparator />
+			{onMoveLeft ? (
+				<PropertyMenuItem onClick={onMoveLeft}>Move left</PropertyMenuItem>
+			) : null}
+			{onMoveRight ? (
+				<PropertyMenuItem onClick={onMoveRight}>Move right</PropertyMenuItem>
+			) : null}
 			<PropertyMenuItem onClick={() => togglePropertyColumn(fieldId)}>
 				Hide column
 			</PropertyMenuItem>
