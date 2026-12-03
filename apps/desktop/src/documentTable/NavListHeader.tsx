@@ -7,6 +7,7 @@ import { cn } from "../lib/utils";
 import { showViewBarStore, workspacePathStore } from "../store/state";
 import {
 	documentTableViewStore,
+	reorderSavedViews,
 	setDocumentTableSort,
 } from "./documentTableStore";
 import { DEFAULT_NAV_VIEW_SORT } from "./documentTableView";
@@ -22,6 +23,7 @@ import {
 import { SavedViewNameInput } from "./SavedViewControls";
 import { useNavViewSwitcher } from "./useNavViewSwitcher";
 import { useSavedViewMenus } from "./useSavedViewMenus";
+import { dropIndicatorClass, useViewReorderDrag } from "./viewReorderDrag";
 
 /**
  * The strip above the list, at every density tier. Home of the sort control
@@ -62,6 +64,14 @@ export function NavListHeader({
 		onWheel,
 	} = useNavViewSwitcher();
 	const { openSavedViewMenu, renaming, menus } = useSavedViewMenus(entries);
+	const inlineSavedIds = inlineEntries.flatMap((entry) =>
+		entry.kind === "saved" ? [entry.id] : [],
+	);
+	const { dragId, dropBefore, itemProps } = useViewReorderDrag({
+		axis: "x",
+		savedIds: inlineSavedIds,
+		onReorder: reorderSavedViews,
+	});
 	// The left view bar (Settings → Appearance) replaces the switcher here;
 	// the save controls, unsaved dot and sort stay.
 	const showViewBar = useStoreValue(showViewBarStore);
@@ -120,10 +130,12 @@ export function NavListHeader({
 					onToggleHidden={toggleHidden}
 					onSavedViewMenu={openSavedViewMenu}
 					onWheel={onWheel}
+					onReorder={reorderSavedViews}
 				/>
 			) : !isRail ? (
 				<div
 					data-nav-view-switcher
+					data-reorder-root
 					className={cn(
 						"flex min-w-0 items-center overflow-x-auto",
 						isTabs ? "gap-0.5" : "gap-1",
@@ -142,6 +154,7 @@ export function NavListHeader({
 								key={entry.key}
 								type="button"
 								data-nav-view-option={entry.key}
+								{...(entry.kind === "saved" ? itemProps(entry.id) : {})}
 								aria-pressed={isActive}
 								aria-label={`${label} view`}
 								title={
@@ -178,6 +191,16 @@ export function NavListHeader({
 											? "bg-selected font-medium text-selected-foreground"
 											: "text-muted-foreground hover:text-foreground"),
 									!isTabs && isHidden && !isActive && "opacity-50",
+									!isTabs && "relative",
+									entry.kind === "saved" && dragId === entry.id && "opacity-50",
+									entry.kind === "saved" &&
+										dropIndicatorClass(
+											"x",
+											entry.id,
+											inlineSavedIds,
+											dragId,
+											dropBefore,
+										),
 								)}
 								onClick={() =>
 									entry.kind === "builtin"

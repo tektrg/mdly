@@ -10,6 +10,7 @@ import { cn } from "../lib/utils";
 import { NavEntryIcon, navEntryLabel } from "./NavViewIcon";
 import type { NavViewOption } from "./navHiddenViews";
 import type { NavSwitcherEntry, NavSwitcherKey } from "./navSwitcherEntries";
+import { dropIndicatorClass, useViewReorderDrag } from "./viewReorderDrag";
 
 /**
  * A12: the Rail-width view switcher. The sidebar pager's dot-tab language —
@@ -23,6 +24,7 @@ export function NavViewDots({
 	onToggleHidden,
 	onSavedViewMenu,
 	onWheel,
+	onReorder,
 }: {
 	/** Visible built-ins then saved views, in dot order. Only rendered with more than one. */
 	entries: readonly NavSwitcherEntry[];
@@ -33,7 +35,17 @@ export function NavViewDots({
 	onSavedViewMenu: (id: string, anchor: HTMLElement) => void;
 	/** Swipe paging from `useNavViewSwitcher`, shared with the list region. */
 	onWheel: WheelEventHandler<HTMLElement>;
+	/** Drag a saved-view dot to move it (built-ins stay fixed). */
+	onReorder?: (id: string, beforeId: string | null) => void;
 }) {
+	const savedIds = entries.flatMap((entry) =>
+		entry.kind === "saved" ? [entry.id] : [],
+	);
+	const { dragId, dropBefore, itemProps } = useViewReorderDrag({
+		axis: "x",
+		savedIds,
+		onReorder: (id, beforeId) => onReorder?.(id, beforeId),
+	});
 	// Many saved views can outrun the rail: the strip scrolls (scrollbar
 	// hidden, edges faded) instead of spilling under the sort button, and the
 	// active dot is always brought into view.
@@ -75,6 +87,7 @@ export function NavViewDots({
 		<div
 			ref={stripRef}
 			data-nav-view-dots
+			data-reorder-root
 			data-overflowing={overflowing ? "" : undefined}
 			className={cn(
 				"flex min-w-0 flex-1 items-center gap-3 overflow-x-auto overflow-y-hidden px-1 py-1 [justify-content:safe_center] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
@@ -91,6 +104,7 @@ export function NavViewDots({
 						key={entry.key}
 						type="button"
 						data-nav-view-dot={entry.key}
+						{...(entry.kind === "saved" && onReorder ? itemProps(entry.id) : {})}
 						aria-pressed={isActive}
 						aria-label={`${label} view`}
 						title={
@@ -105,6 +119,9 @@ export function NavViewDots({
 							isActive
 								? "bg-selected text-selected-foreground"
 								: "text-muted-foreground/60 hover:text-foreground",
+							entry.kind === "saved" && dragId === entry.id && "opacity-50",
+							entry.kind === "saved" &&
+								dropIndicatorClass("x", entry.id, savedIds, dragId, dropBefore),
 						)}
 						onClick={() => onSelect(entry)}
 						onContextMenu={(event) => onDotContextMenu(event, entry)}

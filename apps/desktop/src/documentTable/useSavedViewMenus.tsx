@@ -2,6 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import {
 	deleteSavedView,
+	reorderSavedViews,
 	renameSavedView,
 	setSavedViewIcon,
 } from "./documentTableStore";
@@ -9,6 +10,7 @@ import { navEntryLabel } from "./NavViewIcon";
 import type { NavSwitcherEntry } from "./navSwitcherEntries";
 import { SavedViewContextMenu } from "./SavedViewControls";
 import { SavedViewIconPicker } from "./SavedViewIconPicker";
+import { stepTarget } from "./viewReorderDrag";
 
 /**
  * Saved views R2, shared by every view switcher (the list header and the left
@@ -36,6 +38,20 @@ export function useSavedViewMenus(entries: readonly NavSwitcherEntry[]) {
 		return entry ? navEntryLabel(entry) : "";
 	};
 	const pickerEntry = savedEntry(iconPicker?.id);
+	const savedOrder = entries.flatMap((entry) =>
+		entry.kind === "saved" ? [entry.id] : [],
+	);
+	/** Menu "Move up"/"Move down" for the right-clicked view; undefined at an edge. */
+	const moveAction = (direction: -1 | 1) => {
+		const id = menu?.id;
+		if (!id) return undefined;
+		const before = stepTarget(savedOrder, id, direction);
+		if (before === undefined) return undefined;
+		return () => {
+			setMenu(null);
+			reorderSavedViews(id, before);
+		};
+	};
 
 	const openSavedViewMenu = (id: string, anchor: HTMLElement) =>
 		setMenu({ id, anchor });
@@ -62,6 +78,8 @@ export function useSavedViewMenus(entries: readonly NavSwitcherEntry[]) {
 				anchor={menu?.anchor ?? null}
 				name={savedName(menu?.id ?? null)}
 				onClose={() => setMenu(null)}
+				onMoveUp={moveAction(-1)}
+				onMoveDown={moveAction(1)}
 				onRename={() => {
 					const id = menu?.id;
 					setMenu(null);

@@ -32,27 +32,36 @@ import { createLocalStorageViewStore } from "./viewStores";
 const LISTED: DocumentListingState = { kind: "listed" };
 const WORKSPACE = "/ws-bar";
 
-function dragData() {
-	const data: Record<string, string> = {};
-	return {
-		effectAllowed: "none",
-		dropEffect: "none",
-		setData: (key: string, value: string) => {
-			data[key] = value;
-		},
-		getData: (key: string) => data[key] ?? "",
-	};
+/** Lays the saved options out along `axis`, 40px apart, so drops can be measured in jsdom. */
+function layOut(elements: Element[], axis: "x" | "y" = "y") {
+	elements.forEach((element, index) => {
+		const start = index * 40;
+		(element as HTMLElement).getBoundingClientRect = () =>
+			({
+				top: axis === "y" ? start : 0,
+				left: axis === "x" ? start : 0,
+				height: 32,
+				width: 32,
+			}) as DOMRect;
+	});
 }
 
-function fireDrag(
-	target: Element,
-	type: "dragstart" | "dragover" | "drop" | "dragend",
-	dataTransfer: ReturnType<typeof dragData>,
+function pointer(
+	target: EventTarget,
+	type: "pointerdown" | "pointermove" | "pointerup",
+	x: number,
+	y: number,
 ) {
-	const event = new Event(type, { bubbles: true, cancelable: true });
-	(event as Event & { dataTransfer?: unknown }).dataTransfer = dataTransfer;
 	act(() => {
-		target.dispatchEvent(event);
+		target.dispatchEvent(
+			new MouseEvent(type, {
+				bubbles: true,
+				cancelable: true,
+				button: 0,
+				clientX: x,
+				clientY: y,
+			}),
+		);
 	});
 }
 
@@ -180,13 +189,53 @@ describe("left view bar", () => {
 		const b = saveCurrentViewAs("Beta") as string;
 		const c = saveCurrentViewAs("Gamma") as string;
 		bar();
-		expect(option("recent").getAttribute("draggable")).toBe("false");
-		const dt = dragData();
-		fireDrag(option(`saved:${c}`), "dragstart", dt);
-		fireDrag(option(`saved:${a}`), "dragover", dt);
-		fireDrag(option(`saved:${a}`), "drop", dt);
+		const saved = [a, b, c].map((id) => option(`saved:${id}`));
+		layOut(saved);
+		expect(option("recent").hasAttribute("data-reorder-id")).toBe(false);
+		act(() => saved[0].click());
+		// Gamma (y≈80) dragged above Alpha's midpoint (16).
+		pointer(saved[2], "pointerdown", 16, 96);
+		pointer(window, "pointermove", 16, 60);
+		expect(saved[2].className).toContain("opacity-50");
+		pointer(window, "pointermove", 16, 4);
+		expect(saved[0].className).toContain("before:-top-0.5");
+		pointer(window, "pointerup", 16, 4);
+		act(() => saved[2].click());
 		expect(getSavedViews(WORKSPACE).map((view) => view.id)).toEqual([c, a, b]);
 		expect(keys().slice(3)).toEqual([`saved:${c}`, `saved:${a}`, `saved:${b}`]);
+		// The click that ends a drag does not select the dragged view.
+		expect(option(`saved:${c}`).getAttribute("aria-pressed")).toBe("false");
+	});
+
+	it("a press without movement past the threshold is a plain click", () => {
+		const a = saveCurrentViewAs("Alpha") as string;
+		const b = saveCurrentViewAs("Beta") as string;
+		bar();
+		const saved = [a, b].map((id) => option(`saved:${id}`));
+		layOut(saved);
+		expect(option(`saved:${a}`).getAttribute("aria-pressed")).toBe("false");
+		pointer(saved[0], "pointerdown", 16, 16);
+		pointer(window, "pointermove", 17, 18);
+		pointer(window, "pointerup", 17, 18);
+		act(() => saved[0].click());
+		expect(getSavedViews(WORKSPACE).map((view) => view.id)).toEqual([a, b]);
+		expect(option(`saved:${a}`).getAttribute("aria-pressed")).toBe("true");
+	});
+
+	it("Escape cancels a drag without moving anything", () => {
+		const a = saveCurrentViewAs("Alpha") as string;
+		const b = saveCurrentViewAs("Beta") as string;
+		bar();
+		const saved = [a, b].map((id) => option(`saved:${id}`));
+		layOut(saved);
+		pointer(saved[1], "pointerdown", 16, 56);
+		pointer(window, "pointermove", 16, 4);
+		act(() => {
+			window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+		});
+		expect(saved[0].className).not.toContain("before:");
+		pointer(window, "pointerup", 16, 4);
+		expect(getSavedViews(WORKSPACE).map((view) => view.id)).toEqual([a, b]);
 	});
 
 	it("hides only the list header's switcher while the bar is on", () => {
