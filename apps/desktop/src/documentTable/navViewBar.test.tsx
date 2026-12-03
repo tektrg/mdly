@@ -184,7 +184,7 @@ describe("left view bar", () => {
 		expect(items.some((text) => text?.includes("Delete"))).toBe(true);
 	});
 
-	it("drags a saved view before another to reorder; built-ins don't drag", () => {
+	it("drags a saved view before another to reorder; built-ins don't drag", async () => {
 		const a = saveCurrentViewAs("Alpha") as string;
 		const b = saveCurrentViewAs("Beta") as string;
 		const c = saveCurrentViewAs("Gamma") as string;
@@ -192,7 +192,7 @@ describe("left view bar", () => {
 		const saved = [a, b, c].map((id) => option(`saved:${id}`));
 		layOut(saved);
 		expect(option("recent").hasAttribute("data-reorder-id")).toBe(false);
-		act(() => saved[0].click());
+		await act(async () => saved[0].click());
 		// Gamma (y≈80) dragged above Alpha's midpoint (16).
 		pointer(saved[2], "pointerdown", 16, 96);
 		pointer(window, "pointermove", 16, 60);
@@ -200,14 +200,14 @@ describe("left view bar", () => {
 		pointer(window, "pointermove", 16, 4);
 		expect(saved[0].className).toContain("before:-top-0.5");
 		pointer(window, "pointerup", 16, 4);
-		act(() => saved[2].click());
+		await act(async () => saved[2].click());
 		expect(getSavedViews(WORKSPACE).map((view) => view.id)).toEqual([c, a, b]);
 		expect(keys().slice(3)).toEqual([`saved:${c}`, `saved:${a}`, `saved:${b}`]);
 		// The click that ends a drag does not select the dragged view.
-		expect(option(`saved:${c}`).getAttribute("aria-pressed")).toBe("false");
+		expect(documentTableViewStore.get().activeSavedViewId).toBe(a);
 	});
 
-	it("a press without movement past the threshold is a plain click", () => {
+	it("a press without movement past the threshold is a plain click", async () => {
 		const a = saveCurrentViewAs("Alpha") as string;
 		const b = saveCurrentViewAs("Beta") as string;
 		bar();
@@ -217,9 +217,9 @@ describe("left view bar", () => {
 		pointer(saved[0], "pointerdown", 16, 16);
 		pointer(window, "pointermove", 17, 18);
 		pointer(window, "pointerup", 17, 18);
-		act(() => saved[0].click());
+		await act(async () => saved[0].click());
 		expect(getSavedViews(WORKSPACE).map((view) => view.id)).toEqual([a, b]);
-		expect(option(`saved:${a}`).getAttribute("aria-pressed")).toBe("true");
+		expect(documentTableViewStore.get().activeSavedViewId).toBe(a);
 	});
 
 	it("Escape cancels a drag without moving anything", () => {

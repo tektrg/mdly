@@ -2,8 +2,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import {
 	deleteSavedView,
-	reorderSavedViews,
 	renameSavedView,
+	reorderSavedViews,
 	setSavedViewIcon,
 } from "./documentTableStore";
 import { navEntryLabel } from "./NavViewIcon";

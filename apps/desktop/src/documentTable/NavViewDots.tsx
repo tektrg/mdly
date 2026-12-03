@@ -104,7 +104,9 @@ export function NavViewDots({
 						key={entry.key}
 						type="button"
 						data-nav-view-dot={entry.key}
-						{...(entry.kind === "saved" && onReorder ? itemProps(entry.id) : {})}
+						{...(entry.kind === "saved" && onReorder
+							? itemProps(entry.id)
+							: {})}
 						aria-pressed={isActive}
 						aria-label={`${label} view`}
 						title={

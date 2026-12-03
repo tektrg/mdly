@@ -134,7 +134,9 @@ export function useViewReorderDrag({
 			const state = drag.current;
 			if (!state || event.pointerId !== state.pointerId) return;
 			if (!state.active) {
-				if (!passedDragThreshold(event.clientX - state.x, event.clientY - state.y))
+				if (
+					!passedDragThreshold(event.clientX - state.x, event.clientY - state.y)
+				)
 					return;
 				state.active = true;
 				setDragId(state.id);

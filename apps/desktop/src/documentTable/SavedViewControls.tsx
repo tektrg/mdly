@@ -147,20 +147,20 @@ export function SavedViewContextMenu({
 							</Menu.Item>
 						) : null}
 						{onMoveUp ? (
-						<Menu.Item
-							className="flex h-7 cursor-pointer items-center rounded-mdly-control px-2 outline-hidden data-highlighted:bg-accent"
-							onClick={onMoveUp}
-						>
-							Move up
-						</Menu.Item>
+							<Menu.Item
+								className="flex h-7 cursor-pointer items-center rounded-mdly-control px-2 outline-hidden data-highlighted:bg-accent"
+								onClick={onMoveUp}
+							>
+								Move up
+							</Menu.Item>
 						) : null}
 						{onMoveDown ? (
-						<Menu.Item
-							className="flex h-7 cursor-pointer items-center rounded-mdly-control px-2 outline-hidden data-highlighted:bg-accent"
-							onClick={onMoveDown}
-						>
-							Move down
-						</Menu.Item>
+							<Menu.Item
+								className="flex h-7 cursor-pointer items-center rounded-mdly-control px-2 outline-hidden data-highlighted:bg-accent"
+								onClick={onMoveDown}
+							>
+								Move down
+							</Menu.Item>
 						) : null}
 						<Menu.Item
 							className="flex h-7 cursor-pointer items-center rounded-mdly-control px-2 text-destructive outline-hidden data-highlighted:bg-accent"
