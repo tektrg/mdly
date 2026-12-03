@@ -110,9 +110,7 @@ describe("DocumentTable column reorder", () => {
 		const over = fireDrag(cells[2], "dragover", dataTransfer, 260);
 		// Without this the browser snap-backs the drag: drop never fires.
 		expect(over.defaultPrevented).toBe(true);
-		expect(headerCells(container)[3]?.className).toContain(
-			"before:bg-primary",
-		);
+		expect(headerCells(container)[3]?.className).toContain("before:bg-primary");
 		fireDrag(cells[2], "drop", dataTransfer, 260);
 
 		expect(headerLabels(container)).toEqual([

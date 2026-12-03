@@ -24,9 +24,9 @@ import {
 	columnDropSlot,
 	type DocumentTableLayoutColumn,
 	moveDocumentTableColumn,
-	resolveColumnDrop,
 	resetDocumentTableColumnWidth,
 	resetDocumentTableLayout,
+	resolveColumnDrop,
 	setDocumentTableColumnWidth,
 	useDocumentTableLayout,
 } from "./documentTableLayout";
@@ -113,7 +113,11 @@ const DROP_BEFORE_CLASS =
 const DROP_AFTER_CLASS =
 	"after:pointer-events-none after:absolute after:inset-y-1 after:-end-[5px] after:z-10 after:w-0.5 after:rounded-full after:bg-primary after:content-['']";
 
-function dropIndicatorClass(cellIndex: number, slot: number | null, total: number) {
+function dropIndicatorClass(
+	cellIndex: number,
+	slot: number | null,
+	total: number,
+) {
 	if (slot === null) return undefined;
 	if (slot === cellIndex) return DROP_BEFORE_CLASS;
 	if (slot === total && cellIndex === total - 1) return DROP_AFTER_CLASS;
@@ -153,7 +157,10 @@ function PropertyColumnHeader({
 	reorder: {
 		isSource: boolean;
 		indicatorClass: string | undefined;
-		dragProps: Pick<HTMLAttributes<HTMLDivElement>, "onDragStart" | "onDragEnd">;
+		dragProps: Pick<
+			HTMLAttributes<HTMLDivElement>,
+			"onDragStart" | "onDragEnd"
+		>;
 		onMove: (delta: -1 | 1) => void;
 		canMoveLeft: boolean;
 		canMoveRight: boolean;
@@ -222,9 +229,7 @@ function PropertyColumnHeader({
 				label={label}
 				view={view}
 				onMoveLeft={reorder.canMoveLeft ? () => reorder.onMove(-1) : undefined}
-				onMoveRight={
-					reorder.canMoveRight ? () => reorder.onMove(1) : undefined
-				}
+				onMoveRight={reorder.canMoveRight ? () => reorder.onMove(1) : undefined}
 			/>
 			{resizeHandle}
 		</div>
