@@ -12,6 +12,7 @@ import MingcuteHistoryLine from "~icons/mingcute/history-line";
 import MingcuteLoading3Line from "~icons/mingcute/loading-3-line";
 import { cn } from "../lib/utils";
 import { ColumnResizeHandle } from "./ColumnResizeHandle";
+import { isBuiltinTableColumn, resolveColumnDrop } from "./columnOrder";
 import { DocumentFilterInput } from "./DocumentFilterInput";
 import {
 	DOCUMENT_TABLE_GRID_TEMPLATE,
@@ -19,7 +20,6 @@ import {
 } from "./DocumentRowList";
 import type { DocumentRowListMenu } from "./DocumentRowMenu";
 import type { DocumentListingState } from "./documentListingState";
-import { isBuiltinTableColumn, resolveColumnDrop } from "./columnOrder";
 import {
 	columnDropSlot,
 	type DocumentTableLayoutColumn,

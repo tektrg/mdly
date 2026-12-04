@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import { resolveColumnDrop } from "./columnOrder";
+
 import { beforeEach, describe, expect, it } from "vitest";
+import { resolveColumnDrop } from "./columnOrder";
 import {
 	clampColumnWidth,
 	columnDropSlot,

@@ -343,5 +343,5 @@ export function useDocumentTableLayout(): DocumentTableLayout {
 				columnOrder !== undefined ||
 				order.join("|") !== DEFAULT_COLUMN_ORDER.join("|"),
 		};
-
-	}, [order, widths, visible, columnOrder]);}
+	}, [order, widths, visible, columnOrder]);
+}

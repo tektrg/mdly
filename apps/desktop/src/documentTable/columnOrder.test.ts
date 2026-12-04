@@ -1,10 +1,10 @@
-import { BUILTIN_FIELD_IDS } from "./properties/builtinFields";
 import { describe, expect, it } from "vitest";
 import {
 	columnOrderEdit,
 	moveInColumnOrder,
 	resolveColumnOrder,
 } from "./columnOrder";
+import { BUILTIN_FIELD_IDS } from "./properties/builtinFields";
 import {
 	sanitizeDocumentViews,
 	sanitizeSavedView,
@@ -23,8 +23,9 @@ describe("unified column order", () => {
 
 	it("keeps stored slots; property slots follow propertyColumns order", () => {
 		const stored = ["prop:a", "folder", "prop:b", "modified", "created"];
-		expect(resolveColumnOrder(stored, [...OLD_GLOBAL], ["prop:a", "prop:b"]))
-			.toEqual(stored);
+		expect(
+			resolveColumnOrder(stored, [...OLD_GLOBAL], ["prop:a", "prop:b"]),
+		).toEqual(stored);
 		// An outside tool (CLI/agent) reordered propertyColumns: honoured.
 		expect(
 			resolveColumnOrder(stored, [...OLD_GLOBAL], ["prop:b", "prop:a"]),
@@ -71,11 +72,7 @@ describe("column order persistence", () => {
 
 	it("round-trips a saved view's columnOrder through views.json", () => {
 		const view = sanitizeSavedView(record);
-		expect(view?.columnOrder).toEqual([
-			WORD_COUNT,
-			"folder",
-			"modified",
-		]);
+		expect(view?.columnOrder).toEqual([WORD_COUNT, "folder", "modified"]);
 		if (!view) throw new Error("unusable");
 		const written = { ...record, ...savedViewToRecord(view) };
 		expect(written.futureKey).toEqual({ kept: true });
