@@ -22,6 +22,7 @@ import {
 } from "../store/linkIndexStore";
 import { workspacePathStore, workspaceStore } from "../store/state";
 import { useLinkIndexSync } from "../store/useLinkIndexSync";
+import type { ColumnOrderKey } from "./columnOrder";
 import { DocumentGroupHeader } from "./DocumentGroupHeader";
 import {
 	DocumentListRow,
@@ -29,7 +30,6 @@ import {
 	documentRowHeight,
 } from "./DocumentListRow";
 import { type DocumentRowListMenu, DocumentRowMenu } from "./DocumentRowMenu";
-import type { ColumnOrderKey } from "./columnOrder";
 import {
 	narrowGridStyleFor,
 	useDocumentTableLayout,
