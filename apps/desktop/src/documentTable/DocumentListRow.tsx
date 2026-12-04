@@ -1,5 +1,4 @@
 import {
-	COMPACT_GAP_VAR,
 	formatRevisionTime,
 	rowDate,
 	SIDEBAR_VIRTUAL_ROW_HEIGHT,
@@ -10,12 +9,13 @@ import type {
 	MouseEvent as ReactMouseEvent,
 } from "react";
 import { cn } from "../lib/utils";
-import { isBuiltinTableColumn } from "./columnOrder";
+import { cardDetails } from "./cardDetails";
+import { type ColumnOrderKey, isBuiltinTableColumn } from "./columnOrder";
 import type {
 	DocumentTableColumn,
 	DocumentTableRow,
 } from "./documentTableView";
-import { FolderChip, lastFolderName } from "./FolderChip";
+import { FolderChip } from "./FolderChip";
 import { MiddleTruncatedPath } from "./MiddleTruncatedPath";
 import type { NavDensityTier } from "./navDensity";
 import {
@@ -140,8 +140,6 @@ type DocumentListRowProps = {
 	columns: DocumentTableColumn[];
 	/** Inline grid override while reordered/resized; undefined keeps the literal. */
 	gridStyle: CSSProperties | undefined;
-	/** Narrow list's secondary line: first data column in the live order. */
-	secondaryColumn: DocumentTableColumn;
 	tabbableIndex: number;
 	onOpenDocument: (row: DocumentTableRow) => void;
 	onRowKeyDown: (event: ReactKeyboardEvent<HTMLElement>, index: number) => void;
@@ -156,10 +154,11 @@ type DocumentListRowProps = {
 	 * card, three on table. Defaults to `list`.
 	 */
 	navTier?: NavDensityTier;
-	/** Data columns in the live order (Name excluded); drives the card meta. */
-	metaColumns?: DocumentTableColumn[];
-	/** Front-matter tags when the tag scan has them; appended to the card meta. */
-	tags?: readonly string[];
+	/**
+	 * Data columns in the view's one order (built-ins and properties mixed,
+	 * Name excluded); the condensed card shows the first few (`cardDetails`).
+	 */
+	metaColumns?: readonly ColumnOrderKey[];
 	/**
 	 * A10: extra start inset in rem so a document under a group header lines up
 	 * with its hierarchy. Zero in the ungrouped list, so the flat view is
@@ -262,28 +261,6 @@ function flipId(row: DocumentTableRow, column: DocumentTableColumn): string {
 	return `${row.path}::${column}`;
 }
 
-/**
- * The stacked secondary line's lead-in, from the kit's compact-gap CSS var:
- * it widens smoothly as the list nears the grid breakpoint, written straight
- * from a ResizeObserver so dragging re-renders nothing.
- */
-const COMPACT_GAP_STYLE: CSSProperties = {
-	marginInlineStart: `var(${COMPACT_GAP_VAR}, 0px)`,
-};
-
-function secondaryLabel(
-	row: DocumentTableRow,
-	secondaryColumn: DocumentTableColumn,
-): string {
-	return secondaryColumn === "modified"
-		? formatModifiedAt(row.modifiedAt)
-		: secondaryColumn === "created"
-			? formatModifiedAt(row.createdAt)
-			: secondaryColumn === "folder"
-				? row.folderLabel
-				: row.name;
-}
-
 function secondaryTextClass(isActive: boolean): string {
 	return cn(
 		"min-w-0 truncate text-[11px]",
@@ -291,34 +268,24 @@ function secondaryTextClass(isActive: boolean): string {
 	);
 }
 
-function tagText(tags: readonly string[] | undefined): string {
-	return (tags ?? [])
-		.map((tag) => tag.trim())
-		.filter((tag) => tag.length > 0)
-		.map((tag) => `#${tag}`)
-		.join(" ");
-}
-
 /**
- * Card tier (400–559px): short details (dates) sit right of the title, faded
- * and tabular; long details (folder, tags) get one truncated line below. Each
- * date keeps its column's flip id so it glides between layouts.
+ * Condensed card (list/card/table tiers): the first N columns after Name in
+ * the view's order (`cardDetails`, rule there). Short values sit right of the
+ * title, faded and tabular; long text, folder and multi-values share one
+ * truncated line below. Every detail keeps its column's flip id.
  */
 function CardTierCell({
 	row,
-	metaColumns,
-	tags,
+	order,
+	navTier,
 	sortColumn,
 }: {
 	row: DocumentTableRow;
-	metaColumns: DocumentTableColumn[];
-	tags: readonly string[] | undefined;
+	order: readonly ColumnOrderKey[];
+	navTier: NavDensityTier;
 	sortColumn: string | undefined;
 }) {
-	const date = cardDate(row, sortColumn);
-	const showFolder =
-		metaColumns.includes("folder") && lastFolderName(row.folderLabel) !== "";
-	const tagLabel = tagText(tags);
+	const { inline, below } = cardDetails(row, order, navTier, sortColumn);
 	const faded = row.isActive
 		? "text-selected-foreground"
 		: "text-muted-foreground/70";
@@ -332,21 +299,27 @@ function CardTierCell({
 				>
 					{row.name}
 				</span>
-				{date.label ? (
+				{inline.map((detail) => (
 					<span
-						data-card-date={date.field}
-						data-flip-id={flipId(row, date.field)}
-						title={date.title}
+						key={detail.column}
+						data-card-date={
+							detail.column === "modified" || detail.column === "created"
+								? detail.column
+								: undefined
+						}
+						data-card-detail={detail.column}
+						data-flip-id={flipId(row, detail.column)}
+						title={detail.title}
 						className={cn(
 							"shrink-0 whitespace-nowrap text-end text-[12px] font-normal tabular-nums",
 							faded,
 						)}
 					>
-						{date.label}
+						{detail.label}
 					</span>
-				) : null}
+				))}
 			</span>
-			{showFolder || tagLabel ? (
+			{below.length > 0 ? (
 				<span
 					data-card-details=""
 					className={cn(
@@ -354,25 +327,48 @@ function CardTierCell({
 						faded,
 					)}
 				>
-					{showFolder ? (
-						<span
-							data-flip-id={flipId(row, "folder")}
-							className="flex min-w-0 shrink items-center overflow-hidden"
-						>
-							<FolderChip folderLabel={row.folderLabel} />
-						</span>
-					) : null}
-					{tagLabel
-						? tagLabel.split(" ").map((tag) => (
-								<span
-									key={tag}
-									title={tagLabel}
-									className="mdly-chip shrink-0 [block-size:18px] [font-size:11px] [padding-inline:6px]"
-								>
-									{tag}
-								</span>
-							))
-						: null}
+					{below.map((detail) =>
+						detail.kind === "folder" ? (
+							<span
+								key={detail.column}
+								data-card-detail={detail.column}
+								data-flip-id={flipId(row, detail.column)}
+								className="flex min-w-0 shrink items-center overflow-hidden"
+							>
+								<FolderChip folderLabel={row.folderLabel} />
+							</span>
+						) : detail.kind === "chips" ? (
+							<span
+								key={detail.column}
+								data-card-detail={detail.column}
+								data-flip-id={flipId(row, detail.column)}
+								title={detail.label}
+								className="flex min-w-0 shrink items-center gap-1 overflow-hidden"
+							>
+								{(detail.chips ?? []).map((chip) => (
+									<span
+										key={chip}
+										className="mdly-chip shrink-0 [block-size:18px] [font-size:11px] [padding-inline:6px]"
+									>
+										{chip}
+									</span>
+								))}
+							</span>
+						) : (
+							<span
+								key={detail.column}
+								data-card-detail={detail.column}
+								data-flip-id={flipId(row, detail.column)}
+								title={detail.title}
+								className={cn(
+									"min-w-0 shrink truncate",
+									detail.kind === "short" && "tabular-nums",
+								)}
+							>
+								{detail.label}
+							</span>
+						),
+					)}
 				</span>
 			) : null}
 		</span>
@@ -399,14 +395,12 @@ export function DocumentListRow({
 	density,
 	columns,
 	gridStyle,
-	secondaryColumn,
 	tabbableIndex,
 	onOpenDocument,
 	onRowKeyDown,
 	hideSecondary = false,
-	navTier: _navTier = "list",
+	navTier = "list",
 	metaColumns,
-	tags,
 	indentRem = 0,
 	onContextMenu,
 	tableColumns,
@@ -414,7 +408,7 @@ export function DocumentListRow({
 	hasMenu = false,
 }: DocumentListRowProps) {
 	// Every list-density row that shows the 2nd info is a stacked card — title
-	// plus one meta block wrapping every data column (and tags), clamped to
+	// plus one meta block showing the first data columns in the view order, clamped to
 	// the lines the tier's fixed row height fits. Rail hides the secondary, so
 	// it stays title-only; the full-width table never takes this branch, so
 	// its grid is untouched by construction.
@@ -500,44 +494,13 @@ export function DocumentListRow({
 						{row.name}
 					</span>
 				</span>
-			) : isCard ? (
+			) : (
 				<CardTierCell
 					row={row}
-					metaColumns={
-						metaColumns ?? columns.filter((column) => column !== "name")
-					}
-					tags={tags}
+					order={metaColumns ?? tableColumns ?? columns}
+					navTier={navTier}
 					sortColumn={sortColumn}
 				/>
-			) : (
-				<span role="gridcell" tabIndex={-1} className="flex min-w-0 flex-col">
-					<span
-						data-flip-id={flipId(row, "name")}
-						title={row.path}
-						className="min-w-0 truncate text-[length:var(--font-size-sidebar)]"
-					>
-						{row.name}
-					</span>
-					<span
-						data-flip-id={flipId(row, secondaryColumn)}
-						style={COMPACT_GAP_STYLE}
-						className={cn(
-							secondaryTextClass(row.isActive),
-							(secondaryColumn === "modified" ||
-								secondaryColumn === "created") &&
-								"tabular-nums",
-						)}
-					>
-						{secondaryColumn === "folder" ? (
-							<MiddleTruncatedPath
-								path={row.folderLabel}
-								className="block truncate"
-							/>
-						) : (
-							secondaryLabel(row, secondaryColumn)
-						)}
-					</span>
-				</span>
 			)}
 		</button>
 	);

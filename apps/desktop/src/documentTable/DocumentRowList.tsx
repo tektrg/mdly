@@ -29,6 +29,7 @@ import {
 	documentRowHeight,
 } from "./DocumentListRow";
 import { type DocumentRowListMenu, DocumentRowMenu } from "./DocumentRowMenu";
+import type { ColumnOrderKey } from "./columnOrder";
 import {
 	narrowGridStyleFor,
 	useDocumentTableLayout,
@@ -223,12 +224,15 @@ export function DocumentRowList({
 	);
 	// Live column order + widths (one store shared with the table header).
 	// The narrow list's secondary line is the first data column in this order;
-	// the card tiers wrap every data column in that same order.
-	const { columns, gridStyle, secondaryColumn, tableColumns } =
+	// the card tiers show the first data columns (properties too) in that order.
+	const { columns, gridStyle, tableColumns } =
 		useDocumentTableLayout();
 	const metaColumns = useMemo(
-		() => columns.filter((column) => column !== "name"),
-		[columns],
+		() =>
+			tableColumns.filter(
+				(column): column is ColumnOrderKey => column !== "name",
+			),
+		[tableColumns],
 	);
 
 	const workspacePath = useStoreValue(workspacePathStore);
@@ -794,14 +798,12 @@ export function DocumentRowList({
 								density={gridCells ? "table" : density}
 								columns={columns}
 								gridStyle={gridCells ? narrowGridStyleFor(columns) : gridStyle}
-								secondaryColumn={secondaryColumn}
 								tabbableIndex={tabbableIndex}
 								onOpenDocument={onOpenDocument}
 								onRowKeyDown={onRowKeyDown}
 								hideSecondary={hideSecondary}
 								navTier={navTier}
 								metaColumns={metaColumns}
-								tags={navRow.doc.tags}
 								sortColumn={view?.sort.column}
 								hasMenu={menu != null}
 								tableColumns={

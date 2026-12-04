@@ -397,7 +397,7 @@ describe("DocumentNarrowList density tiers", () => {
 		expect(dates.length).toBeGreaterThan(0);
 	});
 
-	it("Card puts dates right of the title and folder on its own line", () => {
+	it("Card shows the next columns in view order: dates right of the title", () => {
 		renderTier("card");
 
 		const rows = bodyRows();
@@ -406,8 +406,12 @@ describe("DocumentNarrowList density tiers", () => {
 		const cell = rows[0].querySelector('[role="gridcell"]');
 		const titleRow = cell?.children[0];
 		const dates = titleRow?.querySelectorAll("[data-card-date]") ?? [];
-		// Exactly one date (the sort field); its tooltip names both facts.
-		expect(dates.length).toBe(1);
+		// Default order is Folder, Modified, Created; a root file has no folder,
+		// so it is skipped without a gap and both dates move up, in order.
+		expect(Array.from(dates, (d) => d.getAttribute("data-card-date"))).toEqual([
+			"modified",
+			"created",
+		]);
 		expect(dates[0].getAttribute("title")).toMatch(/^Modified .*\nCreated /);
 		// The path tooltip lives on the title, so it never masks the date's.
 		expect(rows[0].hasAttribute("title")).toBe(false);
@@ -430,10 +434,10 @@ describe("DocumentNarrowList density tiers", () => {
 		expect(rows[0].style.blockSize).toBe(
 			`${DOCUMENT_NARROW_TABLE_ROW_HEIGHT}px`,
 		);
-		expect(rows[0].querySelectorAll("[data-card-date]").length).toBe(1);
+		expect(rows[0].querySelectorAll("[data-card-date]").length).toBe(2);
 	});
 
-	it("Card shows only the sort field's date (created distinct from modified)", () => {
+	it("Card dates follow the column order, not the sort field", () => {
 		const files: FileEntry[] = [
 			{
 				path: "/ws/alpha.md",
@@ -458,8 +462,9 @@ describe("DocumentNarrowList density tiers", () => {
 
 		const row = bodyRows()[0];
 		const dates = row.querySelectorAll("[data-card-date]");
-		expect(dates).toHaveLength(1);
+		expect(dates).toHaveLength(2);
 		expect(dates[0].getAttribute("data-card-date")).toBe("modified");
+		expect(dates[1].getAttribute("data-card-date")).toBe("created");
 		expect(dates[0].getAttribute("title")).toContain("Created");
 	});
 });
