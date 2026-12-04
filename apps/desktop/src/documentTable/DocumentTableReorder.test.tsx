@@ -191,7 +191,7 @@ describe("DocumentTable column reorder", () => {
 		expect(over.defaultPrevented).toBe(false);
 	});
 
-	it("moves a column with Alt+Arrow on its focused sort button", () => {
+	it("moves a column with Alt+Arrow on its focused sort button", async () => {
 		const [, folder] = headerCells(container);
 		const sortButton = folder?.querySelector("button");
 		act(() => {
@@ -203,6 +203,10 @@ describe("DocumentTable column reorder", () => {
 					cancelable: true,
 				}),
 			);
+		});
+		// The view lives in a store whose notifications are async.
+		await act(async () => {
+			await new Promise((resolve) => setTimeout(resolve, 0));
 		});
 		expect(headerLabels(container)).toEqual([
 			"Name",
