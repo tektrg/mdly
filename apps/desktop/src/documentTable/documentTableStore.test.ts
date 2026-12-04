@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BUILTIN_FIELD_IDS } from "./properties/builtinFields";
 import { DEFAULT_BOARD_VIEW_SETTINGS } from "./properties/documentViews";
+
+const WORD_COUNT = BUILTIN_FIELD_IDS.wordCount;
 
 /**
  * The view store lives outside `appStore`, so it has to be imported fresh (with
@@ -232,19 +235,19 @@ describe("documentTableStore", () => {
 		await new Promise((resolve) => setTimeout(resolve, 0));
 
 		togglePropertyColumn("prop:status");
-		togglePropertyColumn("file:wordCount");
+		togglePropertyColumn(WORD_COUNT);
 		// Old layout until the first move: built-ins, then properties.
 		expect(getCurrentColumnOrder()).toEqual([
 			"folder",
 			"modified",
 			"created",
 			"prop:status",
-			"file:wordCount",
+			WORD_COUNT,
 		]);
 		// Word count right after Name (the owner's ask).
 		moveTableColumn(4, 0);
 		expect(getCurrentColumnOrder()).toEqual([
-			"file:wordCount",
+			WORD_COUNT,
 			"folder",
 			"modified",
 			"created",
@@ -252,11 +255,11 @@ describe("documentTableStore", () => {
 		]);
 		const session = workspaceStore.get().documentViews["/ws"];
 		expect(session?.columnOrder).toEqual(getCurrentColumnOrder());
-		expect(session?.propertyColumns).toEqual(["file:wordCount", "prop:status"]);
+		expect(session?.propertyColumns).toEqual([WORD_COUNT, "prop:status"]);
 		// A built-in moves past a property too.
 		moveTableColumn(1, 4);
 		expect(getCurrentColumnOrder()).toEqual([
-			"file:wordCount",
+			WORD_COUNT,
 			"modified",
 			"created",
 			"prop:status",
@@ -270,7 +273,7 @@ describe("documentTableStore", () => {
 		togglePropertyColumn("prop:owner");
 		moveTableColumn(5, 1);
 		expect(getSavedViews("/ws")[0]?.columnOrder).toEqual([
-			"file:wordCount",
+			WORD_COUNT,
 			"prop:owner",
 			"modified",
 			"created",
@@ -278,14 +281,14 @@ describe("documentTableStore", () => {
 			"folder",
 		]);
 		expect(getSavedViews("/ws")[0]?.propertyColumns).toEqual([
-			"file:wordCount",
+			WORD_COUNT,
 			"prop:owner",
 			"prop:status",
 		]);
 		// Hiding drops it from the order; showing again appends at the end.
 		togglePropertyColumn("prop:owner");
 		togglePropertyColumn("prop:owner");
-		expect(getCurrentColumnOrder().at(-1)).toBe("prop:owner");
+		expect(getCurrentColumnOrder().slice(-1)[0]).toBe("prop:owner");
 		// Out-of-range moves are no-ops, not corruptions.
 		moveTableColumn(0, 9);
 		expect(getCurrentColumnOrder()).toHaveLength(6);

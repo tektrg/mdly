@@ -1,3 +1,4 @@
+import { BUILTIN_FIELD_IDS } from "./properties/builtinFields";
 import { describe, expect, it } from "vitest";
 import {
 	columnOrderEdit,
@@ -10,6 +11,7 @@ import {
 	savedViewToRecord,
 } from "./properties/documentViews";
 
+const WORD_COUNT = BUILTIN_FIELD_IDS.wordCount;
 const OLD_GLOBAL = ["name", "modified", "folder", "created"] as const;
 
 describe("unified column order", () => {
@@ -43,12 +45,12 @@ describe("unified column order", () => {
 		const order = resolveColumnOrder(
 			undefined,
 			["name", "folder", "modified", "created"],
-			["file:wordCount"],
+			[WORD_COUNT],
 		);
 		const next = moveInColumnOrder(order, 3, 0);
 		expect(columnOrderEdit(next)).toEqual({
-			columnOrder: ["file:wordCount", "folder", "modified", "created"],
-			propertyColumns: ["file:wordCount"],
+			columnOrder: [WORD_COUNT, "folder", "modified", "created"],
+			propertyColumns: [WORD_COUNT],
 		});
 		expect(moveInColumnOrder(order, 0, 9)).toBe(order);
 	});
@@ -61,16 +63,16 @@ describe("column order persistence", () => {
 		sort: { column: "modified", direction: "desc" },
 		filters: [],
 		groupBy: null,
-		propertyColumns: ["file:wordCount"],
+		propertyColumns: [WORD_COUNT],
 		viewType: "table",
-		columnOrder: ["file:wordCount", "folder", "bogus", 7, "modified"],
+		columnOrder: [WORD_COUNT, "folder", "bogus", 7, "modified"],
 		futureKey: { kept: true },
 	};
 
 	it("round-trips a saved view's columnOrder through views.json", () => {
 		const view = sanitizeSavedView(record);
 		expect(view?.columnOrder).toEqual([
-			"file:wordCount",
+			WORD_COUNT,
 			"folder",
 			"modified",
 		]);

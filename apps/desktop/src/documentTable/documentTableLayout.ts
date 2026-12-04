@@ -78,6 +78,20 @@ export function moveColumnOrder(
 	return next;
 }
 
+/**
+ * Insertion slot (0..centers.length) for a pointer at `clientX`: the number of
+ * header cells whose horizontal center lies left of the pointer. Works over
+ * gaps, padding and the pinned Name cell, so a drop never lands "nowhere".
+ */
+export function columnDropSlot(
+	centers: readonly number[],
+	clientX: number,
+): number {
+	let slot = 0;
+	for (const center of centers) if (clientX > center) slot += 1;
+	return slot;
+}
+
 /** Pure clamp for resize drags. */
 export function clampColumnWidth(widthPx: number): number {
 	if (!Number.isFinite(widthPx)) return MIN_COLUMN_WIDTH_PX;
