@@ -225,8 +225,7 @@ export function DocumentRowList({
 	// Live column order + widths (one store shared with the table header).
 	// The narrow list's secondary line is the first data column in this order;
 	// the card tiers show the first data columns (properties too) in that order.
-	const { columns, gridStyle, tableColumns } =
-		useDocumentTableLayout();
+	const { columns, gridStyle, tableColumns } = useDocumentTableLayout();
 	const metaColumns = useMemo(
 		() =>
 			tableColumns.filter(

@@ -257,7 +257,7 @@ function TableCell({
  * Stable FLIP id for one cell: the same id in the stacked list and the grid,
  * so the kit's FLIP glides it from one layout to the other.
  */
-function flipId(row: DocumentTableRow, column: DocumentTableColumn): string {
+function flipId(row: DocumentTableRow, column: string): string {
 	return `${row.path}::${column}`;
 }
 
@@ -281,7 +281,7 @@ function CardTierCell({
 	sortColumn,
 }: {
 	row: DocumentTableRow;
-	order: readonly ColumnOrderKey[];
+	order: readonly string[];
 	navTier: NavDensityTier;
 	sortColumn: string | undefined;
 }) {
