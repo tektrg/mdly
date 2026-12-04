@@ -29,7 +29,11 @@ import { VIEW_ICON_NAMES } from "./viewIcons.js";
  * `pathFilters` = comma-separated path patterns (plain = substring, `*` = any
  * run, `/…/` = regex; case-insensitive) on `folder/sub/file.md`;
  * `groupByKind` = folder | topFolder | tag | linked-from grouping (with `groupBy: null`);
- * `icon` = the view's icon in the switcher (a `VIEW_ICON_NAMES` name).
+ * `icon` = the view's icon in the switcher (a `VIEW_ICON_NAMES` name);
+ * `columnOrder` = the table's one column order after Name (built-ins
+ * `folder`/`modified`/`created` and property ids mixed), written by the app.
+ * The CLI never edits it; table-core keeps it on every write, and
+ * `propertyColumns` stays in the same relative order.
  */
 const GROUP_KINDS: Record<string, string> = {
 	folder: "folder",

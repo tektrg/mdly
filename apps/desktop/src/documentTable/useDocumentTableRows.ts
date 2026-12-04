@@ -36,19 +36,27 @@ export function useWorkspaceDocumentViews(): WorkspaceDocumentViews {
 			? workspace.documentViews[workspacePath]?.propertyColumns
 			: undefined,
 	);
+	const columnOrder = useStoreValue(workspaceStore, (workspace) =>
+		workspacePath
+			? workspace.documentViews[workspacePath]?.columnOrder
+			: undefined,
+	);
 	const saved = useStoreValue(savedViewsStore, (all) =>
 		workspacePath ? all[workspacePath]?.views : undefined,
 	);
 	return useMemo(
 		() =>
-			propertyColumns === undefined && saved === undefined
+			propertyColumns === undefined &&
+			saved === undefined &&
+			columnOrder === undefined
 				? EMPTY_WORKSPACE_DOCUMENT_VIEWS
 				: {
 						propertyColumns:
 							propertyColumns ?? EMPTY_WORKSPACE_DOCUMENT_VIEWS.propertyColumns,
+						...(columnOrder ? { columnOrder } : {}),
 						saved: saved ?? EMPTY_WORKSPACE_DOCUMENT_VIEWS.saved,
 					},
-		[propertyColumns, saved],
+		[propertyColumns, columnOrder, saved],
 	);
 }
 
@@ -66,6 +74,8 @@ export type CurrentDocumentView = {
 	view: DocumentTableView;
 	/** Visible property columns, in order, after the built-in columns. */
 	propertyColumns: PropertyFieldId[];
+	/** Stored unified column order (`columnOrder.ts`); undefined = old layout. */
+	columnOrder: readonly string[] | undefined;
 	savedView: SavedDocumentView | null;
 	/** Table, board or calendar, and the field the board/calendar reads. */
 	layout: DocumentViewLayout;
@@ -105,6 +115,7 @@ export function useCurrentDocumentView(): CurrentDocumentView {
 		propertyColumns: savedView
 			? savedView.propertyColumns
 			: views.propertyColumns,
+		columnOrder: savedView ? savedView.columnOrder : views.columnOrder,
 		savedView,
 		layout: savedView
 			? {

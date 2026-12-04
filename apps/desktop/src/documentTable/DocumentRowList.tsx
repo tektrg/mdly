@@ -224,7 +224,7 @@ export function DocumentRowList({
 	// Live column order + widths (one store shared with the table header).
 	// The narrow list's secondary line is the first data column in this order;
 	// the card tiers wrap every data column in that same order.
-	const { columns, gridStyle, secondaryColumn, propertyColumns } =
+	const { columns, gridStyle, secondaryColumn, tableColumns } =
 		useDocumentTableLayout();
 	const metaColumns = useMemo(
 		() => columns.filter((column) => column !== "name"),
@@ -804,10 +804,8 @@ export function DocumentRowList({
 								tags={navRow.doc.tags}
 								sortColumn={view?.sort.column}
 								hasMenu={menu != null}
-								propertyColumns={
-									density === "table" && !gridCells
-										? propertyColumns
-										: undefined
+								tableColumns={
+									density === "table" && !gridCells ? tableColumns : undefined
 								}
 								// A10: a leaf sits one level under its group header, so
 								// it carries the same depth inset — the folder/tag tree

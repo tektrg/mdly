@@ -1,5 +1,10 @@
 import type { CSSProperties } from "react";
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
+import {
+	type ColumnOrderKey,
+	isBuiltinTableColumn,
+	resolveColumnOrder,
+} from "./columnOrder";
 import type { DocumentTableColumn } from "./documentTableView";
 import {
 	isPropertyFieldId,
@@ -71,47 +76,6 @@ export function moveColumnOrder(
 	const [moved] = next.splice(from, 1);
 	next.splice(to, 0, moved);
 	return next;
-}
-
-/** Which header group a dragged column belongs to; each reorders only within itself. */
-export type ColumnDragGroup = "builtin" | "property";
-
-export type ColumnDragSource = { group: ColumnDragGroup; index: number };
-
-/**
- * Insertion slot (0..centers.length) for a pointer at `clientX`: the number of
- * header cells whose horizontal center lies left of the pointer. Works over
- * gaps, padding and the pinned Name cell, so a drop never lands "nowhere".
- */
-export function columnDropSlot(
-	centers: readonly number[],
-	clientX: number,
-): number {
-	let slot = 0;
-	for (const center of centers) if (clientX > center) slot += 1;
-	return slot;
-}
-
-/**
- * Clamps a header-wide insertion slot into the source's own group (Name stays
- * pinned first; built-ins stay before property columns) and turns it into a
- * splice move. `slot` is the clamped indicator position, `to` the target index
- * after removal. `to === null` means the drop is a no-op (same place).
- */
-export function resolveColumnDrop(
-	source: ColumnDragSource,
-	slot: number,
-	builtinCount: number,
-	propertyCount: number,
-): { slot: number; to: number | null } {
-	const [min, max, offset] =
-		source.group === "builtin"
-			? [1, builtinCount, 0]
-			: [builtinCount, builtinCount + propertyCount, builtinCount];
-	const clamped = Math.min(max, Math.max(min, slot));
-	const local = clamped - offset;
-	const to = local > source.index ? local - 1 : local;
-	return { slot: clamped, to: to === source.index ? null : to };
 }
 
 /** Pure clamp for resize drags. */
@@ -212,6 +176,14 @@ function getSnapshot(): LayoutSnapshot {
 	return snapshot;
 }
 
+/**
+ * The old global built-in order: now only the fallback for views that have no
+ * stored `columnOrder` yet (so they keep the order they had).
+ */
+export function getGlobalBuiltinColumnOrder(): DocumentTableColumn[] {
+	return snapshot.order;
+}
+
 export function moveDocumentTableColumn(from: number, to: number) {
 	const next = moveColumnOrder(snapshot.order, from, to);
 	if (next === snapshot.order) return;
@@ -260,29 +232,34 @@ export function resetDocumentTableLayoutForTests() {
  * truth — inline style only ever overrides it, never duplicates it.
  */
 export function gridTemplateFor(
-	columns: DocumentTableColumn[],
+	tableColumns: readonly DocumentTableLayoutColumn[],
 	widths: Partial<Record<DocumentTableLayoutColumn, number>>,
-	propertyColumns: readonly PropertyFieldId[] = [],
 ): CSSProperties | undefined {
-	const customWidths = columns.some((column) => widths[column] !== undefined);
-	const reordered = columns.join("|") !== DEFAULT_COLUMN_ORDER.join("|");
-	if (!customWidths && !reordered && propertyColumns.length === 0) {
+	const hasProperties = tableColumns.some(
+		(column) => !isBuiltinTableColumn(column),
+	);
+	const customWidths = tableColumns.some(
+		(column) => widths[column] !== undefined,
+	);
+	const reordered = tableColumns.join("|") !== DEFAULT_COLUMN_ORDER.join("|");
+	if (!customWidths && !reordered && !hasProperties) {
 		return undefined;
 	}
 	const track = (column: DocumentTableLayoutColumn, fallback: string) =>
 		widths[column] !== undefined ? `${widths[column]}px` : fallback;
 	return {
-		gridTemplateColumns: [
-			...columns.map((column) =>
+		gridTemplateColumns: tableColumns
+			.map((column) =>
 				track(
 					column,
-					column === "name" && propertyColumns.length > 0
-						? NAME_TRACK_WITH_PROPERTIES
-						: DEFAULT_TRACK[column],
+					!isBuiltinTableColumn(column)
+						? PROPERTY_TRACK
+						: column === "name" && hasProperties
+							? NAME_TRACK_WITH_PROPERTIES
+							: DEFAULT_TRACK[column],
 				),
-			),
-			...propertyColumns.map((column) => track(column, PROPERTY_TRACK)),
-		].join(" "),
+			)
+			.join(" "),
 	};
 }
 
@@ -313,9 +290,12 @@ export function secondaryColumnFor(
 }
 
 export type DocumentTableLayout = {
+	/** Built-in columns (Name first) in the view's order. */
 	columns: DocumentTableColumn[];
-	/** Visible property columns of the current view; full table only. */
+	/** Visible property columns of the current view, in the view's order. */
 	propertyColumns: PropertyFieldId[];
+	/** Every full-table column, Name first, built-ins and properties mixed. */
+	tableColumns: DocumentTableLayoutColumn[];
 	widths: Partial<Record<DocumentTableLayoutColumn, number>>;
 	gridStyle: CSSProperties | undefined;
 	secondaryColumn: DocumentTableColumn;
@@ -325,15 +305,29 @@ export type DocumentTableLayout = {
 export function useDocumentTableLayout(): DocumentTableLayout {
 	useSyncExternalStore(subscribe, getVersion, getVersion);
 	const { order, widths } = getSnapshot();
-	const { propertyColumns } = useCurrentDocumentView();
-	return {
-		columns: order,
-		propertyColumns,
-		widths,
-		gridStyle: gridTemplateFor(order, widths, propertyColumns),
-		secondaryColumn: secondaryColumnFor(order),
-		isCustomized:
-			Object.keys(widths).length > 0 ||
-			order.join("|") !== DEFAULT_COLUMN_ORDER.join("|"),
-	};
-}
+	const { propertyColumns: visible, columnOrder } = useCurrentDocumentView();
+	return useMemo(() => {
+		const unified: ColumnOrderKey[] = resolveColumnOrder(
+			columnOrder,
+			order,
+			visible,
+		);
+		const tableColumns: DocumentTableLayoutColumn[] = ["name", ...unified];
+		const columns = tableColumns.filter(isBuiltinTableColumn);
+		const propertyColumns = unified.filter(
+			(key): key is PropertyFieldId => !isBuiltinTableColumn(key),
+		);
+		return {
+			columns,
+			propertyColumns,
+			tableColumns,
+			widths,
+			gridStyle: gridTemplateFor(tableColumns, widths),
+			secondaryColumn: secondaryColumnFor(columns),
+			isCustomized:
+				Object.keys(widths).length > 0 ||
+				columnOrder !== undefined ||
+				order.join("|") !== DEFAULT_COLUMN_ORDER.join("|"),
+		};
+
+	}, [order, widths, visible, columnOrder]);}

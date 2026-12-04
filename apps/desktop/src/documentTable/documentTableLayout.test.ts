@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { resolveColumnDrop } from "./columnOrder";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
 	clampColumnWidth,
@@ -6,7 +7,6 @@ import {
 	gridTemplateFor,
 	moveColumnOrder,
 	normalizeColumnOrder,
-	resolveColumnDrop,
 	secondaryColumnFor,
 } from "./documentTableLayout";
 
@@ -98,22 +98,24 @@ describe("header column drop resolution", () => {
 		expect(columnDropSlot([], 10)).toBe(0);
 	});
 
-	it("moves a built-in forward/backward and treats its own edges as no-ops", () => {
-		const folder = { group: "builtin", index: 1 } as const;
-		expect(resolveColumnDrop(folder, 3, 4, 2)).toEqual({ slot: 3, to: 2 });
-		expect(resolveColumnDrop(folder, 1, 4, 2)).toEqual({ slot: 1, to: null });
-		expect(resolveColumnDrop(folder, 2, 4, 2)).toEqual({ slot: 2, to: null });
-		const created = { group: "builtin", index: 3 } as const;
-		expect(resolveColumnDrop(created, 0, 4, 2)).toEqual({ slot: 1, to: 1 });
+	it("moves any column anywhere after Name; own edges are no-ops", () => {
+		// Cells: Name, Folder, Modified, Created, Status, Due (6).
+		expect(resolveColumnDrop(1, 3, 6)).toEqual({ slot: 3, to: 2 });
+		expect(resolveColumnDrop(1, 1, 6)).toEqual({ slot: 1, to: null });
+		expect(resolveColumnDrop(1, 2, 6)).toEqual({ slot: 2, to: null });
+		expect(resolveColumnDrop(3, 0, 6)).toEqual({ slot: 1, to: 1 });
+		// Across groups: a built-in after the properties, a property before Folder.
+		expect(resolveColumnDrop(1, 6, 6)).toEqual({ slot: 6, to: 5 });
+		expect(resolveColumnDrop(5, 0, 6)).toEqual({ slot: 1, to: 1 });
+		expect(resolveColumnDrop(5, 6, 6)).toEqual({ slot: 6, to: null });
+		expect(resolveColumnDrop(4, 2, 6)).toEqual({ slot: 2, to: 2 });
 	});
 
-	it("clamps each group so built-ins and properties never interleave", () => {
-		const folder = { group: "builtin", index: 1 } as const;
-		expect(resolveColumnDrop(folder, 6, 4, 2)).toEqual({ slot: 4, to: 3 });
-		const due = { group: "property", index: 1 } as const;
-		expect(resolveColumnDrop(due, 0, 4, 2)).toEqual({ slot: 4, to: 0 });
-		expect(resolveColumnDrop(due, 6, 4, 2)).toEqual({ slot: 6, to: null });
-		const status = { group: "property", index: 0 } as const;
-		expect(resolveColumnDrop(status, 6, 4, 2)).toEqual({ slot: 6, to: 1 });
+	it("interleaves property tracks in the unified order", () => {
+		expect(
+			gridTemplateFor(["name", "prop:due", "folder"], { "prop:due": 120 }),
+		).toEqual({
+			gridTemplateColumns: "minmax(12rem,1fr) 120px minmax(0,11rem)",
+		});
 	});
 });

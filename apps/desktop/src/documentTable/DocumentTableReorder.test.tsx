@@ -2,11 +2,12 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { workspacePathStore } from "../store/state";
+import { workspacePathStore, workspaceStore } from "../store/state";
 import { DocumentTable } from "./DocumentTable";
 import type { DocumentListingState } from "./documentListingState";
 import { resetDocumentTableLayoutForTests } from "./documentTableLayout";
 import {
+	getCurrentColumnOrder,
 	getCurrentPropertyColumns,
 	togglePropertyColumn,
 } from "./documentTableStore";
@@ -69,12 +70,14 @@ describe("DocumentTable column reorder", () => {
 	let container: HTMLDivElement;
 	let root: Root;
 
-	beforeEach(() => {
+	beforeEach(async () => {
 		container = document.createElement("div");
 		document.body.append(container);
 		root = createRoot(container);
 		localStorage.clear();
 		resetDocumentTableLayoutForTests();
+		workspacePathStore.set(`/ws-builtin-${Math.random()}`);
+		await new Promise((resolve) => setTimeout(resolve, 0));
 		act(() => {
 			root.render(
 				<DocumentTable
@@ -119,9 +122,13 @@ describe("DocumentTable column reorder", () => {
 			"⠿Folder",
 			"⠿Created",
 		]);
-		expect(
-			JSON.parse(localStorage.getItem("mdly-doc-table-column-order") ?? "[]"),
-		).toEqual(["name", "modified", "folder", "created"]);
+		// Persisted as the view's one column order.
+		const path = workspacePathStore.get() ?? "";
+		expect(workspaceStore.get().documentViews[path]?.columnOrder).toEqual([
+			"modified",
+			"folder",
+			"created",
+		]);
 		expect(
 			headerCells(container).some((cell) =>
 				cell.className.includes("before:bg-primary"),
@@ -213,7 +220,7 @@ describe("DocumentTable property column reorder", () => {
 	beforeEach(async () => {
 		localStorage.clear();
 		resetDocumentTableLayoutForTests();
-		workspacePathStore.set("/ws-reorder");
+		workspacePathStore.set(`/ws-reorder-${Math.random()}`);
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		togglePropertyColumn("prop:status");
 		togglePropertyColumn("prop:due");
@@ -253,7 +260,6 @@ describe("DocumentTable property column reorder", () => {
 		fireDrag(cells[4], "drop", dataTransfer, 410);
 
 		expect(getCurrentPropertyColumns()).toEqual(["prop:due", "prop:status"]);
-		// Built-in columns are untouched by a property drag.
 		expect(headerLabels(container).slice(0, 4)).toEqual([
 			"Name",
 			"⠿Folder",
@@ -262,36 +268,74 @@ describe("DocumentTable property column reorder", () => {
 		]);
 	});
 
-	it("clamps a built-in dropped over property columns to the last built-in slot", () => {
+	it("drops a built-in among the property columns at the exact slot", () => {
 		layOutHeader(container);
 		const cells = headerCells(container);
 		const dataTransfer = dragData();
 		fireDrag(cells[1], "dragstart", dataTransfer);
-		const over = fireDrag(cells[5], "dragover", dataTransfer, 560);
+		const over = fireDrag(cells[5], "dragover", dataTransfer, 520);
 		expect(over.defaultPrevented).toBe(true);
-		fireDrag(cells[5], "drop", dataTransfer, 560);
-		expect(headerLabels(container).slice(0, 4)).toEqual([
-			"Name",
-			"⠿Modified",
-			"⠿Created",
-			"⠿Folder",
+		fireDrag(cells[5], "drop", dataTransfer, 520);
+		expect(getCurrentColumnOrder()).toEqual([
+			"modified",
+			"created",
+			"prop:status",
+			"folder",
+			"prop:due",
 		]);
-		expect(getCurrentPropertyColumns()).toEqual(["prop:status", "prop:due"]);
+		expect(headerLabels(container)[4]).toBe("⠿Folder");
 	});
 
-	it("clamps a property dropped over built-ins to the first property slot", () => {
+	it("drops a property right after Name, before every built-in", () => {
 		layOutHeader(container);
 		const cells = headerCells(container);
 		const dataTransfer = dragData();
 		fireDrag(cells[5], "dragstart", dataTransfer);
 		fireDrag(cells[1], "dragover", dataTransfer, 110);
 		fireDrag(cells[1], "drop", dataTransfer, 110);
-		expect(getCurrentPropertyColumns()).toEqual(["prop:due", "prop:status"]);
-		expect(headerLabels(container).slice(0, 4)).toEqual([
-			"Name",
-			"⠿Folder",
-			"⠿Modified",
-			"⠿Created",
+		expect(getCurrentColumnOrder()).toEqual([
+			"prop:due",
+			"folder",
+			"modified",
+			"created",
+			"prop:status",
 		]);
+		expect(getCurrentPropertyColumns()).toEqual(["prop:due", "prop:status"]);
+		expect(headerLabels(container).slice(0, 2)[0]).toBe("Name");
+	});
+
+	it("moves across groups with Alt+Arrow on both kinds of column", () => {
+		const press = (cell: Element | undefined, key: string) =>
+			act(() => {
+				cell?.querySelector("button")?.dispatchEvent(
+					new KeyboardEvent("keydown", {
+						key,
+						altKey: true,
+						bubbles: true,
+						cancelable: true,
+					}),
+				);
+			});
+		// Status (cell 4) left past Created.
+		press(headerCells(container)[4], "ArrowLeft");
+		expect(getCurrentColumnOrder()).toEqual([
+			"folder",
+			"modified",
+			"prop:status",
+			"created",
+			"prop:due",
+		]);
+		// Created (now cell 4) right past Due.
+		press(headerCells(container)[4], "ArrowRight");
+		expect(getCurrentColumnOrder()).toEqual([
+			"folder",
+			"modified",
+			"prop:status",
+			"prop:due",
+			"created",
+		]);
+		// Name stays pinned: Folder can't go left of it.
+		press(headerCells(container)[1], "ArrowLeft");
+		expect(getCurrentColumnOrder()[0]).toBe("folder");
 	});
 });

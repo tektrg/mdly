@@ -10,6 +10,7 @@ import type {
 	MouseEvent as ReactMouseEvent,
 } from "react";
 import { cn } from "../lib/utils";
+import { isBuiltinTableColumn } from "./columnOrder";
 import type {
 	DocumentTableColumn,
 	DocumentTableRow,
@@ -167,8 +168,11 @@ type DocumentListRowProps = {
 	indentRem?: number;
 	/** Right-click opens the host-wired row menu. Absent means no menu. */
 	onContextMenu?: (event: ReactMouseEvent<HTMLElement>) => void;
-	/** Front-matter property cells after the built-in ones; full table only. */
-	propertyColumns?: readonly PropertyFieldId[];
+	/**
+	 * Full table only: every cell in the view's one order (built-ins and
+	 * properties mixed). Absent = `columns` alone.
+	 */
+	tableColumns?: readonly (DocumentTableColumn | PropertyFieldId)[];
 	/** Live sort column; picks which date a card row shows. */
 	sortColumn?: string;
 	/**
@@ -405,7 +409,7 @@ export function DocumentListRow({
 	tags,
 	indentRem = 0,
 	onContextMenu,
-	propertyColumns = [],
+	tableColumns,
 	sortColumn,
 	hasMenu = false,
 }: DocumentListRowProps) {
@@ -473,17 +477,18 @@ export function DocumentListRow({
 					style={gridStyle}
 					className={DOCUMENT_TABLE_GRID_TEMPLATE}
 				>
-					{columns.map((column) => (
-						<TableCell
-							key={column}
-							column={column}
-							row={row}
-							isActive={row.isActive}
-						/>
-					))}
-					{propertyColumns.map((fieldId) => (
-						<PropertyCell key={fieldId} fieldId={fieldId} row={row} />
-					))}
+					{(tableColumns ?? columns).map((column) =>
+						isBuiltinTableColumn(column) ? (
+							<TableCell
+								key={column}
+								column={column}
+								row={row}
+								isActive={row.isActive}
+							/>
+						) : (
+							<PropertyCell key={column} fieldId={column} row={row} />
+						),
+					)}
 				</span>
 			) : hideSecondary ? (
 				<span role="gridcell" tabIndex={-1} className="flex min-w-0 flex-col">

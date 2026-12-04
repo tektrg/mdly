@@ -218,10 +218,11 @@ describe("documentTableStore", () => {
 		expect(documentTableViewStore.get().activeSavedViewId).toBeNull();
 	});
 
-	it("reorders added property columns in the session and inside a saved view", async () => {
+	it("moves any column across built-ins and properties, in the session and a saved view", async () => {
 		const {
+			getCurrentColumnOrder,
 			getSavedViews,
-			movePropertyColumn,
+			moveTableColumn,
 			saveCurrentViewAs,
 			togglePropertyColumn,
 			workspaceStore,
@@ -231,24 +232,63 @@ describe("documentTableStore", () => {
 		await new Promise((resolve) => setTimeout(resolve, 0));
 
 		togglePropertyColumn("prop:status");
-		togglePropertyColumn("prop:due");
-		movePropertyColumn(1, 0);
-		expect(workspaceStore.get().documentViews["/ws"]?.propertyColumns).toEqual([
-			"prop:due",
+		togglePropertyColumn("file:wordCount");
+		// Old layout until the first move: built-ins, then properties.
+		expect(getCurrentColumnOrder()).toEqual([
+			"folder",
+			"modified",
+			"created",
 			"prop:status",
+			"file:wordCount",
+		]);
+		// Word count right after Name (the owner's ask).
+		moveTableColumn(4, 0);
+		expect(getCurrentColumnOrder()).toEqual([
+			"file:wordCount",
+			"folder",
+			"modified",
+			"created",
+			"prop:status",
+		]);
+		const session = workspaceStore.get().documentViews["/ws"];
+		expect(session?.columnOrder).toEqual(getCurrentColumnOrder());
+		expect(session?.propertyColumns).toEqual(["file:wordCount", "prop:status"]);
+		// A built-in moves past a property too.
+		moveTableColumn(1, 4);
+		expect(getCurrentColumnOrder()).toEqual([
+			"file:wordCount",
+			"modified",
+			"created",
+			"prop:status",
+			"folder",
 		]);
 
 		saveCurrentViewAs("Ordered");
+		expect(getSavedViews("/ws")[0]?.columnOrder).toEqual(
+			getCurrentColumnOrder(),
+		);
 		togglePropertyColumn("prop:owner");
-		movePropertyColumn(2, 0);
-		expect(getSavedViews("/ws")[0]?.propertyColumns).toEqual([
+		moveTableColumn(5, 1);
+		expect(getSavedViews("/ws")[0]?.columnOrder).toEqual([
+			"file:wordCount",
 			"prop:owner",
-			"prop:due",
+			"modified",
+			"created",
+			"prop:status",
+			"folder",
+		]);
+		expect(getSavedViews("/ws")[0]?.propertyColumns).toEqual([
+			"file:wordCount",
+			"prop:owner",
 			"prop:status",
 		]);
+		// Hiding drops it from the order; showing again appends at the end.
+		togglePropertyColumn("prop:owner");
+		togglePropertyColumn("prop:owner");
+		expect(getCurrentColumnOrder().at(-1)).toBe("prop:owner");
 		// Out-of-range moves are no-ops, not corruptions.
-		movePropertyColumn(0, 9);
-		expect(getSavedViews("/ws")[0]?.propertyColumns).toHaveLength(3);
+		moveTableColumn(0, 9);
+		expect(getCurrentColumnOrder()).toHaveLength(6);
 	});
 
 	it("keeps the layout per view: session for All documents, saved into a saved view", async () => {

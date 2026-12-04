@@ -2,6 +2,16 @@ import { store } from "@simplestack/store";
 import type { ViewNameResult } from "@tektrg/table-core";
 import { workspacePathStore, workspaceStore } from "../store/state";
 import {
+	type ColumnOrderKey,
+	columnOrderEdit,
+	moveInColumnOrder,
+	resolveColumnOrder,
+} from "./columnOrder";
+import {
+	getGlobalBuiltinColumnOrder,
+	resetDocumentTableLayout,
+} from "./documentTableLayout";
+import {
 	createDefaultSessionView,
 	type DocumentTableSessionView,
 	type DocumentTableSort,
@@ -138,10 +148,11 @@ export function getWorkspaceDocumentViews(
 	workspacePath: string | null,
 ): WorkspaceDocumentViews {
 	if (!workspacePath) return EMPTY_WORKSPACE_DOCUMENT_VIEWS;
+	const entry = workspaceStore.get().documentViews[workspacePath];
 	return {
 		propertyColumns:
-			workspaceStore.get().documentViews[workspacePath]?.propertyColumns ??
-			EMPTY_WORKSPACE_DOCUMENT_VIEWS.propertyColumns,
+			entry?.propertyColumns ?? EMPTY_WORKSPACE_DOCUMENT_VIEWS.propertyColumns,
+		...(entry?.columnOrder ? { columnOrder: entry.columnOrder } : {}),
 		saved: getSavedViews(workspacePath),
 	};
 }
@@ -180,6 +191,7 @@ type ViewEdit = Partial<
 		| "filters"
 		| "groupBy"
 		| "propertyColumns"
+		| "columnOrder"
 		| keyof DocumentViewLayout
 	>
 >;
@@ -205,7 +217,14 @@ function editCurrentView(edit: ViewEdit) {
 	const saved = getActiveSavedView();
 	if (saved && workspacePath) {
 		updateSavedViews(workspacePath, (views) =>
-			views.map((view) => (view.id === saved.id ? { ...view, ...edit } : view)),
+			views.map((view) => {
+				if (view.id !== saved.id) return view;
+				const next = { ...view, ...edit };
+				if ("columnOrder" in edit && edit.columnOrder === undefined) {
+					delete next.columnOrder;
+				}
+				return next;
+			}),
 		);
 		return;
 	}
@@ -225,12 +244,21 @@ function editCurrentView(edit: ViewEdit) {
 				: {}),
 		}));
 	}
-	if (edit.propertyColumns !== undefined && workspacePath) {
-		const propertyColumns = edit.propertyColumns;
-		writeWorkspaceDocumentViews(workspacePath, (views) => ({
-			...views,
-			propertyColumns,
-		}));
+	if (
+		(edit.propertyColumns !== undefined || "columnOrder" in edit) &&
+		workspacePath
+	) {
+		writeWorkspaceDocumentViews(workspacePath, (views) => {
+			const next = { ...views };
+			if (edit.propertyColumns !== undefined) {
+				next.propertyColumns = edit.propertyColumns;
+			}
+			if ("columnOrder" in edit) {
+				if (edit.columnOrder === undefined) delete next.columnOrder;
+				else next.columnOrder = edit.columnOrder;
+			}
+			return next;
+		});
 	}
 	if (edit.sort !== undefined) {
 		setNavViewSort(
@@ -359,33 +387,60 @@ export function togglePropertyColumn(fieldId: PropertyFieldId) {
 		return;
 	}
 	const columns = getCurrentPropertyColumns();
+	const stored = getCurrentStoredColumnOrder();
+	if (columns.includes(fieldId)) {
+		editCurrentView({
+			propertyColumns: columns.filter((column) => column !== fieldId),
+			...(stored
+				? { columnOrder: stored.filter((key) => key !== fieldId) }
+				: {}),
+		});
+		return;
+	}
+	// Shown again: always at the end (a stale slot would put it back mid-row).
 	editCurrentView({
-		propertyColumns: columns.includes(fieldId)
-			? columns.filter((column) => column !== fieldId)
-			: [...columns, fieldId],
+		propertyColumns: [...columns, fieldId],
+		...(stored
+			? { columnOrder: [...stored.filter((key) => key !== fieldId), fieldId] }
+			: {}),
 	});
 }
 
+/** The current view's stored unified order (undefined = never reordered). */
+function getCurrentStoredColumnOrder(): string[] | undefined {
+	const saved = getActiveSavedView();
+	if (saved) return saved.columnOrder;
+	return getWorkspaceDocumentViews(currentWorkspacePath()).columnOrder;
+}
+
+/** The current view's columns after the pinned Name, built-ins and properties mixed. */
+export function getCurrentColumnOrder(): ColumnOrderKey[] {
+	return resolveColumnOrder(
+		getCurrentStoredColumnOrder(),
+		getGlobalBuiltinColumnOrder(),
+		getCurrentPropertyColumns(),
+	);
+}
+
 /**
- * Header drag / Alt+Arrow on a property column: reorders within the current
- * view's property columns (saved views persist it). Property columns stay
- * after the built-ins, so this never crosses into the global built-in order.
+ * Header drag / Alt+Arrow / Move left-right on ANY column after Name: one
+ * order for built-ins and properties (indexes after Name). Writes the view's
+ * `columnOrder` plus `propertyColumns` in the same relative order (saved
+ * views persist it to views.json).
  */
-export function movePropertyColumn(from: number, to: number) {
-	const columns = getCurrentPropertyColumns();
-	if (
-		from === to ||
-		from < 0 ||
-		to < 0 ||
-		from >= columns.length ||
-		to >= columns.length
-	) {
-		return;
+export function moveTableColumn(from: number, to: number) {
+	const order = getCurrentColumnOrder();
+	const next = moveInColumnOrder(order, from, to);
+	if (next === order) return;
+	editCurrentView(columnOrderEdit(next));
+}
+
+/** "Reset columns": widths, the old global order, and this view's order. */
+export function resetDocumentTableColumns() {
+	resetDocumentTableLayout();
+	if (getCurrentStoredColumnOrder() !== undefined) {
+		editCurrentView({ columnOrder: undefined });
 	}
-	const next = [...columns];
-	const [moved] = next.splice(from, 1);
-	next.splice(to, 0, moved);
-	editCurrentView({ propertyColumns: next });
 }
 
 function newSavedViewId(): string {
@@ -410,6 +465,9 @@ export function saveCurrentViewAs(name: string): string | null {
 		filters: [...getCurrentPropertyFilters()],
 		groupBy: saved ? saved.groupBy : session.propertyGroupBy,
 		propertyColumns: [...getCurrentPropertyColumns()],
+		...(getCurrentStoredColumnOrder()
+			? { columnOrder: [...getCurrentColumnOrder()] }
+			: {}),
 		...getCurrentViewLayout(),
 	};
 	const searchText = session.filter;

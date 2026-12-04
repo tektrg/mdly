@@ -110,6 +110,13 @@ export type SavedDocumentView = Omit<SavedView, "filters" | "groupBy"> & {
 	 * default for names this build doesn't know.
 	 */
 	icon?: string;
+	/**
+	 * mdly-only top-level `columnOrder`: the table's one column order after the
+	 * pinned Name — built-in columns (`folder`, `modified`, `created`) and
+	 * property ids mixed freely. Absent = the old layout (built-ins in the
+	 * global order, then `propertyColumns`); see `columnOrder.ts`.
+	 */
+	columnOrder?: string[];
 };
 export type { BoardColumnColor, BoardViewSettings };
 export {
@@ -155,7 +162,29 @@ export function sanitizeSavedView(value: unknown): SavedDocumentView | null {
 		],
 		groupBy: kind ? PATH_GROUP_BY[kind] : view.groupBy,
 		...(icon ? { icon } : {}),
+		...(Array.isArray(raw.columnOrder)
+			? { columnOrder: sanitizeColumnOrder(raw.columnOrder) }
+			: {}),
 	};
+}
+
+const TABLE_ORDER_BUILTINS: ReadonlySet<string> = new Set([
+	"folder",
+	"modified",
+	"created",
+]);
+
+/** Keeps built-in table columns and field ids, once each, in order. */
+export function sanitizeColumnOrder(value: unknown): string[] {
+	if (!Array.isArray(value)) return [];
+	const seen = new Set<string>();
+	const fieldIds = new Set<string>(sanitizeViewFieldIds(value));
+	return value.filter((entry): entry is string => {
+		if (typeof entry !== "string" || seen.has(entry)) return false;
+		if (!TABLE_ORDER_BUILTINS.has(entry) && !fieldIds.has(entry)) return false;
+		seen.add(entry);
+		return true;
+	});
 }
 
 /**
@@ -219,6 +248,8 @@ export function isPropertyValueFilter(
 export type WorkspaceDocumentViews = {
 	/** Property columns shown in the unsaved "All documents" view. */
 	propertyColumns: PropertyFieldId[];
+	/** That view's unified column order (`SavedDocumentView.columnOrder`). */
+	columnOrder?: string[];
 	saved: SavedDocumentView[];
 };
 
@@ -392,8 +423,16 @@ export function sanitizeDocumentViews(
 				return true;
 			});
 		const propertyColumns = sanitizeViewFieldIds(entry.propertyColumns);
-		if (saved.length === 0 && propertyColumns.length === 0) continue;
-		byWorkspace[workspacePath] = { propertyColumns, saved };
+		const columnOrder = Array.isArray(entry.columnOrder)
+			? sanitizeColumnOrder(entry.columnOrder)
+			: undefined;
+		if (saved.length === 0 && propertyColumns.length === 0 && !columnOrder)
+			continue;
+		byWorkspace[workspacePath] = {
+			propertyColumns,
+			...(columnOrder ? { columnOrder } : {}),
+			saved,
+		};
 	}
 	return byWorkspace;
 }
