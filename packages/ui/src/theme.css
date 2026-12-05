@@ -5,6 +5,34 @@
  * (inverts per mode), neutral gray selected row + chips. Butter gold
  * (#CBB063 / #D4B978) survives only as --brand.
  */
+/*
+ * Layout tokens (mode-independent). Enforced by scripts/ui-consistency/check.mjs:
+ * new raw z-index numbers and ad-hoc px spacing fail `pnpm check`.
+ *
+ * Layers, low to high. Pick by what must cover what, never by trying numbers.
+ * Use `var(--z-menu)` in CSS, `z-(--z-menu)` in Tailwind.
+ */
+:root {
+	--z-raised: 1; /* in-flow lift: drag ghost, focused cell */
+	--z-sticky: 10; /* sticky headers, floating chips over content */
+	--z-chrome: 20; /* toolbars, rails, dividers over the editor */
+	--z-overlay: 30; /* peek panes, drawers */
+	--z-panel: 50; /* side panels (Comments), dialogs */
+	--z-menu: 60; /* menus/popovers opened from anything, incl. panels */
+	--z-toast: 70; /* toasts, drag previews above everything */
+	/* Spacing scale = Tailwind's 4px steps (gap-0.5 … gap-8). For plain CSS: */
+	--space-0_5: 2px;
+	--space-1: 4px;
+	--space-1_5: 6px;
+	--space-2: 8px;
+	--space-2_5: 10px;
+	--space-3: 12px;
+	--space-4: 16px;
+	--space-5: 20px;
+	--space-6: 24px;
+	--space-8: 32px;
+}
+
 :root {
 	--brand: oklch(0.650 0.103 89.7); /* #a88c3d — butter #CBB063 darkened for light-mode AA */
 	--brand-accent: oklch(0.922 0.045 91.7); /* #f0e5c4 */

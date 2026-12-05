@@ -1,0 +1,160 @@
+{
+	"apps/desktop/index.css": {
+		"z-raw": 12,
+		"space-raw": 4
+	},
+	"apps/desktop/src/App.tsx": {
+		"z-raw": 1
+	},
+	"apps/desktop/src/components/AgentHookBar.tsx": {
+		"z-raw": 1
+	},
+	"apps/desktop/src/components/BacklinksSubmenu.tsx": {
+		"z-raw": 1
+	},
+	"apps/desktop/src/components/CommandBar.tsx": {
+		"z-raw": 2
+	},
+	"apps/desktop/src/components/CommandBarItems.tsx": {
+		"z-raw": 1
+	},
+	"apps/desktop/src/components/NotionDatabaseViewer.tsx": {
+		"z-raw": 2
+	},
+	"apps/desktop/src/components/NotionOpenDialog.tsx": {
+		"z-raw": 1
+	},
+	"apps/desktop/src/components/SuggestionReviewBar.tsx": {
+		"z-raw": 1
+	},
+	"apps/desktop/src/components/Toolbar.tsx": {
+		"z-raw": 2
+	},
+	"apps/desktop/src/components/ui/popover.tsx": {
+		"z-raw": 2
+	},
+	"apps/desktop/src/components/ui/tooltip.tsx": {
+		"z-raw": 2
+	},
+	"apps/desktop/src/documentTable/DocumentFilterInput.tsx": {
+		"space-raw": 1
+	},
+	"apps/desktop/src/documentTable/DocumentListRow.tsx": {
+		"space-raw": 2
+	},
+	"apps/desktop/src/documentTable/DocumentTable.tsx": {
+		"z-raw": 2
+	},
+	"apps/desktop/src/documentTable/FolderChip.tsx": {
+		"space-raw": 1
+	},
+	"apps/desktop/src/documentTable/NavViewBar.tsx": {
+		"z-raw": 1
+	},
+	"apps/desktop/src/documentTable/PeekListDivider.tsx": {
+		"z-raw": 1
+	},
+	"apps/desktop/src/documentTable/SavedViewControls.tsx": {
+		"z-raw": 1
+	},
+	"apps/desktop/src/documentTable/SavedViewIconPicker.tsx": {
+		"z-raw": 1
+	},
+	"apps/desktop/src/documentTable/properties/PropertyMenu.tsx": {
+		"z-raw": 3
+	},
+	"apps/desktop/src/documentTable/views/BoardDialogs.tsx": {
+		"z-raw": 2
+	},
+	"apps/desktop/src/documentTable/windowChromeInset.ts": {
+		"z-raw": 1
+	},
+	"apps/desktop/src/editor/EmbedExtension.css": {
+		"space-raw": 4
+	},
+	"apps/desktop/src/editor/ImageNodeView.tsx": {
+		"z-raw": 1
+	},
+	"apps/desktop/src/editor/RemoteEmbedView.tsx": {
+		"z-raw": 3
+	},
+	"apps/desktop/src/index.css": {
+		"z-raw": 1,
+		"space-raw": 3,
+		"vt-permanent": 1
+	},
+	"packages/ui/src/components/AppShellFrame.tsx": {
+		"z-raw": 2
+	},
+	"packages/ui/src/theme.css": {
+		"space-raw": 1
+	},
+	"packages/workspace-kit/src/comments/CommentComposer.css": {
+		"z-raw": 1
+	},
+	"packages/workspace-kit/src/nav/RecentFilesList.tsx": {
+		"space-raw": 1
+	},
+	"packages/workspace-kit/src/nav/Sidebar.tsx": {
+		"z-raw": 7
+	},
+	"packages/workspace-kit/src/nav/WorkspaceSwitcherMenu.tsx": {
+		"z-raw": 1
+	},
+	"packages/workspace-kit/src/primitives/bottomSheet.tsx": {
+		"z-raw": 2
+	},
+	"packages/workspace-kit/src/primitives/modal.tsx": {
+		"z-raw": 2
+	},
+	"packages/workspace-kit/src/primitives/sidePanel.tsx": {
+		"z-raw": 2
+	},
+	"packages/workspace-kit/src/tables/ui/TableInteractionLayer.module.css": {
+		"z-raw": 2,
+		"space-raw": 1
+	},
+	"packages/workspace-kit/src/tables/ui/TableValuePicker.module.css": {
+		"z-raw": 1,
+		"space-raw": 1
+	},
+	"packages/workspace-kit/src/tables/ui/TableWidthControl.module.css": {
+		"z-raw": 1
+	},
+	"packages/workspace-kit/src/ui/CodeBlockExtension.tsx": {
+		"z-raw": 1
+	},
+	"packages/workspace-kit/src/ui/EditorView.css": {
+		"z-raw": 3,
+		"space-raw": 1
+	},
+	"packages/workspace-kit/src/ui/FilePropertiesPanel.tsx": {
+		"z-raw": 1
+	},
+	"packages/workspace-kit/src/ui/FormatCommandMenu.tsx": {
+		"z-raw": 1
+	},
+	"packages/workspace-kit/src/ui/FormattingStatusBar.tsx": {
+		"z-raw": 3
+	},
+	"packages/workspace-kit/src/ui/LinkPopover.tsx": {
+		"z-raw": 3,
+		"space-raw": 3
+	},
+	"packages/workspace-kit/src/ui/MermaidBlockView.tsx": {
+		"z-raw": 1
+	},
+	"packages/workspace-kit/src/ui/MermaidViewer.tsx": {
+		"z-raw": 1
+	},
+	"packages/workspace-kit/src/ui/SlashCommandMenu.tsx": {
+		"z-raw": 2
+	},
+	"packages/workspace-kit/src/ui/TableOfContents.css": {
+		"z-raw": 1,
+		"space-raw": 1
+	},
+	"packages/workspace-kit/src/ui/TableOfContentsMenu.tsx": {
+		"z-raw": 1
+	}
+}

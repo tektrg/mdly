@@ -248,8 +248,8 @@ export function WritingDot({
 		<div
 			role="toolbar"
 			aria-label="Writing tools"
-			// Above the Comments side panel (a z-50 portal later in the DOM).
-			className="fixed z-[60]"
+			// Menu layer: above the Comments side panel (--z-panel).
+			className="fixed z-(--z-menu)"
 			style={{ insetInlineStart: position.x, insetBlockStart: position.y }}
 			onMouseEnter={show}
 			onMouseLeave={hide}
