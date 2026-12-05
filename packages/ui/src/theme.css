@@ -34,9 +34,8 @@
 }
 
 :root {
-	--brand: oklch(
-		0.65 0.103 89.7
-	); /* #a88c3d — butter #CBB063 darkened for light-mode AA */
+	/* #a88c3d — butter #CBB063 darkened for light-mode AA */
+	--brand: oklch(0.65 0.103 89.7);
 	--brand-accent: oklch(0.922 0.045 91.7); /* #f0e5c4 */
 	--brand-accent-foreground: oklch(0.145 0 0); /* #0a0a0a */
 	--background: oklch(0.982 0.003 106.4); /* #f9f9f7 — --c-paper (main pane) */
@@ -50,9 +49,8 @@
 	--secondary: oklch(0.967 0.003 106.4); /* #f4f4f2 */
 	--secondary-foreground: var(--foreground);
 	--muted: oklch(0.967 0.003 106.4); /* #f4f4f2 */
-	--muted-foreground: oklch(
-		0.57 0.006 106.6
-	); /* ~#7a7a76 — --fg-3 #8a8a86 darkened to clear 3.5:1 */
+	/* ~#7a7a76 — --fg-3 #8a8a86 darkened to clear 3.5:1 */
+	--muted-foreground: oklch(0.57 0.006 106.6);
 	/* chrome state: --accent = hover, --selected = selected/active */
 	--accent: oklch(0.954 0.005 106.5); /* #f0f0ec */
 	--accent-foreground: var(--foreground);
@@ -69,9 +67,8 @@
 	--diff-added-foreground: oklch(0.492 0.081 133.6); /* #4e6b3a */
 	--diff-removed: oklch(0.914 0.026 35.7); /* #f3ddd7 */
 	--diff-removed-foreground: oklch(0.457 0.11 22.4); /* #8a3a3a */
-	--border: oklch(
-		0.924 0.007 106.5
-	); /* #e6e6e1 — hairline between --c-shadow and --border-strong */
+	/* #e6e6e1 — hairline between --c-shadow and --border-strong */
+	--border: oklch(0.924 0.007 106.5);
 	--input: oklch(0.896 0.008 106.6); /* #ddddd7 */
 	--ring: oklch(0.781 0.007 106.6); /* #b8b8b3 */
 	/* tag/filter chips (SpeechToDo gray TagChip) */
@@ -144,9 +141,8 @@
 	--muted-foreground: oklch(0.632 0.009 106.6); /* #8a8a84 — --fg-3 */
 	--accent: oklch(0.255 0.006 106.8); /* #232320 — hover */
 	--accent-foreground: var(--foreground);
-	--selected: oklch(
-		0.31 0.011 107.1
-	); /* ~#30302a — --c-shadow #2a2a24 lifted off hover */
+	/* ~#30302a — --c-shadow #2a2a24 lifted off hover */
+	--selected: oklch(0.31 0.011 107.1);
 	--selected-foreground: var(--foreground);
 	--destructive: oklch(0.705 0.078 29.3); /* #cc8e84 */
 	--destructive-surface: oklch(0.292 0.031 31.6); /* #3a2622 */
