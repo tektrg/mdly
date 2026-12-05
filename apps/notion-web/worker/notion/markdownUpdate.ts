@@ -76,11 +76,9 @@ export function shouldFallbackToFullNotionMarkdownUpdate(
 ): boolean {
 	const message = error instanceof Error ? error.message : String(error);
 	if (!/\bNo matches found\b/i.test(message)) return false;
-	return ![
-		previousMarkdown ?? "",
-		currentMarkdown ?? "",
-		nextMarkdown,
-	].some(hasVolatileNotionFileUrl);
+	return ![previousMarkdown ?? "", currentMarkdown ?? "", nextMarkdown].some(
+		hasVolatileNotionFileUrl,
+	);
 }
 
 function replaceUnchangedVolatileNotionFileUrls({

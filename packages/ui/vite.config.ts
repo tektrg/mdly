@@ -3,7 +3,8 @@ import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vite";
 
 const resolve = (path: string) => fileURLToPath(new URL(path, import.meta.url));
-const isExternal = (id: string) => !id.startsWith(".") && !id.startsWith("\0") && !isAbsolute(id);
+const isExternal = (id: string) =>
+	!id.startsWith(".") && !id.startsWith("\0") && !isAbsolute(id);
 
 export default defineConfig({
 	build: {

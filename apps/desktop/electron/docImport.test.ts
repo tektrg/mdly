@@ -178,9 +178,9 @@ describe("documentNamingUrl", () => {
 
 	it("falls back to the original URL when the final URL is a web app page", () => {
 		const original = "https://example.com/report";
-		expect(documentNamingUrl(original, "https://example.com/doc.aspx?id=1")).toBe(
-			original,
-		);
+		expect(
+			documentNamingUrl(original, "https://example.com/doc.aspx?id=1"),
+		).toBe(original);
 	});
 
 	it("falls back to the original URL when the final URL has no extension", () => {

@@ -1,14 +1,14 @@
 import { parseMarkdownFrontMatter } from "@mdly/workspace-kit";
 import {
 	getPageMarkdown,
-	updatePageMarkdown,
 	type UpdatePageResult,
+	updatePageMarkdown,
 } from "../api/client";
 import {
 	comparableContentHash,
+	type Draft,
 	hasLocalChanges,
 	indexedDbDraftStore as store,
-	type Draft,
 } from "../store/drafts";
 import { notionMarkdownContentHash } from "./contentHash";
 import {
@@ -44,7 +44,9 @@ export async function openPage(
 
 	if (existing && hasLocalChanges(existing)) {
 		const status =
-			existing.syncedContentHash === remoteHash ? "local-preserved" : "conflict";
+			existing.syncedContentHash === remoteHash
+				? "local-preserved"
+				: "conflict";
 		return { draft: existing, status };
 	}
 
@@ -95,7 +97,10 @@ export async function takeRemote(pageId: string): Promise<Draft> {
 }
 
 /** Persist an in-progress local edit (no network). */
-export async function saveDraft(pageId: string, markdown: string): Promise<Draft> {
+export async function saveDraft(
+	pageId: string,
+	markdown: string,
+): Promise<Draft> {
 	const existing = await store.get(pageId);
 	if (!existing) throw new Error("No draft to save for this page.");
 	const draft: Draft = { ...existing, markdown, updatedAt: Date.now() };

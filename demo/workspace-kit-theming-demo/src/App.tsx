@@ -131,7 +131,9 @@ export function App() {
 		// ancestor's `overflow` unless that ancestor also introduces a new
 		// containing block via transform/filter -- R28 keeps this wrapper and
 		// everything around it free of those).
-		<div className={constrained ? "demo-page demo-page-constrained" : "demo-page"}>
+		<div
+			className={constrained ? "demo-page demo-page-constrained" : "demo-page"}
+		>
 			<div ref={setWrapperEl} className={wrapperClassName}>
 				<PortalContainerProvider container={wrapperEl}>
 					<div className="demo-controls">

@@ -1,7 +1,7 @@
-import type { LinkKind } from "../engine/index.js";
 import { Extension } from "@tiptap/core";
 import { Plugin } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
+import type { LinkKind } from "../engine/index.js";
 
 type LinkPayload = {
 	href: string;

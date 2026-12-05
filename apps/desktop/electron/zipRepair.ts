@@ -1,7 +1,7 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
-import { randomUUID } from "node:crypto";
 
 const officeZipExtensions = new Set([".docx", ".pptx", ".xlsx"]);
 
@@ -36,7 +36,10 @@ export async function repairOfficeZipBackslashes(
 	const stem = filePath.split(/[\\/]/).pop() ?? "document";
 	const dot = stem.lastIndexOf(".");
 	const baseName = dot > 0 ? stem.slice(0, dot) : stem;
-	const repairedPath = join(tmpDir, `${baseName}-${randomUUID().slice(0, 8)}${ext}`);
+	const repairedPath = join(
+		tmpDir,
+		`${baseName}-${randomUUID().slice(0, 8)}${ext}`,
+	);
 
 	await fs.writeFile(repairedPath, repaired);
 	return repairedPath;
@@ -163,9 +166,7 @@ function rewriteBackslashEntries(bytes: Uint8Array): Uint8Array | null {
 	let readPos = 0;
 
 	// Sort replacements by position
-	const sortedRepairs = [...replacements.entries()].sort(
-		([a], [b]) => a - b,
-	);
+	const sortedRepairs = [...replacements.entries()].sort(([a], [b]) => a - b);
 
 	for (const [repairPos, repairBytes] of sortedRepairs) {
 		// Copy bytes before this repair point
@@ -191,17 +192,17 @@ function rewriteBackslashEntries(bytes: Uint8Array): Uint8Array | null {
 }
 
 function isZip(bytes: Uint8Array): boolean {
-	return (
-		bytes.length >= 4 &&
-		bytes[0] === 0x50 &&
-		bytes[1] === 0x4b
-	);
+	return bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b;
 }
 
 function findEocd(bytes: Uint8Array): number {
 	// Search backwards from the end for the EOCD signature
 	const maxSearch = Math.min(bytes.length, 65535 + 22);
-	for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - maxSearch); i--) {
+	for (
+		let i = bytes.length - 22;
+		i >= Math.max(0, bytes.length - maxSearch);
+		i--
+	) {
 		if (
 			bytes[i] === 0x50 &&
 			bytes[i + 1] === 0x4b &&

@@ -5,12 +5,6 @@ import {
 	shift,
 	type VirtualElement,
 } from "@floating-ui/dom";
-import {
-	getActiveLinkRange,
-	type LinkKind,
-	wikiDisplayNameForTarget,
-	withMarkdownExtension,
-} from "../engine/index.js";
 import type { Editor } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
 import { keymatch } from "keymatch";
@@ -29,6 +23,12 @@ import MingcuteCheckLine from "~icons/mingcute/check-line";
 import MingcuteCopy2Line from "~icons/mingcute/copy-2-line";
 import MingcuteDelete2Line from "~icons/mingcute/delete-2-line";
 import MingcutePencilFill from "~icons/mingcute/pencil-fill";
+import {
+	getActiveLinkRange,
+	type LinkKind,
+	wikiDisplayNameForTarget,
+	withMarkdownExtension,
+} from "../engine/index.js";
 import { cn } from "../lib/utils";
 import { Button } from "../primitives/button";
 import { Input } from "../primitives/input";

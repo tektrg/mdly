@@ -67,13 +67,9 @@ export async function exchangeCodeForToken(
 	return {
 		accessToken: parsed.access_token,
 		workspaceName:
-			typeof parsed.workspace_name === "string"
-				? parsed.workspace_name
-				: null,
+			typeof parsed.workspace_name === "string" ? parsed.workspace_name : null,
 		workspaceIcon:
-			typeof parsed.workspace_icon === "string"
-				? parsed.workspace_icon
-				: null,
+			typeof parsed.workspace_icon === "string" ? parsed.workspace_icon : null,
 		botId: typeof parsed.bot_id === "string" ? parsed.bot_id : null,
 	};
 }

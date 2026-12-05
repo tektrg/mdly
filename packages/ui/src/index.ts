@@ -4,5 +4,6 @@
 // etc.) still consume. Everything else (editor, navigation, Input,
 // Separator) moved to @mdly/workspace-kit — see
 // docs/adr/0009-workspace-kit-package-boundary-and-theming-contract.md.
-export { AppShellFrame } from "./components/AppShellFrame";
+
 export { Button, buttonVariants, Modal } from "@mdly/workspace-kit";
+export { AppShellFrame } from "./components/AppShellFrame";

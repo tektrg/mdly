@@ -70,7 +70,9 @@ export async function checkConverterStatus(): Promise<ConverterStatus> {
 	};
 }
 
-async function resolveAnyDocVersion(commandPath: string): Promise<string | null> {
+async function resolveAnyDocVersion(
+	commandPath: string,
+): Promise<string | null> {
 	try {
 		const { stdout } = await runCommand({
 			commandPath,
@@ -150,9 +152,7 @@ export type AcquiredSource = {
  * typed error so the UI can give a clear manual workaround instead of failing
  * silently.
  */
-export async function acquireDocSource(
-	url: string,
-): Promise<AcquiredSource> {
+export async function acquireDocSource(url: string): Promise<AcquiredSource> {
 	const parsedUrl = new URL(url);
 	if (!/^https?:$/.test(parsedUrl.protocol)) {
 		throw docImportError("unsupported-format");
@@ -250,19 +250,30 @@ async function fetchFollowingRedirectsWithCookies(
 	const cookies = new Map<string, string>();
 	let currentUrl = url;
 
-	for (let redirectCount = 0; redirectCount <= maxAcquireRedirects; redirectCount++) {
-		const cookieHeader = [...cookies].map(([name, value]) => `${name}=${value}`).join("; ");
+	for (
+		let redirectCount = 0;
+		redirectCount <= maxAcquireRedirects;
+		redirectCount++
+	) {
+		const cookieHeader = [...cookies]
+			.map(([name, value]) => `${name}=${value}`)
+			.join("; ");
 		const response = await fetch(currentUrl, {
 			...init,
 			redirect: "manual",
-			headers: cookieHeader ? { ...init.headers, cookie: cookieHeader } : init.headers,
+			headers: cookieHeader
+				? { ...init.headers, cookie: cookieHeader }
+				: init.headers,
 		});
 
 		for (const setCookie of response.headers.getSetCookie()) {
 			const [pair] = setCookie.split(";");
 			const separatorIndex = pair.indexOf("=");
 			if (separatorIndex > 0) {
-				cookies.set(pair.slice(0, separatorIndex).trim(), pair.slice(separatorIndex + 1).trim());
+				cookies.set(
+					pair.slice(0, separatorIndex).trim(),
+					pair.slice(separatorIndex + 1).trim(),
+				);
 			}
 		}
 
@@ -273,9 +284,12 @@ async function fetchFollowingRedirectsWithCookies(
 		currentUrl = new URL(location, currentUrl).toString();
 	}
 
-	throw Object.assign(new Error("Too many redirects while downloading the document."), {
-		kind: "unknown" as DocImportErrorKind,
-	});
+	throw Object.assign(
+		new Error("Too many redirects while downloading the document."),
+		{
+			kind: "unknown" as DocImportErrorKind,
+		},
+	);
 }
 
 export function isLoginWall(response: Response): boolean {
@@ -350,7 +364,10 @@ const webAppUrlExtensions = new Set([
  * final URL when its basename looks like a real document, otherwise fall back
  * to the original URL.
  */
-export function documentNamingUrl(originalUrl: string, finalUrl: string): string {
+export function documentNamingUrl(
+	originalUrl: string,
+	finalUrl: string,
+): string {
 	const ext = extname(new URL(finalUrl).pathname).toLowerCase();
 	if (ext && !webAppUrlExtensions.has(ext)) return finalUrl;
 	return originalUrl;
@@ -404,9 +421,7 @@ export function mapDocImportError(error: unknown): DocImportError & Error {
 	});
 }
 
-function docImportError(
-	kind: DocImportErrorKind,
-): DocImportError & Error {
+function docImportError(kind: DocImportErrorKind): DocImportError & Error {
 	const messages: Record<DocImportErrorKind, string> = {
 		"converter-missing":
 			"Could not find anydoc. Install it: npm install -g anydoc",

@@ -4,7 +4,7 @@ import { act, useState } from "react";
 // @ts-expect-error The UI package does not ship react-dom/client types for tests.
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ThreadPanel, formatQuoteForPanel } from "../ThreadPanel";
+import { formatQuoteForPanel, ThreadPanel } from "../ThreadPanel";
 import type { CommentAuthor, TextAnchor } from "../types";
 import type { ResolvedThread } from "../useCommentThreads";
 
@@ -952,9 +952,9 @@ describe("ThreadPanel", () => {
 				);
 			});
 
-		const logText = document.querySelector("[data-comment-log-text]");
-		expect(logText?.querySelector("strong")?.textContent).toBe("bold");
-		expect(logText?.textContent).not.toContain("**");
+			const logText = document.querySelector("[data-comment-log-text]");
+			expect(logText?.querySelector("strong")?.textContent).toBe("bold");
+			expect(logText?.textContent).not.toContain("**");
 		});
 	});
 

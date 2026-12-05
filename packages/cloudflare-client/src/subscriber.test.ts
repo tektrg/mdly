@@ -657,14 +657,12 @@ describe("createCloudflareSubscriber — handshake-abort crash + connect timeout
 	it("a reconnecting socket is not torn down by heartbeat ticks while still connecting", async () => {
 		vi.useFakeTimers();
 		try {
-			const fetchMock = vi
-				.spyOn(globalThis, "fetch")
-				.mockResolvedValue(
-					new Response(JSON.stringify({ version: 6 }), {
-						status: 200,
-						headers: { "content-type": "application/json" },
-					}),
-				);
+			const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+				new Response(JSON.stringify({ version: 6 }), {
+					status: 200,
+					headers: { "content-type": "application/json" },
+				}),
+			);
 			const { factory, sockets } = createFakeConnectingSocketFactory();
 			const subscriber = subscribe(factory);
 

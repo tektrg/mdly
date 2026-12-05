@@ -1,23 +1,23 @@
 import type { Env } from "./env";
 import {
-	NotionApiError,
 	fetchNotionUser,
 	fetchPageMarkdown,
+	NotionApiError,
 	patchPageMarkdown,
 	queryNotionSource,
 	replacePageMarkdown,
 	searchNotion,
 } from "./notion/api";
 import {
-	authorizeUrl,
-	exchangeCodeForToken,
-	notionConfigured,
-} from "./notion/oauth";
-import {
 	notionMarkdownPatchBody,
 	notionMarkdownUpdatePayload,
 	shouldFallbackToFullNotionMarkdownUpdate,
 } from "./notion/markdownUpdate";
+import {
+	authorizeUrl,
+	exchangeCodeForToken,
+	notionConfigured,
+} from "./notion/oauth";
 import { parseDatabaseRows, parseSearchResults } from "./notion/parse";
 import {
 	deleteSession,
@@ -116,7 +116,10 @@ async function handleAuth(
 	if (url.pathname === "/auth/logout" && request.method === "POST") {
 		const sessionId = sessionCookieValue(request);
 		await deleteSession(env, sessionId);
-		return json({ ok: true }, { headers: { "Set-Cookie": sessionClearCookie(secure) } });
+		return json(
+			{ ok: true },
+			{ headers: { "Set-Cookie": sessionClearCookie(secure) } },
+		);
 	}
 
 	return json({ error: "Not found" }, { status: 404 });

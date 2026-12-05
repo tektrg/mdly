@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 
-import { listExtensions } from "../engine/index.js";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { TaskItem } from "@tiptap/extension-list";
 import { TextSelection } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import { afterEach, describe, expect, it } from "vitest";
+import { listExtensions } from "../engine/index.js";
 
 const editors: Editor[] = [];
 

@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 import { resolveAnchor } from "../src/anchor.js";
 import type { TextAnchor } from "../src/types.js";
 
@@ -18,7 +18,9 @@ describe("resolveAnchor", () => {
 	describe("R11 — identical text replays to the exact recorded range", () => {
 		it("maps to itself when nothing changed", async () => {
 			const text = "alpha\nbeta\nTARGET line here\ndelta\n";
-			const recorded = anchorFor(text, "TARGET line here", { revisionId: "rev1" });
+			const recorded = anchorFor(text, "TARGET line here", {
+				revisionId: "rev1",
+			});
 
 			const result = await resolveAnchor(
 				recorded,
@@ -196,7 +198,12 @@ describe("resolveAnchor", () => {
 				throw new Error("must not be called for mode:'quote'");
 			};
 
-			const result = await resolveAnchor(recorded, current, readRevisionContent, identity);
+			const result = await resolveAnchor(
+				recorded,
+				current,
+				readRevisionContent,
+				identity,
+			);
 
 			expect(result.status).toBe("fallback-anchored");
 			expect(result.method).toBe("quote-context");
@@ -213,7 +220,12 @@ describe("resolveAnchor", () => {
 				mode: "quote",
 			};
 
-			const result = await resolveAnchor(recorded, current, async () => null, identity);
+			const result = await resolveAnchor(
+				recorded,
+				current,
+				async () => null,
+				identity,
+			);
 
 			expect(result.status).toBe("orphaned");
 		});
@@ -228,7 +240,12 @@ describe("resolveAnchor", () => {
 				contextAfter: "-unique",
 			};
 
-			const result = await resolveAnchor(recorded, current, async () => null, identity);
+			const result = await resolveAnchor(
+				recorded,
+				current,
+				async () => null,
+				identity,
+			);
 
 			expect(result.status).toBe("fallback-anchored");
 			expect(result.range).toEqual({ from: 0, to: 3 });
@@ -244,7 +261,12 @@ describe("resolveAnchor", () => {
 				contextAfter: " bar",
 			};
 
-			const result = await resolveAnchor(recorded, current, async () => null, identity);
+			const result = await resolveAnchor(
+				recorded,
+				current,
+				async () => null,
+				identity,
+			);
 
 			expect(result.status).toBe("orphaned");
 		});

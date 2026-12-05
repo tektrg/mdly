@@ -1,12 +1,12 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
 	appendCommentEvent,
-	readCommentEvents,
-	findCommentLogSiblings,
 	commentLogPath,
 	commentsDirPath,
+	findCommentLogSiblings,
+	readCommentEvents,
 } from "../src/commentLog.js";
-import type { ThreadOpenedEvent, TextAnchor } from "../src/types.js";
+import type { TextAnchor, ThreadOpenedEvent } from "../src/types.js";
 import { createMemoryFileSystem, type MemoryFileSystem } from "./testFs.js";
 
 const WORKSPACE = "/ws";
@@ -14,7 +14,9 @@ const DOC_ID = "d1";
 
 const anchor: TextAnchor = { from: 5, to: 10, quote: "hello", mode: "quote" };
 
-function openedEvent(overrides: Partial<ThreadOpenedEvent> = {}): ThreadOpenedEvent {
+function openedEvent(
+	overrides: Partial<ThreadOpenedEvent> = {},
+): ThreadOpenedEvent {
 	return {
 		id: "evt1",
 		kind: "thread-opened",
@@ -149,7 +151,9 @@ describe("commentLog", () => {
 			);
 
 			const events = await readCommentEvents(fs, WORKSPACE, DOC_ID);
-			expect(new Set(events.map((e) => e.id))).toEqual(new Set(["evt1", "evt2"]));
+			expect(new Set(events.map((e) => e.id))).toEqual(
+				new Set(["evt1", "evt2"]),
+			);
 		});
 	});
 

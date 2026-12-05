@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-	isSidecarRow,
-	sidecarsChanged,
-	toSidecarMap,
-} from "./sidecars";
+import { isSidecarRow, sidecarsChanged, toSidecarMap } from "./sidecars";
 
 const row = (
 	path: string,

@@ -27,13 +27,15 @@ try {
 const fileSize = fs.fstatSync(fd).size;
 const read = (pos, len) => {
 	const b = Buffer.alloc(len);
-	if (fs.readSync(fd, b, 0, len, pos) !== len) fail(`short read at ${pos}+${len}`);
+	if (fs.readSync(fd, b, 0, len, pos) !== len)
+		fail(`short read at ${pos}+${len}`);
 	return b;
 };
 if (fileSize < 16) fail("file too small");
 // Pickle layout: [u32 4][u32 headerPickleSize] [u32 payload][u32 strLen][json]
 const headerSize = read(0, 8).readUInt32LE(4);
-if (headerSize <= 0 || 8 + headerSize > fileSize) fail("header size out of range");
+if (headerSize <= 0 || 8 + headerSize > fileSize)
+	fail("header size out of range");
 const hdr = read(8, headerSize);
 const strLen = hdr.readUInt32LE(4);
 let header;

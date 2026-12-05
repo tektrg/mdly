@@ -19,7 +19,10 @@ function relativePaths(paths: { path: string }[]) {
 		.sort();
 }
 
-function relativeEntry<T extends { path: string }>(entries: T[], relativePath: string) {
+function relativeEntry<T extends { path: string }>(
+	entries: T[],
+	relativePath: string,
+) {
 	return entries.find(
 		(entry) =>
 			path.relative(tmpDir, entry.path).split(path.sep).join("/") ===
@@ -175,7 +178,10 @@ describe("collectDocumentFiles", () => {
 		);
 		try {
 			await fs.mkdir(path.join(externalDir, "target"), { recursive: true });
-			await fs.writeFile(path.join(externalDir, "target", "note.md"), "# Target");
+			await fs.writeFile(
+				path.join(externalDir, "target", "note.md"),
+				"# Target",
+			);
 			await fs.symlink(
 				path.join(externalDir, "target"),
 				path.join(tmpDir, "linked-folder"),

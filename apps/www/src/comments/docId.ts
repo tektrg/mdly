@@ -1,6 +1,6 @@
 import { historyRootFor, resolvePathIndex } from "@mdly/doc-history";
-import { createRemoteFileSystem } from "./remoteFileSystem";
 import type { SidecarEntry } from "../store/sidecars";
+import { createRemoteFileSystem } from "./remoteFileSystem";
 
 /**
  * Web read-path docId resolution (Round 6): replays the synced

@@ -40,7 +40,9 @@ describe("resolveDocIdForPath across merged index siblings", () => {
 			"index 2.jsonl": [assign("b1", 2, "doc-2", "other.md")],
 		});
 		await expect(resolveDocIdForPath("note.md", map, 1)).resolves.toBe("doc-1");
-		await expect(resolveDocIdForPath("other.md", map, 1)).resolves.toBe("doc-2");
+		await expect(resolveDocIdForPath("other.md", map, 1)).resolves.toBe(
+			"doc-2",
+		);
 	});
 
 	it("follows a rename to the current path", async () => {
@@ -60,19 +62,25 @@ describe("resolveDocIdForPath across merged index siblings", () => {
 		await expect(resolveDocIdForPath("renamed.md", map, 1)).resolves.toBe(
 			"doc-1",
 		);
-		await expect(resolveDocIdForPath("note.md", map, 1)).resolves.toBeUndefined();
+		await expect(
+			resolveDocIdForPath("note.md", map, 1),
+		).resolves.toBeUndefined();
 	});
 
 	it("returns undefined for a path with no docId and never mints one", async () => {
 		const map = sidecars({
 			"index.jsonl": [assign("a1", 1, "doc-1", "note.md")],
 		});
-		await expect(resolveDocIdForPath("unindexed.md", map, 1)).resolves.toBeUndefined();
+		await expect(
+			resolveDocIdForPath("unindexed.md", map, 1),
+		).resolves.toBeUndefined();
 		expect(Object.keys(map)).toHaveLength(1);
 	});
 
 	it("re-resolves when commentsVersion moves", async () => {
-		const v1 = sidecars({ "index.jsonl": [assign("a1", 1, "doc-1", "note.md")] });
+		const v1 = sidecars({
+			"index.jsonl": [assign("a1", 1, "doc-1", "note.md")],
+		});
 		await expect(resolveDocIdForPath("note.md", v1, 1)).resolves.toBe("doc-1");
 		const v2 = sidecars({
 			"index.jsonl": [

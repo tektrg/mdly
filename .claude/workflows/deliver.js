@@ -1,17 +1,19 @@
 export const meta = {
-  name: 'deliver',
-  description: 'Deliver a feature or fix for mdly (the tektrg/mdly Electron-desktop + web Markdown-editor monorepo, forked from bholmesdev/hubble.md) with oracle-first, verified rigor. Analysis-only fan-out; stateful implement + Vitest/manual-dev-app verification happen inline in the main loop between stages.',
-  whenToUse: 'Shipping any change to the mdly monorepo — the Electron desktop app (apps/desktop), a web app (apps/web, apps/notion-web, apps/www), or a published package (packages/workspace-kit, packages/sync, packages/cli). Run stage:"plan" first, implement inline, then stage:"validate".',
-  phases: [
-    { title: 'Oracles' },       // define user-visible pass conditions (red-first)
-    { title: 'Design' },        // N approaches -> judge -> live-path-traced plan (grep-grounded)
-    { title: 'QA (pre-impl)' }, // adversarially harden the case list BEFORE any code
-    { title: 'Test plan' },     // persist charter + test plan + per-run status.md + coverage; regen index
-    { title: 'Wiring' },        // adversarial producer->consumer live-path proof (grep)
-    { title: 'QA' },            // parallel dimension review + verify
-    { title: 'Verify plan' },   // Vitest / manual-dev-app verification checklist (one entry per oracle)
-  ],
-}
+	name: "deliver",
+	description:
+		"Deliver a feature or fix for mdly (the tektrg/mdly Electron-desktop + web Markdown-editor monorepo, forked from bholmesdev/hubble.md) with oracle-first, verified rigor. Analysis-only fan-out; stateful implement + Vitest/manual-dev-app verification happen inline in the main loop between stages.",
+	whenToUse:
+		'Shipping any change to the mdly monorepo — the Electron desktop app (apps/desktop), a web app (apps/web, apps/notion-web, apps/www), or a published package (packages/workspace-kit, packages/sync, packages/cli). Run stage:"plan" first, implement inline, then stage:"validate".',
+	phases: [
+		{ title: "Oracles" }, // define user-visible pass conditions (red-first)
+		{ title: "Design" }, // N approaches -> judge -> live-path-traced plan (grep-grounded)
+		{ title: "QA (pre-impl)" }, // adversarially harden the case list BEFORE any code
+		{ title: "Test plan" }, // persist charter + test plan + per-run status.md + coverage; regen index
+		{ title: "Wiring" }, // adversarial producer->consumer live-path proof (grep)
+		{ title: "QA" }, // parallel dimension review + verify
+		{ title: "Verify plan" }, // Vitest / manual-dev-app verification checklist (one entry per oracle)
+	],
+};
 
 // ---- Concurrency model (multiple deliveries at once) --------------------
 // Deliveries run CONCURRENTLY: EVERY per-run artifact — charter, test-plan,
@@ -53,46 +55,52 @@ export const meta = {
 // }
 // The runtime may deliver `args` as a JSON STRING rather than a parsed object.
 // Normalize defensively: parse when it's a string, tolerate a double-encode.
-let A = args || {}
-if (typeof A === 'string') {
-  try {
-    A = JSON.parse(A) || {}
-    if (typeof A === 'string') A = JSON.parse(A) || {} // double-encoded guard
-  } catch {
-    A = {}
-  }
+let A = args || {};
+if (typeof A === "string") {
+	try {
+		A = JSON.parse(A) || {};
+		if (typeof A === "string") A = JSON.parse(A) || {}; // double-encoded guard
+	} catch {
+		A = {};
+	}
 }
-if (!A || typeof A !== 'object') A = {}
-const stage = A.stage || 'plan'
+if (!A || typeof A !== "object") A = {};
+const stage = A.stage || "plan";
 // Deliberation depth. 'small' shrinks the plan-stage fan-out (oracles/design/QA)
 // for tiny items so a one-line fix doesn't spawn ~11 agents; the four persisted
 // artifacts (charter/test-plan/pointer/coverage) are byte-identical in shape.
-const size = A.size === 'small' ? 'small' : 'standard'
+const size = A.size === "small" ? "small" : "standard";
 
 // Deterministic test-plan location: both stages (and the inline main-loop steps)
 // compute the SAME path, so the MD written in `plan` is what `validate` reads.
 // No Date/random (would break resume); slug is derived purely from the item text.
-let slug = String(A.item || 'item').toLowerCase()
-  .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64)
-slug = slug.length === 64 ? slug.replace(/-[^-]*$/, '') : slug
-if (!slug) slug = 'item'
-const PLAN_PATH = A.testPlanPath || `../memory/Projects/deliver-${slug}/test-plan.md`
+let slug = String(A.item || "item")
+	.toLowerCase()
+	.replace(/[^a-z0-9]+/g, "-")
+	.replace(/^-+|-+$/g, "")
+	.slice(0, 64);
+slug = slug.length === 64 ? slug.replace(/-[^-]*$/, "") : slug;
+if (!slug) slug = "item";
+const PLAN_PATH =
+	A.testPlanPath || `../memory/Projects/deliver-${slug}/test-plan.md`;
 // The FROZEN source of truth: verbatim ask + spec snapshot + numbered rules + approved
 // plan. Written once by the scribe, then NEVER edited (the test plan is the living doc;
 // this is the anchor a long run re-reads to answer "what were we actually asked to build?").
-const CHARTER_PATH = A.charterPath || `../memory/Projects/deliver-${slug}/charter.md`
+const CHARTER_PATH =
+	A.charterPath || `../memory/Projects/deliver-${slug}/charter.md`;
 // Per-run LIVE STATUS (source of truth): stage + narrative log for THIS delivery,
 // written only by this run into its own folder — zero cross-delivery contention.
-const STATUS_PATH = `../memory/Projects/deliver-${slug}/status.md`
+const STATUS_PATH = `../memory/Projects/deliver-${slug}/status.md`;
 // The DERIVED index of all deliveries (generated from every status.md; never
 // hand-edited) — the grounding anchor a run reads after context loss to find its
 // folder without already knowing its slug. Regenerated by the script below.
-const POINTER_PATH = `../memory/Projects/ACTIVE-DELIVERY.md`
-const INDEX_GEN = `../scripts/gen-active-delivery-index.py`
+const POINTER_PATH = `../memory/Projects/ACTIVE-DELIVERY.md`;
+const INDEX_GEN = `../scripts/gen-active-delivery-index.py`;
 // Machine-readable rule ledger a report/review can read to ground itself in the requirement:
 // per-rule {covered? proven? shipped?} + spec fingerprint (drift) + a runRecord the validate
 // stage/main-loop stamp. The charter/test-plan are for humans; this is for machines to parse.
-const COVERAGE_PATH = A.coveragePath || `../memory/Projects/deliver-${slug}/coverage.json`
+const COVERAGE_PATH =
+	A.coveragePath || `../memory/Projects/deliver-${slug}/coverage.json`;
 
 // Every validate-stage agent (and implement/verify inline) grounds against these, in order:
 // index (find the run's folder) -> charter (what we agreed to) -> test plan (how we prove it).
@@ -108,78 +116,142 @@ they conflict — THEN the test plan at ${PLAN_PATH}. Ground every finding/flow 
 against the charter's rules (as amended) and the plan's case matrix — use the exact rule/oracle
 IDs, and never drift past what the charter asked for. If a case has no matching charter rule
 (scope creep) or a charter rule has no case (missed coverage), raise it as a decision rather
-than silently proceeding. Do NOT invent cases outside the plan.`
+than silently proceeding. Do NOT invent cases outside the plan.`;
 
 // A phase returns { decisions: [{question, options, kind, recommendation}], ... }.
 // Strategic decisions bubble up and END the run so the main loop can ask the user.
-const strategic = (out) => (out?.decisions || []).filter(d => d.kind === 'strategic')
+const strategic = (out) =>
+	(out?.decisions || []).filter((d) => d.kind === "strategic");
 
 const DECISIONS = {
-  type: 'object', additionalProperties: false,
-  properties: {
-    decisions: { type: 'array', items: {
-      type: 'object', additionalProperties: false,
-      required: ['question', 'kind'],
-      properties: {
-        question: { type: 'string' },
-        kind: { enum: ['strategic', 'tactical'] },
-        options: { type: 'array', items: { type: 'string' } },
-        recommendation: { type: 'string' },
-      },
-    }},
-  },
-}
+	type: "object",
+	additionalProperties: false,
+	properties: {
+		decisions: {
+			type: "array",
+			items: {
+				type: "object",
+				additionalProperties: false,
+				required: ["question", "kind"],
+				properties: {
+					question: { type: "string" },
+					kind: { enum: ["strategic", "tactical"] },
+					options: { type: "array", items: { type: "string" } },
+					recommendation: { type: "string" },
+				},
+			},
+		},
+	},
+};
 
 const ORACLES = {
-  type: 'object', additionalProperties: false,
-  required: ['oracles', 'decisions'],
-  properties: {
-    oracles: { type: 'array', items: {
-      type: 'object', additionalProperties: false,
-      required: ['id', 'description', 'redState', 'verifyAssertion', 'priority'],
-      properties: {
-        id: { type: 'string' },
-        description: { type: 'string', description: 'user-visible pass condition' },
-        redState: { type: 'string', description: 'how it currently FAILS: bug reproduces / AC absent' },
-        verifyAssertion: { type: 'string', description: 'the observable oracle to assert — for a package/CLI change, a Vitest assertion on a return value or on-disk filesystem state; for an Electron desktop UI change, an observable state seen by manually running the dev app (pnpm dev:desktop). There is no browser/e2e harness in this repo — never phrase this as a browser or Playwright/Maestro check.' },
-        priority: { enum: ['must', 'should', 'nice'] },
-      },
-    }},
-    ...DECISIONS.properties,
-  },
-}
+	type: "object",
+	additionalProperties: false,
+	required: ["oracles", "decisions"],
+	properties: {
+		oracles: {
+			type: "array",
+			items: {
+				type: "object",
+				additionalProperties: false,
+				required: [
+					"id",
+					"description",
+					"redState",
+					"verifyAssertion",
+					"priority",
+				],
+				properties: {
+					id: { type: "string" },
+					description: {
+						type: "string",
+						description: "user-visible pass condition",
+					},
+					redState: {
+						type: "string",
+						description: "how it currently FAILS: bug reproduces / AC absent",
+					},
+					verifyAssertion: {
+						type: "string",
+						description:
+							"the observable oracle to assert — for a package/CLI change, a Vitest assertion on a return value or on-disk filesystem state; for an Electron desktop UI change, an observable state seen by manually running the dev app (pnpm dev:desktop). There is no browser/e2e harness in this repo — never phrase this as a browser or Playwright/Maestro check.",
+					},
+					priority: { enum: ["must", "should", "nice"] },
+				},
+			},
+		},
+		...DECISIONS.properties,
+	},
+};
 
 const DESIGN = {
-  type: 'object', additionalProperties: false,
-  required: ['recommended', 'rationale', 'livePathTrace', 'doorCensus', 'decisions'],
-  properties: {
-    approaches: { type: 'array', items: { type: 'object', additionalProperties: false,
-      required: ['name', 'sketch'], properties: {
-        name: { type: 'string' }, sketch: { type: 'string' }, risks: { type: 'string' },
-      }}},
-    recommended: { type: 'string' },
-    rationale: { type: 'string' },
-    livePathTrace: { type: 'string', description: 'user action / external event -> the exact file(s) touched -> the exact function(s)/IPC handler(s) that run -> the persisted/rendered result, traced on the LIVE path through this repo\'s actual call graph (confirmed with git grep, not assumed)' },
-    doorCensus: { type: 'string', description: 'Every entry path ("door") that reaches the target seam — ALL callers/importers of the seam symbol (via git grep across every app and package) + ALL writers/producers of the artifact across the repo, each marked wired/unwired; OR "single-door" + why no other caller produces this artifact.' },
-    ...DECISIONS.properties,
-  },
-}
+	type: "object",
+	additionalProperties: false,
+	required: [
+		"recommended",
+		"rationale",
+		"livePathTrace",
+		"doorCensus",
+		"decisions",
+	],
+	properties: {
+		approaches: {
+			type: "array",
+			items: {
+				type: "object",
+				additionalProperties: false,
+				required: ["name", "sketch"],
+				properties: {
+					name: { type: "string" },
+					sketch: { type: "string" },
+					risks: { type: "string" },
+				},
+			},
+		},
+		recommended: { type: "string" },
+		rationale: { type: "string" },
+		livePathTrace: {
+			type: "string",
+			description:
+				"user action / external event -> the exact file(s) touched -> the exact function(s)/IPC handler(s) that run -> the persisted/rendered result, traced on the LIVE path through this repo's actual call graph (confirmed with git grep, not assumed)",
+		},
+		doorCensus: {
+			type: "string",
+			description:
+				'Every entry path ("door") that reaches the target seam — ALL callers/importers of the seam symbol (via git grep across every app and package) + ALL writers/producers of the artifact across the repo, each marked wired/unwired; OR "single-door" + why no other caller produces this artifact.',
+		},
+		...DECISIONS.properties,
+	},
+};
 
 const FINDINGS = {
-  type: 'object', additionalProperties: false,
-  required: ['findings'],
-  properties: { findings: { type: 'array', items: { type: 'object', additionalProperties: false,
-    required: ['summary', 'severity'], properties: {
-      summary: { type: 'string' }, file: { type: 'string' }, line: { type: 'number' },
-      severity: { enum: ['blocker', 'major', 'minor'] },
-    }}}},
-}
+	type: "object",
+	additionalProperties: false,
+	required: ["findings"],
+	properties: {
+		findings: {
+			type: "array",
+			items: {
+				type: "object",
+				additionalProperties: false,
+				required: ["summary", "severity"],
+				properties: {
+					summary: { type: "string" },
+					file: { type: "string" },
+					line: { type: "number" },
+					severity: { enum: ["blocker", "major", "minor"] },
+				},
+			},
+		},
+	},
+};
 
 const VERDICT = {
-  type: 'object', additionalProperties: false,
-  required: ['real', 'reasoning'],
-  properties: { real: { type: 'boolean' }, reasoning: { type: 'string' } },
-}
+	type: "object",
+	additionalProperties: false,
+	required: ["real", "reasoning"],
+	properties: { real: { type: "boolean" }, reasoning: { type: "string" } },
+};
 
 // This repo has NO code-intelligence tool — impact/wiring analysis is grep-based
 // (see AGENTS.md / CLAUDE.md: "Impact tooling | grep-based."). Agents navigate the
@@ -196,7 +268,7 @@ is the renderer (React UI), talking to main via IPC (see \`apps/desktop/electron
 \`apps/www\` is the marketing site. \`packages/workspace-kit\`, \`packages/sync\`, \`packages/cli\` are
 published npm packages consumed via \`workspace:*\` — a package-level change is only LIVE once every
 app/package that depends on it (check each one's package.json) actually imports the changed export,
-not just the one path named in the item.`
+not just the one path named in the item.`;
 
 // Multi-door integrity gate: a promise fulfilled at a shared seam reachable from multiple
 // entry paths ("doors") must enumerate EVERY door before it's plannable — wiring only the
@@ -212,7 +284,7 @@ user action that triggers it (an in-app save, an external file edit picked up by
 call, a CLI invocation, an autosave debounce, etc.) and whether this plan wires it. If the promise
 reaches the user through ONE door only, write "single-door" and justify why no other caller produces
 this artifact. If you CANNOT complete the census (unknown callers, ambiguous seam) on a promise that
-plausibly spans >1 door, RAISE IT AS A STRATEGIC decision rather than guessing single-door.`
+plausibly spans >1 door, RAISE IT AS A STRATEGIC decision rather than guessing single-door.`;
 
 // Mine the project's own durable knowledge before proposing coverage, so cases reflect
 // prior decisions/gotchas — not fresh reasoning alone.
@@ -226,12 +298,12 @@ const QA_MINE = `FIRST mine this project's durable knowledge before proposing ca
   architectural decisions — do not silently contradict a frozen ADR; raise it as a decision instead.
 - skim recent \`git log\` and existing *.test.ts files for this area for gotchas the plan must not regress.
 Fold every relevant prior decision, gotcha, and existing behavior into your proposed cases instead
-of re-deriving from scratch. If these are unavailable in your environment, say so and proceed from reasoning.`
+of re-deriving from scratch. If these are unavailable in your environment, say so and proceed from reasoning.`;
 
 // EXPLICIT-INVOKE, not name-drop: tell the agent to LOAD the real skill via the Skill tool.
 const useSkills = (...skills) =>
-  `FIRST invoke the Skill tool for each of these, in order — ${skills.join(', ')} — ` +
-  `then perform the task strictly per their loaded instructions. Do not proceed before loading them.`
+	`FIRST invoke the Skill tool for each of these, in order — ${skills.join(", ")} — ` +
+	`then perform the task strictly per their loaded instructions. Do not proceed before loading them.`;
 
 // ---- INLINE IMPLEMENT CONTRACT (main loop, between plan and validate) ----
 // The workflow does NOT spawn the implementation — the main loop does it inline (stateful
@@ -260,17 +332,25 @@ const IMPLEMENT_CONTRACT = `INLINE IMPLEMENT STEP (do this in the main loop befo
 2. After the agent returns, VERIFY WITH GIT — never trust its self-report. Run
    \`git status --porcelain\` and skim the diff. If it claims done but the diff is EMPTY, it no-op'd:
    discard the report and re-dispatch a fresh agent with a sharper prompt. Only proceed to validate
-   once real file changes exist that match the plan's expected scope.`
+   once real file changes exist that match the plan's expected scope.`;
 
 // ========================================================================
-if (stage === 'plan') {
-  // --- Oracles (red-first). Panel of 3 angles, then merge. -------------
-  phase('Oracles')
-  const angles = size === 'small'
-    ? ['happy-path plus the single most likely edge/failure case']
-    : ['happy-path', 'edge-cases & failure modes', 'regression risk on adjacent features']
-  const oracleSets = await parallel(angles.map(angle => () =>
-    agent(`mdly (the tektrg/mdly Electron-desktop + web Markdown-editor monorepo) ${A.kind} to deliver: "${A.item}".
+if (stage === "plan") {
+	// --- Oracles (red-first). Panel of 3 angles, then merge. -------------
+	phase("Oracles");
+	const angles =
+		size === "small"
+			? ["happy-path plus the single most likely edge/failure case"]
+			: [
+					"happy-path",
+					"edge-cases & failure modes",
+					"regression risk on adjacent features",
+				];
+	const oracleSets = await parallel(
+		angles.map(
+			(angle) => () =>
+				agent(
+					`mdly (the tektrg/mdly Electron-desktop + web Markdown-editor monorepo) ${A.kind} to deliver: "${A.item}".
 Define the USER-VISIBLE pass conditions from the "${angle}" angle, oracle-first.
 For each, state its RED state (fix: how the bug currently reproduces; feature: how the AC is currently absent)
 and the observable assertion that proves it GREEN — a concrete Vitest assertion on a return value or on-disk
@@ -278,77 +358,98 @@ filesystem state for a package/CLI change, or an observable state in the running
 (\`pnpm dev:desktop\`) for a UI change. There is no browser/e2e harness in this repo — never propose one.
 Only raise a decision as "strategic" if it is a genuine architectural/scope/trade-off fork for the user;
 interpret everything tactical yourself.`,
-      { label: `oracles:${angle}`, phase: 'Oracles', schema: ORACLES })))
-  const oracles = oracleSets.filter(Boolean)
-  const mergedOracles = {
-    oracles: oracles.flatMap(o => o.oracles),
-    decisions: oracles.flatMap(o => o.decisions || []),
-  }
-  if (strategic(mergedOracles).length && !A.decisionsResolved?.oracles) {
-    return { stage: 'plan', halted: 'oracles', decisions: strategic(mergedOracles), oracles: mergedOracles.oracles }
-  }
+					{ label: `oracles:${angle}`, phase: "Oracles", schema: ORACLES },
+				),
+		),
+	);
+	const oracles = oracleSets.filter(Boolean);
+	const mergedOracles = {
+		oracles: oracles.flatMap((o) => o.oracles),
+		decisions: oracles.flatMap((o) => o.decisions || []),
+	};
+	if (strategic(mergedOracles).length && !A.decisionsResolved?.oracles) {
+		return { stage: 'plan', halted: 'oracles', decisions: strategic(mergedOracles), oracles: mergedOracles.oracles }
+	}
 
-  // --- Design: N approaches -> judge -> live-path-traced plan ----------
-  // Small items skip the 3-lens tournament: one designer produces the plan directly.
-  phase('Design')
-  const oracleList = mergedOracles.oracles.map(o => `- [${o.priority}] ${o.description}`).join('\n')
-  let plan
-  if (size === 'small') {
-    plan = await agent(`${useSkills('coding-engineering-basics')}
+	// --- Design: N approaches -> judge -> live-path-traced plan ----------
+	// Small items skip the 3-lens tournament: one designer produces the plan directly.
+	phase("Design");
+	const oracleList = mergedOracles.oracles
+		.map((o) => `- [${o.priority}] ${o.description}`)
+		.join("\n");
+	let plan;
+	if (size === "small") {
+		plan = await agent(
+			`${useSkills("coding-engineering-basics")}
 ${IMPACT_CTX}
 ${DOOR_CENSUS}
 Design the single best implementation approach for "${A.item}" that satisfies these oracles:\n${oracleList}
 Produce ONE recommended plan with a full live-path trace end-to-end (trigger -> code path -> persisted/rendered result).
 Raise "strategic" decisions ONLY for real architectural/trade-off forks.`,
-      { label: 'design:single', phase: 'Design', schema: DESIGN })
-  } else {
-    const sketches = await parallel(['MVP-first', 'risk-first', 'reuse-first'].map(lens => () =>
-      agent(`${useSkills('coding-engineering-basics')}
+			{ label: "design:single", phase: "Design", schema: DESIGN },
+		);
+	} else {
+		const sketches = await parallel(
+			["MVP-first", "risk-first", "reuse-first"].map(
+				(lens) => () =>
+					agent(
+						`${useSkills("coding-engineering-basics")}
 ${IMPACT_CTX}
 ${DOOR_CENSUS}
 Design an implementation approach (${lens}) for "${A.item}" that satisfies these oracles:\n${oracleList}
 Trace the LIVE user-visible path it will drive (trigger -> code path -> persisted/rendered result).`,
-        { label: `design:${lens}`, phase: 'Design', schema: DESIGN })))
-    plan = await agent(`${IMPACT_CTX}
+						{ label: `design:${lens}`, phase: "Design", schema: DESIGN },
+					),
+			),
+		);
+		plan = await agent(
+			`${IMPACT_CTX}
 ${DOOR_CENSUS}
 Given these candidate approaches, pick the best and graft the strongest ideas from the others.
 Produce ONE recommended plan with a full live-path trace end-to-end.
 Approaches:\n${JSON.stringify(sketches.filter(Boolean), null, 2)}
 Raise "strategic" decisions ONLY for real architectural/trade-off forks.`,
-      { label: 'design:synthesize', phase: 'Design', schema: DESIGN })
-  }
-  if (strategic(plan).length && !A.decisionsResolved?.design) {
-    return { stage: 'plan', halted: 'design', decisions: strategic(plan), oracles: mergedOracles.oracles, plan }
-  }
+			{ label: "design:synthesize", phase: "Design", schema: DESIGN },
+		);
+	}
+	if (strategic(plan).length && !A.decisionsResolved?.design) {
+		return { stage: 'plan', halted: 'design', decisions: strategic(plan), oracles: mergedOracles.oracles, plan }
+	}
 
-  // --- Door-census gate (multi-door integrity) --------------------------
-  // A promise fulfilled at a shared seam reachable from >1 door is only plannable once
-  // every door is enumerated. If the designer produced no census, surface it — never
-  // assume single-door (that assumption IS the recurring bug class).
-  if ((!plan.doorCensus || !plan.doorCensus.trim()) && !A.decisionsResolved?.doorCensus) {
-    return { stage: 'plan', halted: 'door-census',
+	// --- Door-census gate (multi-door integrity) --------------------------
+	// A promise fulfilled at a shared seam reachable from >1 door is only plannable once
+	// every door is enumerated. If the designer produced no census, surface it — never
+	// assume single-door (that assumption IS the recurring bug class).
+	if (
+		(!plan.doorCensus || !plan.doorCensus.trim()) &&
+		!A.decisionsResolved?.doorCensus
+	) {
+		return { stage: 'plan', halted: 'door-census',
       decisions: [{ kind: 'strategic',
         question: 'Enumerate every door (caller of the seam symbol via git grep across the whole repo / producer of the artifact) the promise must reach, and confirm the plan wires each — or justify single-door.' }],
       oracles: mergedOracles.oracles, plan }
-  }
+	}
 
-  // --- QA (pre-implementation): harden the case list BEFORE any code -----
-  // Independent reviewers whose ONLY job is to find edge cases / missed root causes /
-  // adjacent-feature regressions the oracle + design panels were blind to. Their output
-  // is ADDITIONAL oracles, merged in now so the test plan the scribe writes already
-  // covers them. The oracle "edge-cases" angle GENERATES; this pass CRITIQUES.
-  phase('QA (pre-impl)')
-  const qaDimsAll = [
-    'edge cases & failure modes the current cases miss (empty / boundary / error / permission-denied / concurrent-writer / offline states)',
-    A.kind === 'fix'
-      ? 'other plausible root causes the plan may have the wrong fix for'
-      : 'unstated-but-implied requirements the plan overlooks',
-    'side effects & regressions on adjacent features the plan could break',
-  ]
-  // Small items get one critic (the edge-case dimension); standard gets all three.
-  const qaDims = size === 'small' ? [qaDimsAll[0]] : qaDimsAll
-  const qaSets = await parallel(qaDims.map(dim => () =>
-    agent(`${useSkills('qa-product-review')}
+	// --- QA (pre-implementation): harden the case list BEFORE any code -----
+	// Independent reviewers whose ONLY job is to find edge cases / missed root causes /
+	// adjacent-feature regressions the oracle + design panels were blind to. Their output
+	// is ADDITIONAL oracles, merged in now so the test plan the scribe writes already
+	// covers them. The oracle "edge-cases" angle GENERATES; this pass CRITIQUES.
+	phase("QA (pre-impl)");
+	const qaDimsAll = [
+		"edge cases & failure modes the current cases miss (empty / boundary / error / permission-denied / concurrent-writer / offline states)",
+		A.kind === "fix"
+			? "other plausible root causes the plan may have the wrong fix for"
+			: "unstated-but-implied requirements the plan overlooks",
+		"side effects & regressions on adjacent features the plan could break",
+	];
+	// Small items get one critic (the edge-case dimension); standard gets all three.
+	const qaDims = size === "small" ? [qaDimsAll[0]] : qaDimsAll;
+	const qaSets = await parallel(
+		qaDims.map(
+			(dim) => () =>
+				agent(
+					`${useSkills("qa-product-review")}
 ${IMPACT_CTX}
 ${QA_MINE}
 PRE-implementation review of the plan for mdly ${A.kind}: "${A.item}". NO code is written yet.
@@ -361,29 +462,51 @@ Do NOT restate cases already covered; return ONLY genuinely additional cases (em
 Raise a "strategic" decision only for a real architectural/scope/trade-off fork; interpret tactical yourself.
 Approved plan:\n${JSON.stringify(plan, null, 2)}
 Current cases (oracles):\n${oracleList}`,
-      { label: `qa-pre:${dim.slice(0, 24)}`, phase: 'QA (pre-impl)', schema: ORACLES })))
-  const qaHardening = qaSets.filter(Boolean)
-  mergedOracles.oracles.push(...qaHardening.flatMap(q => q.oracles))
-  const qaDecisions = qaHardening.flatMap(q => q.decisions || [])
-  if (strategic({ decisions: qaDecisions }).length && !A.decisionsResolved?.qaPreImpl) {
-    return { stage: 'plan', halted: 'qa-pre-impl', decisions: strategic({ decisions: qaDecisions }),
+					{
+						label: `qa-pre:${dim.slice(0, 24)}`,
+						phase: "QA (pre-impl)",
+						schema: ORACLES,
+					},
+				),
+		),
+	);
+	const qaHardening = qaSets.filter(Boolean);
+	mergedOracles.oracles.push(...qaHardening.flatMap((q) => q.oracles));
+	const qaDecisions = qaHardening.flatMap((q) => q.decisions || []);
+	if (
+		strategic({ decisions: qaDecisions }).length &&
+		!A.decisionsResolved?.qaPreImpl
+	) {
+		return { stage: 'plan', halted: 'qa-pre-impl', decisions: strategic({ decisions: qaDecisions }),
       oracles: mergedOracles.oracles, plan }
-  }
+	}
 
-  // --- Scribe: persist charter + test plan + status + coverage; regen index ---
-  // Charter (frozen) + test plan (living) + status (findable) are the source of truth
-  // every later step grounds against. The agent (not the workflow) owns all writes;
-  // the main loop verifies them. No external test queue — everything stays in memory/.
-  phase('Test plan')
-  const INDEX_RESULT = {
-    type: 'object', additionalProperties: false, required: ['indexRan'],
-    properties: {
-      indexRan: { type: 'boolean', description: 'true if the index generator ran successfully' },
-      concurrentDeliveries: { type: 'number', description: 'OTHER in-flight deliveries: the generator\'s "N in-flight" count minus 1 (0 if you are alone, never negative)' },
-    },
-  }
-  const resolved = A.decisionsResolved ? JSON.stringify(A.decisionsResolved, null, 2) : '(none — no strategic forks were raised)'
-  const scribe = await agent(`You are writing FOUR files (three for humans, one machine-readable). Create parent dirs as
+	// --- Scribe: persist charter + test plan + status + coverage; regen index ---
+	// Charter (frozen) + test plan (living) + status (findable) are the source of truth
+	// every later step grounds against. The agent (not the workflow) owns all writes;
+	// the main loop verifies them. No external test queue — everything stays in memory/.
+	phase("Test plan");
+	const INDEX_RESULT = {
+		type: "object",
+		additionalProperties: false,
+		required: ["indexRan"],
+		properties: {
+			indexRan: {
+				type: "boolean",
+				description: "true if the index generator ran successfully",
+			},
+			concurrentDeliveries: {
+				type: "number",
+				description:
+					'OTHER in-flight deliveries: the generator\'s "N in-flight" count minus 1 (0 if you are alone, never negative)',
+			},
+		},
+	};
+	const resolved = A.decisionsResolved
+		? JSON.stringify(A.decisionsResolved, null, 2)
+		: "(none — no strategic forks were raised)";
+	const scribe = await agent(
+		`You are writing FOUR files (three for humans, one machine-readable). Create parent dirs as
 needed. Every path below is relative to THIS REPO'S ROOT (the hubble-source checkout) — the "../"
 prefix is deliberate: it points into the memory/ tree of the parent markdown-lite-mac project, NOT
 into this repo, because this repo is the public tektrg/mdly GitHub checkout and delivery scratch
@@ -518,7 +641,7 @@ scraping the charter/test-plan markdown. It exists so a review can join, per rul
 Write EXACTLY this shape (valid JSON, no comments, no trailing commas):
 {
   "item": ${JSON.stringify(A.item)},
-  "kind": ${JSON.stringify(A.kind || 'feature')},
+  "kind": ${JSON.stringify(A.kind || "feature")},
   "charterPath": ${JSON.stringify(CHARTER_PATH)},
   "testPlanPath": ${JSON.stringify(PLAN_PATH)},
   "specLink": "<the Spec-link value from the charter Source-of-truth, or \\"none\\">",
@@ -535,21 +658,31 @@ copy of the charter rule (the charter stays authoritative; this ledger is a deri
 written once from the same rules and never edited, so they cannot drift. status starts "☐" for every
 rule (nothing is proven at plan time). caseIds are the test-plan case ids (the oracle ids) that cite
 that rule. Leave "runRecord" as null — the validate stage / main loop fills it in later.`,
-    { label: 'scribe:test-plan', phase: 'Test plan', schema: INDEX_RESULT })
+		{ label: "scribe:test-plan", phase: "Test plan", schema: INDEX_RESULT },
+	);
 
-  // --- Verify-and-repair the scribe's four artifacts --------------------
-  // One agent writing four files is the most fragile seam: a subagent Write can fail
-  // silently, the JSON can be malformed, or the R-ids can drift between charter and
-  // coverage. A whole delivery grounds against these files, so prove they exist and are
-  // internally consistent NOW — and repair in place if not.
-  const SCRIBE_CHECK = {
-    type: 'object', additionalProperties: false, required: ['ok', 'problems'],
-    properties: {
-      ok: { type: 'boolean', description: 'true only if EVERY invariant below holds' },
-      problems: { type: 'array', items: { type: 'string' }, description: 'one per failed invariant; empty if ok' },
-    },
-  }
-  const INVARIANTS = `Invariants (ALL must hold):
+	// --- Verify-and-repair the scribe's four artifacts --------------------
+	// One agent writing four files is the most fragile seam: a subagent Write can fail
+	// silently, the JSON can be malformed, or the R-ids can drift between charter and
+	// coverage. A whole delivery grounds against these files, so prove they exist and are
+	// internally consistent NOW — and repair in place if not.
+	const SCRIBE_CHECK = {
+		type: "object",
+		additionalProperties: false,
+		required: ["ok", "problems"],
+		properties: {
+			ok: {
+				type: "boolean",
+				description: "true only if EVERY invariant below holds",
+			},
+			problems: {
+				type: "array",
+				items: { type: "string" },
+				description: "one per failed invariant; empty if ok",
+			},
+		},
+	};
+	const INVARIANTS = `Invariants (ALL must hold):
 1. ${CHARTER_PATH} exists; has the "⚠️ FROZEN" header, a non-empty "## The ask (verbatim)",
    a "## Rules (R1..." section with >=1 numbered rule, and an empty "## Amendments (append-only)".
 2. ${PLAN_PATH} exists; has a "## Case checklist" with >=1 "- [ ]" case; EVERY case cites a
@@ -560,23 +693,27 @@ that rule. Leave "runRecord" as null — the validate stage / main loop fills it
    for folder memory/Projects/deliver-${slug}/ (i.e. the generator ran).
 4. ${COVERAGE_PATH} exists and is VALID JSON; its "rules" keys are EXACTLY the R-ids in the
    charter's Rules section (none missing, none extra); each rule's "text" matches the charter
-   rule verbatim; "runRecord" is null.`
-  const check = await agent(`Verify the delivery scribe's four artifacts are complete and mutually consistent.
+   rule verbatim; "runRecord" is null.`;
+	const check = await agent(
+		`Verify the delivery scribe's four artifacts are complete and mutually consistent.
 Read each file and check the invariants. Report precisely — do not fix anything here.
 ${INVARIANTS}`,
-    { label: 'scribe:verify', phase: 'Test plan', schema: SCRIBE_CHECK })
-  if (check && check.ok === false && (check.problems || []).length) {
-    await agent(`The delivery scribe's artifacts violate these invariants:
-${check.problems.map(p => '- ' + p).join('\n')}
+		{ label: "scribe:verify", phase: "Test plan", schema: SCRIBE_CHECK },
+	);
+	if (check && check.ok === false && (check.problems || []).length) {
+		await agent(
+			`The delivery scribe's artifacts violate these invariants:
+${check.problems.map((p) => "- " + p).join("\n")}
 Fix ONLY what is broken. Do NOT touch anything already correct, and preserve the FROZEN charter
 body verbatim (you may only add the empty Amendments line if it is missing). After fixing, re-run
 python3 ${INDEX_GEN} if invariant 3's index row is what was broken. All of these must then hold:
 ${INVARIANTS}
 Return the word "ok".`,
-      { label: 'scribe:repair', phase: 'Test plan' })
-  }
+			{ label: "scribe:repair", phase: "Test plan" },
+		);
+	}
 
-  return { stage: 'plan', complete: true, oracles: mergedOracles.oracles, plan,
+	return { stage: 'plan', complete: true, oracles: mergedOracles.oracles, plan,
     charterPath: CHARTER_PATH, testPlanPath: PLAN_PATH, statusPath: STATUS_PATH,
     pointerPath: POINTER_PATH, coveragePath: COVERAGE_PATH, size, slug,
     scribeVerified: check ? check.ok !== false : null,
@@ -587,16 +724,20 @@ Return the word "ok".`,
 }
 
 // ========================================================================
-if (stage === 'validate') {
-  const files = (A.changedFiles || []).join(', ') || 'the current working-tree diff'
-  const oracleList = (A.spec?.oracles || []).map(o => `- ${o.id}: ${o.verifyAssertion}`).join('\n')
+if (stage === "validate") {
+	const files =
+		(A.changedFiles || []).join(", ") || "the current working-tree diff";
+	const oracleList = (A.spec?.oracles || [])
+		.map((o) => `- ${o.id}: ${o.verifyAssertion}`)
+		.join("\n");
 
-  // Fan out wiring + QA + verification-plan concurrently; verify wiring adversarially.
-  const [wiring, qa, verifyPlan] = await Promise.all([
-    // Wiring: prove producer->consumer live (grep), then adversarial refute.
-    (async () => {
-      phase('Wiring')
-      const found = await agent(`${GROUND}
+	// Fan out wiring + QA + verification-plan concurrently; verify wiring adversarially.
+	const [wiring, qa, verifyPlan] = await Promise.all([
+		// Wiring: prove producer->consumer live (grep), then adversarial refute.
+		(async () => {
+			phase("Wiring");
+			const found = await agent(
+				`${GROUND}
 ${IMPACT_CTX}
 Trace every producer/consumer seam introduced by the change in: ${files}.
 For each, use git grep / reading the code to confirm producer -> write path/IPC handler/exported
@@ -605,30 +746,48 @@ handler whose result the renderer actually calls, or a package export an app act
 not just declared). Cross-check against the plan's door census: every door named there must
 actually be wired.
 Flag any orphan-producer, consumer->dead-path, unwired door, or half-merged seam as a finding.`,
-        { label: 'wiring:trace', phase: 'Wiring', schema: FINDINGS })
-      const verified = await parallel((found?.findings || []).map(f => () =>
-        agent(`Adversarially try to REFUTE this wiring finding (default real=false if the seam is actually live): ${f.summary}`,
-          { label: `wiring:verify`, phase: 'Wiring', schema: VERDICT }).then(v => ({ ...f, verdict: v }))))
-      return verified.filter(Boolean).filter(f => f.verdict?.real)
-    })(),
-    // QA: parallel dimensions (codifies the "qa 3x" habit).
-    (async () => {
-      phase('QA')
-      const dims = ['correctness vs the oracles', 'edge cases & error states', 'UX polish & regressions']
-      const revs = await parallel(dims.map(d => () =>
-        agent(`${useSkills('qa-product-review')}
+				{ label: "wiring:trace", phase: "Wiring", schema: FINDINGS },
+			);
+			const verified = await parallel(
+				(found?.findings || []).map(
+					(f) => () =>
+						agent(
+							`Adversarially try to REFUTE this wiring finding (default real=false if the seam is actually live): ${f.summary}`,
+							{ label: `wiring:verify`, phase: "Wiring", schema: VERDICT },
+						).then((v) => ({ ...f, verdict: v })),
+				),
+			);
+			return verified.filter(Boolean).filter((f) => f.verdict?.real);
+		})(),
+		// QA: parallel dimensions (codifies the "qa 3x" habit).
+		(async () => {
+			phase("QA");
+			const dims = [
+				"correctness vs the oracles",
+				"edge cases & error states",
+				"UX polish & regressions",
+			];
+			const revs = await parallel(
+				dims.map(
+					(d) => () =>
+						agent(
+							`${useSkills("qa-product-review")}
 ${GROUND}
 Review the change in ${files} as a senior engineer for this dimension: ${d}.`,
-          { label: `qa:${d}`, phase: 'QA', schema: FINDINGS })))
-      return revs.filter(Boolean).flatMap(r => r.findings)
-    })(),
-    // Verification plan: one Vitest run or manual dev-app check per oracle. AUTHORING only —
-    // the main loop DRIVES it inline (runs `pnpm test`/`pnpm --filter <pkg> test`, or manually
-    // exercises the running desktop dev app) and captures the proof. No e2e framework is
-    // authored here — this repo has none.
-    (async () => {
-      phase('Verify plan')
-      return agent(`${GROUND}
+							{ label: `qa:${d}`, phase: "QA", schema: FINDINGS },
+						),
+				),
+			);
+			return revs.filter(Boolean).flatMap((r) => r.findings);
+		})(),
+		// Verification plan: one Vitest run or manual dev-app check per oracle. AUTHORING only —
+		// the main loop DRIVES it inline (runs `pnpm test`/`pnpm --filter <pkg> test`, or manually
+		// exercises the running desktop dev app) and captures the proof. No e2e framework is
+		// authored here — this repo has none.
+		(async () => {
+			phase("Verify plan");
+			return agent(
+				`${GROUND}
 Produce a concrete VERIFICATION CHECKLIST the main loop will execute inline to prove each oracle
 GREEN. This repo has NO browser/e2e harness (no Playwright, no Maestro) — never propose one;
 verification is always either an automated Vitest test or a manual desktop-dev-app pass.
@@ -641,31 +800,36 @@ fresh build) — the menu/action to trigger, and the exact on-screen or on-disk 
 observe/screenshot as proof.
 For each item say which oracle id it proves and its RED->GREEN transition.
 Return the checklist as markdown; do NOT execute anything.\n${oracleList}`,
-        { label: 'verify:author', phase: 'Verify plan' })
-    })(),
-  ])
+				{ label: "verify:author", phase: "Verify plan" },
+			);
+		})(),
+	]);
 
-  const blockers = [...wiring, ...qa].filter(f => f.severity === 'blocker' || f.verdict)
+	const blockers = [...wiring, ...qa].filter(
+		(f) => f.severity === "blocker" || f.verdict,
+	);
 
-  // Persist a runRecord into the coverage ledger so a later review can read what this
-  // validation found WITHOUT the workflow transcript. Merge (don't clobber): the main loop
-  // stamps passes/verified per oracle after driving the checklist; we only fill the fields
-  // this stage owns (wiring verdict, blockers, verdict) and leave the rest untouched.
-  const runRecordJson = JSON.stringify({
-    wiredToLiveReader: wiring.length === 0,
-    wiringFindings: wiring.map(f => f.summary),
-    blockers: blockers.map(f => f.summary),
-    verdict: blockers.length ? 'blocked' : 'clean',
-  })
-  await agent(`Update the machine-readable coverage ledger at ${COVERAGE_PATH} with this validation's result.
+	// Persist a runRecord into the coverage ledger so a later review can read what this
+	// validation found WITHOUT the workflow transcript. Merge (don't clobber): the main loop
+	// stamps passes/verified per oracle after driving the checklist; we only fill the fields
+	// this stage owns (wiring verdict, blockers, verdict) and leave the rest untouched.
+	const runRecordJson = JSON.stringify({
+		wiredToLiveReader: wiring.length === 0,
+		wiringFindings: wiring.map((f) => f.summary),
+		blockers: blockers.map((f) => f.summary),
+		verdict: blockers.length ? "blocked" : "clean",
+	});
+	await agent(
+		`Update the machine-readable coverage ledger at ${COVERAGE_PATH} with this validation's result.
 Read the file (if it does not exist, this delivery predates the ledger — create a minimal one with just item + runRecord).
 Parse it as JSON. Set its top-level "runRecord" object by MERGING these fields in — do NOT delete or
 overwrite keys the main loop may have already written (e.g. passes, verified), only set/replace these:
 ${runRecordJson}
 Write the file back as valid JSON (no comments, no trailing commas). Do not touch any other key
 (rules, specSnapshotSha, etc. stay exactly as they are). Return the word "ok".`,
-    { label: 'validate:persist-runrecord', phase: 'QA' })
+		{ label: "validate:persist-runrecord", phase: "QA" },
+	);
 
-  return { stage: 'validate', complete: true, wiring, qa, blockers, verificationChecklist: verifyPlan,
+	return { stage: 'validate', complete: true, wiring, qa, blockers, verificationChecklist: verifyPlan,
     coveragePath: COVERAGE_PATH, runRecord: JSON.parse(runRecordJson) }
 }

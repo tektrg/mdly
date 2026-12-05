@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
-	approximateWorkspaceBytes,
-	ensureBytesCounter,
-	ensureSchema,
-} from "./durableObject/schema.js";
-import {
 	assertCommentLogSlotInvariant,
 	softDeleteFile,
 	upsertFile,
 } from "./durableObject/files.js";
+import {
+	approximateWorkspaceBytes,
+	ensureBytesCounter,
+	ensureSchema,
+} from "./durableObject/schema.js";
 
 /**
  * BUG-LW1 proof: pushing N files must read O(N) rows, not O(N²).
@@ -67,10 +67,7 @@ class FakeSql {
 		const q = query.replace(/\s+/g, " ").trim();
 		const u = q.toUpperCase();
 
-		if (
-			u.startsWith("CREATE TABLE") ||
-			u.startsWith("CREATE INDEX")
-		) {
+		if (u.startsWith("CREATE TABLE") || u.startsWith("CREATE INDEX")) {
 			return cursor([]);
 		}
 

@@ -31,12 +31,7 @@ export function resolveCommandPath({
 		);
 	}
 
-	return findExecutableCommand(
-		commandName,
-		pathEnv,
-		commonDirs,
-		isExecutable,
-	);
+	return findExecutableCommand(commandName, pathEnv, commonDirs, isExecutable);
 }
 
 export function commandPathEnv(
@@ -148,7 +143,8 @@ export function ensureLoginShellPathMerged(): Promise<void> {
 	if (!mergedLoginShellPath) {
 		mergedLoginShellPath = resolveLoginShellPath().then((loginPath) => {
 			if (!loginPath) return;
-			const currentDirs = process.env.PATH?.split(delimiter).filter(Boolean) ?? [];
+			const currentDirs =
+				process.env.PATH?.split(delimiter).filter(Boolean) ?? [];
 			const loginDirs = loginPath.split(delimiter).filter(Boolean);
 			process.env.PATH = uniquePathDirs([...currentDirs, ...loginDirs]).join(
 				delimiter,

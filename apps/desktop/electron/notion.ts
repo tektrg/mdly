@@ -14,8 +14,8 @@ import type {
 } from "../src/desktopApi/types";
 import { notionMarkdownContentHash } from "../src/notion/contentHash";
 import {
-	commandPathEnv,
 	type CommandResult,
+	commandPathEnv,
 	ensureLoginShellPathMerged,
 	isExecutableFile,
 	resolveCommandPath,
@@ -224,11 +224,9 @@ export function shouldFallbackToFullNotionMarkdownUpdate(
 ): boolean {
 	const message = error instanceof Error ? error.message : String(error);
 	if (!/\bNo matches found\b/i.test(message)) return false;
-	return ![
-		previousMarkdown ?? "",
-		currentMarkdown ?? "",
-		nextMarkdown,
-	].some(hasVolatileNotionFileUrl);
+	return ![previousMarkdown ?? "", currentMarkdown ?? "", nextMarkdown].some(
+		hasVolatileNotionFileUrl,
+	);
 }
 
 type NotionMarkdownUpdatePayload =

@@ -19,12 +19,7 @@ function renderSheet(
 	const onOpenChange = vi.fn();
 	act(() => {
 		root.render(
-			<BottomSheet
-				open
-				onOpenChange={onOpenChange}
-				title="Contents"
-				{...props}
-			>
+			<BottomSheet open onOpenChange={onOpenChange} title="Contents" {...props}>
 				<p data-sheet-body>body</p>
 			</BottomSheet>,
 		);
@@ -48,9 +43,7 @@ describe("BottomSheet", () => {
 		const { unmount } = renderSheet();
 		try {
 			expect(document.body.textContent).toContain("Contents");
-			expect(
-				document.body.querySelector("[data-sheet-body]"),
-			).not.toBeNull();
+			expect(document.body.querySelector("[data-sheet-body]")).not.toBeNull();
 		} finally {
 			unmount();
 		}
@@ -70,9 +63,7 @@ describe("BottomSheet", () => {
 			act(() => {
 				handle?.click();
 			});
-			expect(
-				document.body.querySelector('[data-snap="full"]'),
-			).not.toBeNull();
+			expect(document.body.querySelector('[data-snap="full"]')).not.toBeNull();
 			expect(
 				document.body.querySelector('button[aria-label="Collapse panel"]'),
 			).not.toBeNull();
@@ -101,9 +92,7 @@ describe("BottomSheet", () => {
 	it("renders nothing when closed", () => {
 		const { unmount } = renderSheet({ open: false });
 		try {
-			expect(
-				document.body.querySelector("[data-sheet-body]"),
-			).toBeNull();
+			expect(document.body.querySelector("[data-sheet-body]")).toBeNull();
 		} finally {
 			unmount();
 		}

@@ -1,12 +1,16 @@
-import { describe, it, expect, beforeEach } from "vitest";
 import {
 	forgetPath,
 	historyRootFor,
 	recordRename,
 	resolveOrAssignDocId,
 } from "@mdly/doc-history";
-import { openThread, listThreads, type CommentStoreOptions } from "../src/commentStore.js";
+import { beforeEach, describe, expect, it } from "vitest";
 import { readCommentEvents } from "../src/commentLog.js";
+import {
+	type CommentStoreOptions,
+	listThreads,
+	openThread,
+} from "../src/commentStore.js";
 import type { TextAnchor } from "../src/types.js";
 import { createMemoryFileSystem, type MemoryFileSystem } from "./testFs.js";
 
@@ -35,7 +39,12 @@ describe("comments keyed against the real doc-history docId", () => {
 			);
 			expect(isNew).toBe(true);
 
-			const anchor: TextAnchor = { from: 0, to: 5, quote: "Hello", mode: "quote" };
+			const anchor: TextAnchor = {
+				from: 0,
+				to: 5,
+				quote: "Hello",
+				mode: "quote",
+			};
 			await openThread(fs, WORKSPACE, {
 				docId,
 				author: { kind: "human", id: "user1" },
@@ -43,7 +52,13 @@ describe("comments keyed against the real doc-history docId", () => {
 				text: "First comment",
 			});
 
-			const threads = await listThreads(fs, WORKSPACE, docId, CURRENT_FLATTENED, storeOptions);
+			const threads = await listThreads(
+				fs,
+				WORKSPACE,
+				docId,
+				CURRENT_FLATTENED,
+				storeOptions,
+			);
 			expect(threads.length).toBe(1);
 			expect(threads[0].opener.text).toBe("First comment");
 		});
@@ -60,8 +75,17 @@ describe("comments keyed against the real doc-history docId", () => {
 			const original = `${WORKSPACE}/notes/a.md`;
 			const renamed = `${WORKSPACE}/notes/b.md`;
 
-			const { id: docId } = await resolveOrAssignDocId(fs, historyRoot, original);
-			const anchor: TextAnchor = { from: 0, to: 5, quote: "Hello", mode: "quote" };
+			const { id: docId } = await resolveOrAssignDocId(
+				fs,
+				historyRoot,
+				original,
+			);
+			const anchor: TextAnchor = {
+				from: 0,
+				to: 5,
+				quote: "Hello",
+				mode: "quote",
+			};
 			await openThread(fs, WORKSPACE, {
 				docId,
 				author: { kind: "human", id: "user1" },
@@ -70,19 +94,38 @@ describe("comments keyed against the real doc-history docId", () => {
 			});
 
 			await recordRename(fs, historyRoot, original, renamed);
-			const resolvedAfterRename = await resolveOrAssignDocId(fs, historyRoot, renamed);
+			const resolvedAfterRename = await resolveOrAssignDocId(
+				fs,
+				historyRoot,
+				renamed,
+			);
 			expect(resolvedAfterRename.id).toBe(docId);
 			expect(resolvedAfterRename.isNew).toBe(false);
 
-			const threads = await listThreads(fs, WORKSPACE, docId, CURRENT_FLATTENED, storeOptions);
+			const threads = await listThreads(
+				fs,
+				WORKSPACE,
+				docId,
+				CURRENT_FLATTENED,
+				storeOptions,
+			);
 			expect(threads.length).toBe(1);
 			expect(threads[0].opener.text).toBe("Comment before rename");
 		});
 
 		it("mints a fresh docId with zero inherited threads for a new note at a deleted note's old path", async () => {
 			const path = `${WORKSPACE}/notes/a.md`;
-			const { id: originalDocId } = await resolveOrAssignDocId(fs, historyRoot, path);
-			const anchor: TextAnchor = { from: 0, to: 5, quote: "Hello", mode: "quote" };
+			const { id: originalDocId } = await resolveOrAssignDocId(
+				fs,
+				historyRoot,
+				path,
+			);
+			const anchor: TextAnchor = {
+				from: 0,
+				to: 5,
+				quote: "Hello",
+				mode: "quote",
+			};
 			await openThread(fs, WORKSPACE, {
 				docId: originalDocId,
 				author: { kind: "human", id: "user1" },
@@ -92,11 +135,21 @@ describe("comments keyed against the real doc-history docId", () => {
 
 			await forgetPath(fs, historyRoot, path);
 
-			const { id: newDocId, isNew } = await resolveOrAssignDocId(fs, historyRoot, path);
+			const { id: newDocId, isNew } = await resolveOrAssignDocId(
+				fs,
+				historyRoot,
+				path,
+			);
 			expect(isNew).toBe(true);
 			expect(newDocId).not.toBe(originalDocId);
 
-			const newThreads = await listThreads(fs, WORKSPACE, newDocId, CURRENT_FLATTENED, storeOptions);
+			const newThreads = await listThreads(
+				fs,
+				WORKSPACE,
+				newDocId,
+				CURRENT_FLATTENED,
+				storeOptions,
+			);
 			expect(newThreads.length).toBe(0);
 
 			// The old thread is untouched on disk, still readable by its old docId.

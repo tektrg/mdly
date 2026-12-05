@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { getSessionStatus } from "./api/client";
+import type { SessionStatus } from "./notion/types";
 import { ConnectScreen } from "./screens/ConnectScreen";
 import { AppShell } from "./shell/AppShell";
-import type { SessionStatus } from "./notion/types";
 
 type LoadState =
 	| { status: "loading" }

@@ -21,9 +21,9 @@ describe("bold markdown asterisk normalization", () => {
 	});
 
 	it("heals over-wrapped bold back to a single asterisk pair on round-trip", () => {
-		expect(tiptapDocToMarkdown(markdownToTiptapDoc("****isCompound()****"))).toBe(
-			"**isCompound()**",
-		);
+		expect(
+			tiptapDocToMarkdown(markdownToTiptapDoc("****isCompound()****")),
+		).toBe("**isCompound()**");
 		expect(
 			tiptapDocToMarkdown(markdownToTiptapDoc("******isCompound()******")),
 		).toBe("**isCompound()**");
@@ -96,7 +96,8 @@ describe("formatting that spans an inline code span", () => {
 	});
 
 	it("survives a bullet item, where the damage was first seen", () => {
-		const markdown = "- **Workspace root `CLAUDE.md` is a symlink** → this file";
+		const markdown =
+			"- **Workspace root `CLAUDE.md` is a symlink** → this file";
 		expect(roundTrip(markdown)).toBe(markdown);
 	});
 

@@ -56,7 +56,8 @@
 	--ring: oklch(0.72 0.012 95);
 	--radius-inner: 0.25rem;
 	--radius-popover: 0.625rem;
-	--shadow-overlay: 0 8px 24px rgb(17 24 39 / 0.1), 0 1px 3px rgb(17 24 39 / 0.08);
+	--shadow-overlay:
+		0 8px 24px rgb(17 24 39 / 0.1), 0 1px 3px rgb(17 24 39 / 0.08);
 	--font-size-content: 1.0625rem;
 	--editor-font-family:
 		ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;

@@ -63,14 +63,18 @@ describe("remoteFileSystem.listDir (the slot-listing trap)", () => {
 		const fs = fsFromRows([row(".mdly/history/index.jsonl", '{"a":1}')]);
 		const bytes = await fs.readFile(".mdly/history/index.jsonl");
 		expect(bytes ? new TextDecoder().decode(bytes) : null).toBe('{"a":1}');
-		await expect(fs.readFile(".mdly/history/missing.jsonl")).resolves.toBeNull();
+		await expect(
+			fs.readFile(".mdly/history/missing.jsonl"),
+		).resolves.toBeNull();
 		await expect(fs.exists(".mdly/history/index.jsonl")).resolves.toBe(true);
 		await expect(fs.exists(".mdly/history/missing.jsonl")).resolves.toBe(false);
 	});
 
 	it("writeFile throws and mkdirRecursive is a no-op (reads only)", async () => {
 		const fs = fsFromRows([]);
-		await expect(fs.writeFile(".mdly/comments/x.jsonl", new Uint8Array())).rejects.toThrow();
+		await expect(
+			fs.writeFile(".mdly/comments/x.jsonl", new Uint8Array()),
+		).rejects.toThrow();
 		await expect(fs.mkdirRecursive(".mdly/comments")).resolves.toBeUndefined();
 	});
 });

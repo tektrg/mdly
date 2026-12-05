@@ -47,7 +47,9 @@ function isDisabled(): boolean {
 // Overridable via env for verification (set low to force an early capture).
 function heapSnapshotThresholdMb(): number {
 	const raw = Number(process.env.HUBBLE_DESKTOP_HEAP_SNAPSHOT_MB);
-	return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_HEAP_SNAPSHOT_THRESHOLD_MB;
+	return Number.isFinite(raw) && raw > 0
+		? raw
+		: DEFAULT_HEAP_SNAPSHOT_THRESHOLD_MB;
 }
 
 function toMb(bytes: number | undefined): number | null {

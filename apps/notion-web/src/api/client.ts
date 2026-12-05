@@ -18,10 +18,7 @@ export function isNotConnected(error: unknown): boolean {
 	return error instanceof ApiError && error.status === 401;
 }
 
-async function request<T>(
-	input: string,
-	init: RequestInit = {},
-): Promise<T> {
+async function request<T>(input: string, init: RequestInit = {}): Promise<T> {
 	const response = await fetch(input, {
 		credentials: "same-origin",
 		...init,

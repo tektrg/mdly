@@ -9,7 +9,7 @@
 	 * own padding -- the rail and its hover panel stay usable. */
 	inset-inline-end: calc(
 		clamp(0.65rem, 1.6vw, 1.25rem) +
-			var(--hubble-right-panel-inline-size, 0px)
+		var(--hubble-right-panel-inline-size, 0px)
 	);
 	inline-size: 2.75rem;
 	pointer-events: auto;
@@ -195,7 +195,8 @@
 	[data-hubble-editor] .editorTableOfContents {
 		inset-block: clamp(4rem, 16vh, 7rem) clamp(4rem, 14vh, 6rem);
 		inset-inline-end: calc(
-			0.35rem + var(--hubble-right-panel-inline-size, 0px)
+			0.35rem +
+			var(--hubble-right-panel-inline-size, 0px)
 		);
 		inline-size: 2.25rem;
 	}

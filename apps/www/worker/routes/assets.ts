@@ -28,10 +28,7 @@ function oversizedFieldResponse(field: string, value: string): Response | null {
 	const bytes = utf8ByteLength(value);
 	if (bytes > MAX_FIELD_BYTES) {
 		const error = new FieldTooLargeError(field, bytes, MAX_FIELD_BYTES);
-		return json(
-			{ error: error.message, code: error.code },
-			{ status: 413 },
-		);
+		return json({ error: error.message, code: error.code }, { status: 413 });
 	}
 	return null;
 }
@@ -70,7 +67,10 @@ export async function handleGetAssets(
 	);
 	if (cursor === "invalid") {
 		return json(
-			{ error: "cursorUpdatedAt and cursorPath must be passed together and valid" },
+			{
+				error:
+					"cursorUpdatedAt and cursorPath must be passed together and valid",
+			},
 			{ status: 400 },
 		);
 	}
@@ -216,8 +216,7 @@ export async function handleSoftDeleteAsset(
 	) {
 		return json(
 			{
-				error:
-					"workspaceId, path and deviceId are required non-empty strings",
+				error: "workspaceId, path and deviceId are required non-empty strings",
 			},
 			{ status: 400 },
 		);

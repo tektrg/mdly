@@ -445,7 +445,6 @@ describe("IPC registration uniqueness", () => {
 	});
 });
 
-
 describe("quit handler", () => {
 	it("stops the writing engine helper on before-quit", async () => {
 		const mainSource = await fs.readFile(

@@ -1,10 +1,10 @@
-import { NotionHtmlBlockExtension } from "../engine/index.js";
 import {
 	type NodeViewProps,
 	NodeViewWrapper,
 	ReactNodeViewRenderer,
 } from "@tiptap/react";
 import MingcuteArrowRightLine from "~icons/mingcute/arrow-right-line";
+import { NotionHtmlBlockExtension } from "../engine/index.js";
 
 type NotionHtmlBlockViewOptions = {
 	onOpenExternalLink: (href: string) => void | Promise<void>;

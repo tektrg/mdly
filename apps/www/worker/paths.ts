@@ -51,7 +51,7 @@ const FORBIDDEN_PATH_CHARS = new RegExp(
 		"\u200E\u200F" + // bidi marks
 		"\u202A-\u202E" + // bidi embeddings/overrides
 		"\u2066-\u2069" +
-		"]"
+		"]",
 );
 
 /** True when the value contains characters forbidden in stored paths/ids. */

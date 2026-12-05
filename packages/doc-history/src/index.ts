@@ -25,12 +25,6 @@ export {
 } from "./diff/regionDiff.js";
 export type { Compressor, DocHistoryFileSystem } from "./fs.js";
 export { contentHash, textToBytes } from "./hash.js";
-export type { JsonlEntry } from "./jsonlLog.js";
-export {
-	appendJsonlLine,
-	findJsonlSiblingPaths,
-	readMergedJsonlEntries,
-} from "./jsonlLog.js";
 export type {
 	DocHistoryStore,
 	HistoryStoreOptions,
@@ -41,6 +35,12 @@ export type {
 export { createHistoryStore, historyRootFor } from "./historyStore.js";
 export type { IdGenerator } from "./ids.js";
 export { createIdGenerator, generateId } from "./ids.js";
+export type { JsonlEntry } from "./jsonlLog.js";
+export {
+	appendJsonlLine,
+	findJsonlSiblingPaths,
+	readMergedJsonlEntries,
+} from "./jsonlLog.js";
 export { isVersionableMarkdownPath } from "./markdownFilter.js";
 export type {
 	ObjectReadResult,

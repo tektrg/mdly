@@ -1,5 +1,5 @@
-import { containsForbiddenChars } from "./paths.js";
 import { RequestTooLargeError } from "./durableObject/errors.js";
+import { containsForbiddenChars } from "./paths.js";
 
 export function json(data: unknown, init: ResponseInit = {}): Response {
 	const headers = new Headers(init.headers);
@@ -35,10 +35,7 @@ export function requestTooLargeResponse(body: unknown): Response | null {
 	}
 	if (size > MAX_REQUEST_BYTES) {
 		const error = new RequestTooLargeError(size, MAX_REQUEST_BYTES);
-		return json(
-			{ error: error.message, code: error.code },
-			{ status: 413 },
-		);
+		return json({ error: error.message, code: error.code }, { status: 413 });
 	}
 	return null;
 }
