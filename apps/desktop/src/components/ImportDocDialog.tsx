@@ -1,5 +1,5 @@
 import { Button, Modal } from "@hubble.md/ui";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { desktopApi } from "../desktopApi";
 import type { ConverterStatus } from "../desktopApi/types";
 import { importDocFile, importDocUrl } from "../fileActions";
@@ -17,6 +17,7 @@ export function ImportDocDialog({
 		"idle",
 	);
 	const [url, setUrl] = useState("");
+	const urlInputId = useId();
 	const [error, setError] = useState<string | null>(null);
 
 	const refreshConverter = useCallback(async () => {
@@ -110,11 +111,15 @@ export function ImportDocDialog({
 				/>
 
 				<div className="flex flex-col gap-2">
-					<label className="text-[11px] font-medium text-muted-foreground">
+					<label
+						htmlFor={urlInputId}
+						className="text-[11px] font-medium text-muted-foreground"
+					>
 						Share link or document URL
 					</label>
 					<div className="flex gap-2">
 						<input
+							id={urlInputId}
 							className="h-8 w-full rounded-full bg-mdly-control px-2 text-xs text-foreground outline-hidden placeholder:text-muted-foreground disabled:opacity-50"
 							disabled={!ready || busy}
 							placeholder="https://…/shared-document.docx"

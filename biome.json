@@ -16,7 +16,10 @@
 			"!**/.claude/skills",
 			"!**/.astro",
 			"!**/*.tsbuildinfo",
-			"!**/convex/_generated"
+			"!**/convex/_generated",
+			"!**/.claude/workflows",
+			"!apps/desktop/public/mcpb",
+			"!apps/desktop/index.css"
 		]
 	},
 	"formatter": {

@@ -295,6 +295,7 @@ export function ThreadItem({
 			data-thread-focused={focused}
 			data-thread-state={thread.state}
 		>
+			{/* biome-ignore lint/a11y/useSemanticElements: the jump target wraps block content (badge row, body, meta divs), which is invalid inside a <button>. */}
 			<div
 				className="flex cursor-pointer flex-col gap-2 rounded-mdly-control outline-hidden focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20"
 				data-thread-jump-target

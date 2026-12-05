@@ -280,6 +280,7 @@ export function TagTreeView({
 							: renderIcon?.(row.tag.name);
 					const rowKey = row.kind === "group" ? row.id : row.tag.name;
 					return (
+						// biome-ignore lint/a11y/useAriaPropsSupportedByRole: group rows collapse inside the tags listbox (shared keyboard model with the other sidebar lists); aria-expanded is the only way to expose that state without switching the whole list to role="tree".
 						<button
 							key={rowKey}
 							type="button"

@@ -88,6 +88,7 @@ export function EditorPane({
 	}, []);
 
 	// Reset local view state when switching pages.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: draft.pageId is the reset trigger; a page switch must clear the message even when markdown and hash are equal.
 	useEffect(() => {
 		latestMarkdownRef.current = draft.markdown;
 		setDirty(comparableContentHash(draft.markdown) !== draft.syncedContentHash);

@@ -54,15 +54,18 @@ export function SearchDialog({ onSelect, onClose }: Props) {
 	return (
 		<div
 			className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/40 sm:items-start sm:p-4 sm:pt-[12vh]"
-			onClick={onClose}
+			role="dialog"
+			aria-modal="true"
+			aria-label="Search"
+			onClick={(event) => {
+				// Backdrop only: clicks inside the panel keep it open.
+				if (event.target === event.currentTarget) onClose();
+			}}
 			onKeyDown={(event) => {
 				if (event.key === "Escape") onClose();
 			}}
 		>
-			<div
-				className="flex h-full w-full flex-col overflow-hidden bg-[var(--background)] sm:h-auto sm:max-w-xl sm:rounded-xl sm:border sm:border-[var(--border)] sm:shadow-2xl"
-				onClick={(event) => event.stopPropagation()}
-			>
+			<div className="flex h-full w-full flex-col overflow-hidden bg-[var(--background)] sm:h-auto sm:max-w-xl sm:rounded-xl sm:border sm:border-[var(--border)] sm:shadow-2xl">
 				<div className="flex items-center border-b border-[var(--border)]">
 					<input
 						ref={inputRef}
