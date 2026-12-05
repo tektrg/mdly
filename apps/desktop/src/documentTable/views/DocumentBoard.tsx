@@ -1,5 +1,6 @@
 import { Button } from "@hubble.md/ui";
 import { useStoreValue } from "@simplestack/store/react";
+import { cardFields } from "../viewFields";
 import {
 	type DragEvent,
 	type KeyboardEvent,
@@ -567,7 +568,7 @@ export function DocumentBoard({
 	);
 	const cardProperties = useMemo(
 		() =>
-			(boardSettings.cardProperties ?? propertyColumns).filter(
+			cardFields(boardSettings, propertyColumns).fields.filter(
 				(id) => id !== field?.id && fieldById.has(id),
 			),
 		[boardSettings.cardProperties, propertyColumns, field, fieldById],

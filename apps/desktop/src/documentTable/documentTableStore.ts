@@ -1,6 +1,7 @@
 import { store } from "@simplestack/store";
 import type { ViewNameResult } from "@tektrg/table-core";
 import { workspacePathStore, workspaceStore } from "../store/state";
+import { cardFields, toggleField } from "./viewFields";
 import {
 	type ColumnOrderKey,
 	columnOrderEdit,
@@ -374,14 +375,15 @@ export function setPropertyGroupBy(fieldId: DocumentGroupBy | null) {
  */
 export function togglePropertyColumn(fieldId: PropertyFieldId) {
 	const layout = getCurrentViewLayout();
-	if (layout.viewType === "board" && layout.board.cardProperties !== null) {
-		const cards = layout.board.cardProperties;
+	const cards =
+		layout.viewType === "board"
+			? cardFields(layout.board, getCurrentPropertyColumns())
+			: null;
+	if (cards?.source === "own") {
 		editCurrentView({
 			board: {
 				...layout.board,
-				cardProperties: cards.includes(fieldId)
-					? cards.filter((id) => id !== fieldId)
-					: [...cards, fieldId],
+				cardProperties: toggleField(cards.fields, fieldId),
 			},
 		});
 		return;

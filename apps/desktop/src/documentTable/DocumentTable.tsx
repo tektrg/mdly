@@ -1,4 +1,5 @@
 import { Button } from "@hubble.md/ui";
+import { cardFields } from "./viewFields";
 import {
 	type ComponentProps,
 	type DragEvent,
@@ -606,7 +607,7 @@ export function DocumentTable({
 	// On a board with its own card list, "Add property" toggles that list.
 	const addMenuChecked =
 		layout.viewType === "board"
-			? (layout.board.cardProperties ?? propertyColumns)
+			? cardFields(layout.board, propertyColumns).fields
 			: propertyColumns;
 	const addColumnFields = addColumnMenuFields(
 		propertyFields,
