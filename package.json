@@ -11,7 +11,7 @@
 	},
 	"bugs": "https://github.com/tektrg/mdly/issues",
 	"scripts": {
-		"check": "biome check . && node scripts/ui-consistency/check.mjs && node --test scripts/ui-consistency/check.test.mjs",
+		"check": "node scripts/ui-consistency/check.mjs && node --test scripts/ui-consistency/check.test.mjs && biome check .",
 		"check:fix": "biome check . --write",
 		"test": "pnpm -r --if-present test",
 		"typecheck": "pnpm -r --if-present typecheck",

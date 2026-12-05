@@ -105,7 +105,8 @@ export const RULES = {
 				for (const m of line.matchAll(
 					/(?<![\w-])(margin|padding|gap|row-gap|column-gap)(-[a-z-]+)?\s*:\s*([^;{}]+)/g,
 				))
-					if (!m[3].includes("var(") && offScalePx(m[3])) hits.push(m[0].trim());
+					if (!m[3].includes("var(") && offScalePx(m[3]))
+						hits.push(m[0].trim());
 			} else {
 				for (const m of line.matchAll(
 					/(?<![\w-])-?(p[xytrblse]?|pb[se]|m[xytrblse]?|mb[se]|gap(-[xy])?|space-[xy])-\[(-?\d*\.?\d+)(px|rem)\]/g,
@@ -147,7 +148,8 @@ export const RULES = {
 	},
 };
 
-const ALLOW = /ui-lint-allow ([a-z-]+):\s*\S.*\(until (\d{4}-\d{2}-\d{2}), approved: [^)\s][^)]*\)/;
+const ALLOW =
+	/ui-lint-allow ([a-z-]+):\s*\S.*\(until (\d{4}-\d{2}-\d{2}), approved: [^)\s][^)]*\)/;
 
 function allowed(lines, i, rule, today) {
 	for (const line of [lines[i], lines[i - 1] ?? ""]) {
@@ -158,11 +160,16 @@ function allowed(lines, i, rule, today) {
 }
 
 /** Violations in one file: [{ rule, line, snippet }]. */
-export function scanSource(file, text, today = new Date().toISOString().slice(0, 10)) {
+export function scanSource(
+	file,
+	text,
+	today = new Date().toISOString().slice(0, 10),
+) {
 	const lines = text.split("\n");
 	const out = [];
 	const push = (rule, i, snippet) => {
-		if (!allowed(lines, i, rule, today)) out.push({ rule, line: i + 1, snippet });
+		if (!allowed(lines, i, rule, today))
+			out.push({ rule, line: i + 1, snippet });
 	};
 	lines.forEach((line, i) => {
 		for (const [rule, def] of Object.entries(RULES))
@@ -186,7 +193,9 @@ export function scanSource(file, text, today = new Date().toISOString().slice(0,
 			pending += " ";
 			const m = line.match(/view-transition-name\s*:\s*([\w-]+)/);
 			if (m && m[1] !== "none") {
-				const scoped = selectors.some((s) => s.includes("[data-layout-transition]"));
+				const scoped = selectors.some((s) =>
+					s.includes("[data-layout-transition]"),
+				);
 				if (!scoped) push("vt-permanent", i, m[0]);
 			}
 		});
@@ -227,10 +236,14 @@ export function scanReorderTwins(files, read) {
 }
 
 function listFiles() {
-	return execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", ...SCOPES], {
-		cwd: ROOT,
-		encoding: "utf8",
-	})
+	return execFileSync(
+		"git",
+		["ls-files", "--cached", "--others", "--exclude-standard", ...SCOPES],
+		{
+			cwd: ROOT,
+			encoding: "utf8",
+		},
+	)
 		.split("\n")
 		.filter((f) => f && SOURCE.test(f) && !SKIP.test(f));
 }
@@ -259,9 +272,15 @@ function main() {
 	}
 	const twinErrors = scanReorderTwins(files, read);
 	if (update) {
-		const sorted = Object.fromEntries(Object.keys(counts).sort().map((k) => [k, counts[k]]));
+		const sorted = Object.fromEntries(
+			Object.keys(counts)
+				.sort()
+				.map((k) => [k, counts[k]]),
+		);
 		writeFileSync(BASELINE, `${JSON.stringify(sorted, null, "\t")}\n`);
-		console.log(`ui-consistency: baseline written (${Object.keys(sorted).length} files)`);
+		console.log(
+			`ui-consistency: baseline written (${Object.keys(sorted).length} files)`,
+		);
 	}
 	const baseline = JSON.parse(readFileSync(BASELINE, "utf8"));
 	let failed = false;
@@ -271,7 +290,9 @@ function main() {
 			if (n <= allowedN) continue;
 			failed = true;
 			const def = RULES[rule];
-			console.error(`\n✗ ${file}: ${n - allowedN} new ${def.why} (${rule}; baseline ${allowedN})`);
+			console.error(
+				`\n✗ ${file}: ${n - allowedN} new ${def.why} (${rule}; baseline ${allowedN})`,
+			);
 			for (const h of byFile[file].filter((h) => h.rule === rule))
 				console.error(`    ${file}:${h.line}  ${h.snippet}`);
 			console.error(`  → ${def.fix}`);
@@ -287,7 +308,7 @@ function main() {
 			if ((counts[file]?.[rule] ?? 0) < n) lower += 1;
 	if (failed) {
 		console.error(
-			"\nui-consistency: FAILED. Rules: hubble-source/AGENTS.md \"UI consistency\". Never raise baseline.json to pass.",
+			'\nui-consistency: FAILED. Rules: hubble-source/AGENTS.md "UI consistency". Never raise baseline.json to pass.',
 		);
 		process.exit(1);
 	}
@@ -296,4 +317,5 @@ function main() {
 	);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1])
+	main();

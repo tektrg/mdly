@@ -1,7 +1,6 @@
 import { store } from "@simplestack/store";
 import type { ViewNameResult } from "@tektrg/table-core";
 import { workspacePathStore, workspaceStore } from "../store/state";
-import { cardFields, toggleField } from "./viewFields";
 import {
 	type ColumnOrderKey,
 	columnOrderEdit,
@@ -53,6 +52,7 @@ import {
 } from "./properties/documentViews";
 import type { PropertyFieldId } from "./properties/propertyFields";
 import { isSavedViewIconName } from "./savedViewIcons";
+import { cardFields, toggleField } from "./viewFields";
 
 /**
  * The session's document-table view (filter text, grouping, mode). Sort is not

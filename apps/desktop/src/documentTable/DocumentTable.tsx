@@ -1,5 +1,4 @@
 import { Button } from "@hubble.md/ui";
-import { cardFields } from "./viewFields";
 import {
 	type ComponentProps,
 	type DragEvent,
@@ -68,6 +67,7 @@ import {
 	useCurrentDocumentView,
 	useWorkspaceFolderPaths,
 } from "./useDocumentTableRows";
+import { cardFields } from "./viewFields";
 import { DocumentBoard } from "./views/DocumentBoard";
 import { DocumentCalendar } from "./views/DocumentCalendar";
 import { ViewTypeSwitcher } from "./views/ViewTypeSwitcher";

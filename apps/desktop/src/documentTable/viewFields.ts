@@ -27,10 +27,7 @@ export function cardFields(
 }
 
 /** Toggle one id in a list: removed when present, appended otherwise. */
-export function toggleField<T extends string>(
-	list: readonly T[],
-	id: T,
-): T[] {
+export function toggleField<T extends string>(list: readonly T[], id: T): T[] {
 	return list.includes(id)
 		? list.filter((entry) => entry !== id)
 		: [...list, id];

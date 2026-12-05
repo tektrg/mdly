@@ -1,6 +1,5 @@
 import { Button } from "@hubble.md/ui";
 import { useStoreValue } from "@simplestack/store/react";
-import { cardFields } from "../viewFields";
 import {
 	type DragEvent,
 	type KeyboardEvent,
@@ -43,6 +42,7 @@ import type {
 	PropertyFieldId,
 } from "../properties/propertyFields";
 import { propertyScanStore } from "../properties/propertyScanStore";
+import { cardFields } from "../viewFields";
 import { BoardCard, type BoardCardActions, CardMenuItems } from "./BoardCard";
 import { type BoardDialogState, BoardDialogs } from "./BoardDialogs";
 import {
@@ -571,7 +571,7 @@ export function DocumentBoard({
 			cardFields(boardSettings, propertyColumns).fields.filter(
 				(id) => id !== field?.id && fieldById.has(id),
 			),
-		[boardSettings.cardProperties, propertyColumns, field, fieldById],
+		[boardSettings, propertyColumns, field, fieldById],
 	);
 	const titleOf = useCallback(
 		(row: DocumentTableRow) => resolveCardTitle(row, headingByPath[row.path]),
