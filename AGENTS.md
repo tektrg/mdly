@@ -64,3 +64,17 @@ delivery by prefixing its `status.md` Stage with `DONE —` and re-running the s
 
 Known limitation: verification for anything UI-visible in the Electron desktop app is a manual
 dev-app pass, not an automated check — there is no e2e harness in this repo.
+## UI consistency
+
+**The user's arrangement is the only arrangement; every surface derives from it. Chrome appears on intent (hover, selection, ⋯), never by default. Every drag has a keyboard or menu twin.**
+
+`pnpm check` runs `scripts/ui-consistency/check.mjs` (+ its tests, which replay the past mistakes). It fails only when a change ADDS a violation; old ones sit in `scripts/ui-consistency/baseline.json`, which may only go down (`--update` after fixing some). Exception on the line: `ui-lint-allow <rule>: <reason> (until YYYY-MM-DD, approved: <human>)`.
+
+| Rule | Past mistake | Enforced by |
+| --- | --- | --- |
+| Fields + order come from the view: table/condensed rows = `getCurrentColumnOrder()`, board cards = `cardFields()` (`documentTable/viewFields.ts`; own list only when `source: "own"`) | condensed rows hard-coded date/folder/tags (8876d02); built-ins and properties couldn't mix (3c15b40); board "Add property" edited the table list (3f3a5ad) | architecture (one derivation) + type (`CardFields`) + lint `arrangement` (`cardProperties ??` or `.includes("folder")` in a surface) + test `viewFields.test.ts` |
+| Spacing from the scale: Tailwind 4px steps, or `var(--space-N)` in CSS (`packages/ui/src/theme.css`) | 6px board gap, 8px comment gaps, icon min sizes fixed one spot at a time (e59cf81, dec817b) | lint `space-raw` (arbitrary `gap-[7px]`, `[padding-inline:6px]`, raw px margin/padding/gap in CSS) |
+| Stacking by named layer: `--z-raised/sticky/chrome/overlay/panel/menu/toast` (`z-(--z-menu)`) | menu drawn under the Comments panel (b33d805) | lint `z-raw` |
+| `view-transition-name` only under `:root[data-layout-transition]` | permanent name made the pane a backdrop root, chip blur died (d5ff945) | lint `vt-permanent` |
+| A drag reorder ships with Move up/down/left/right + Alt+Arrow via `stepTarget()` / `moveInColumnOrder()` | view icon drag and column drag got twins later (17a5e8f, 6da0e99) | lint: files using `useViewReorderDrag`/`resolveColumnDrop`/`dropBeforeAt` must be registered in `REORDER_TWINS` with a twin file calling those helpers |
+| Chrome on intent (info chips, Raw diff button hidden until hover/selection/⋯) | 81901fa, external-review chip | prose only (judgment) |
