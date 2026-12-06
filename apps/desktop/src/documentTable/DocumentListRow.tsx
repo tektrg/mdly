@@ -184,14 +184,18 @@ type DocumentListRowProps = {
 function PropertyCell({
 	fieldId,
 	row,
+	colIndex,
 }: {
 	fieldId: PropertyFieldId;
 	row: DocumentTableRow;
+	/** 1-based column, matching the header's `aria-colindex`. */
+	colIndex: number;
 }) {
 	const text = formatPropertyValue(row.properties?.[fieldId], fieldId);
 	return (
 		<span
 			role="gridcell"
+			aria-colindex={colIndex}
 			tabIndex={-1}
 			data-property-cell={fieldId}
 			className={cn(secondaryTextClass(row.isActive), "tabular-nums")}
@@ -206,16 +210,20 @@ function TableCell({
 	column,
 	row,
 	isActive,
+	colIndex,
 }: {
 	column: DocumentTableColumn;
 	row: DocumentTableRow;
 	isActive: boolean;
+	/** 1-based column, matching the header's `aria-colindex`. */
+	colIndex: number;
 }) {
 	if (column === "modified" || column === "created") {
 		const timestamp = column === "modified" ? row.modifiedAt : row.createdAt;
 		return (
 			<span
 				role="gridcell"
+				aria-colindex={colIndex}
 				tabIndex={-1}
 				data-flip-id={flipId(row, column)}
 				className={cn(secondaryTextClass(isActive), "tabular-nums")}
@@ -229,6 +237,7 @@ function TableCell({
 		return (
 			<span
 				role="gridcell"
+				aria-colindex={colIndex}
 				tabIndex={-1}
 				data-flip-id={flipId(row, column)}
 				className={secondaryTextClass(isActive)}
@@ -243,6 +252,7 @@ function TableCell({
 	return (
 		<span
 			role="gridcell"
+			aria-colindex={colIndex}
 			tabIndex={-1}
 			data-flip-id={flipId(row, "name")}
 			title={row.path}
@@ -471,16 +481,22 @@ export function DocumentListRow({
 					style={gridStyle}
 					className={DOCUMENT_TABLE_GRID_TEMPLATE}
 				>
-					{(tableColumns ?? columns).map((column) =>
+					{(tableColumns ?? columns).map((column, i) =>
 						isBuiltinTableColumn(column) ? (
 							<TableCell
 								key={column}
 								column={column}
 								row={row}
 								isActive={row.isActive}
+								colIndex={i + 1}
 							/>
 						) : (
-							<PropertyCell key={column} fieldId={column} row={row} />
+							<PropertyCell
+								key={column}
+								fieldId={column}
+								row={row}
+								colIndex={i + 1}
+							/>
 						),
 					)}
 				</span>

@@ -3,6 +3,7 @@ import { useStoreValue } from "@simplestack/store/react";
 import {
 	type KeyboardEvent as ReactKeyboardEvent,
 	type ReactNode,
+	type UIEvent,
 	useCallback,
 	useDeferredValue,
 	useEffect,
@@ -558,16 +559,11 @@ export function DocumentRowList({
 	// have clamped it to the new (shorter) content by this layout effect.
 	const lastScrollTopRef = useRef(0);
 	const lastRowHeightRef = useRef(rowHeight);
-	useEffect(() => {
-		const scrollEl = scrollRef.current;
-		if (!scrollEl) return;
-		const onScroll = () => {
-			lastScrollTopRef.current = scrollEl.scrollTop;
-		};
-		onScroll();
-		scrollEl.addEventListener("scroll", onScroll, { passive: true });
-		return () => scrollEl.removeEventListener("scroll", onScroll);
-	});
+	// React's onScroll on the rows scroller: one stable handler, no listener
+	// re-added per render.
+	const trackScrollTop = useCallback((event: UIEvent<HTMLDivElement>) => {
+		lastScrollTopRef.current = event.currentTarget.scrollTop;
+	}, []);
 	useLayoutEffect(() => {
 		const from = lastRowHeightRef.current;
 		lastRowHeightRef.current = rowHeight;
@@ -812,6 +808,7 @@ export function DocumentRowList({
 			role="rowgroup"
 			data-table-body
 			className={scrollClassName}
+			onScroll={trackScrollTop}
 		>
 			<div
 				role="presentation"

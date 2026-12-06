@@ -10,6 +10,8 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com).
 ### Added
 
 ### Changed
+- The list's Shape is now saved per view; a Shape you locked before this update resets to Auto once
+- A locked Card, List or Table shape keeps its width and scrolls sideways in a narrow list instead of squeezing
 
 ### Fixed
 - New task-list items created with Enter now start unchecked

@@ -24,6 +24,7 @@ import {
 	columnsForTier,
 	NAV_TABLE_MIN_WIDTH,
 	type NavDensityTier,
+	navLockedMinWidth,
 } from "./navDensity";
 import { PEEK_LIST_DEFAULT_WIDTH } from "./peekListWidth";
 import { usePropertyScanStatus } from "./properties/usePropertyModel";
@@ -55,8 +56,9 @@ export type DocumentNarrowListProps = {
 /**
  * Narrowest the grid rows (and their header track) get under a LOCKED Table
  * shape; a narrower list scrolls sideways instead of squeezing the columns.
+ * Same shared rule as every locked tier (`navLockedMinWidth`).
  */
-export const LOCKED_TABLE_MIN_INLINE_SIZE = NAV_TABLE_MIN_WIDTH - 40;
+export const LOCKED_TABLE_MIN_INLINE_SIZE = navLockedMinWidth("table");
 
 /**
  * Column labels over the grid rows. Marked `data-flip-enter` so the kit's
@@ -93,10 +95,11 @@ function NarrowGridHeader({
 					"mx-1 h-7 [padding-inline:var(--row-pad-inline)]",
 				)}
 			>
-				{columns.map((column) => (
+				{columns.map((column, i) => (
 					<div
 						key={column}
 						role="columnheader"
+						aria-colindex={i + 1}
 						tabIndex={-1}
 						className="flex min-w-0 items-center gap-1 text-[11px] uppercase text-muted-foreground"
 					>
@@ -208,9 +211,15 @@ export function DocumentNarrowList({
 	// render); the layout follows the shared tier: Table = one-line grid cells
 	// under column labels (table-core `resolveListDensity`, layout "row").
 	useResponsiveRowLayout(ownRef, NAV_TABLE_MIN_WIDTH);
-	const isGrid = navTier === "table" && showSecondary;
-	const gridMinInlineSize =
-		isGrid && navTierLocked ? LOCKED_TABLE_MIN_INLINE_SIZE : undefined;
+	// A locked Table is always the grid: the user asked for columns, so the
+	// secondary-info switch never silently turns it back into stacked rows.
+	const isGrid = navTier === "table" && (navTierLocked || showSecondary);
+	// Every locked tier keeps its own rung's width and scrolls sideways below
+	// it (table-core `minWidth`); auto fits the list.
+	const lockedMinInlineSize = navTierLocked
+		? navLockedMinWidth(navTier) || undefined
+		: undefined;
+	const gridMinInlineSize = isGrid ? lockedMinInlineSize : undefined;
 	const headerSync = useHeaderScrollSync();
 	// Every R9 tier crossing (rail <-> list <-> card <-> table) re-renders the
 	// rows anyway; FLIP across it in the same motion as the grid switch.
@@ -219,6 +228,7 @@ export function DocumentNarrowList({
 	const { propertyFields, layout, propertyColumns } = useCurrentDocumentView();
 	const scanStatus = usePropertyScanStatus();
 	const isBoard = layout.viewType === "board";
+	const gridColumnCount = useDocumentTableLayout().columns.length;
 	return (
 		<div
 			ref={setListElement}
@@ -265,6 +275,7 @@ export function DocumentNarrowList({
 					role="grid"
 					aria-label="Documents"
 					aria-rowcount={isGrid ? rows.length + 1 : rows.length}
+					aria-colcount={isGrid ? gridColumnCount : undefined}
 					className="flex min-h-0 flex-1 flex-col px-2 pb-2"
 				>
 					<div className="shrink-0 px-1">
@@ -280,7 +291,7 @@ export function DocumentNarrowList({
 						rows={rows}
 						density="list"
 						gridCells={isGrid}
-						contentMinInlineSize={gridMinInlineSize}
+						contentMinInlineSize={lockedMinInlineSize}
 						scrollerRef={isGrid ? headerSync.setBody : undefined}
 						hideSecondary={!showSecondary}
 						navTier={navTier}

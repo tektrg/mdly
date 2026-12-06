@@ -24,7 +24,7 @@ import type { DocumentTableRow } from "../documentTable/documentTableView";
 import {
 	clampPeekListWidth,
 	type NavDensityTier,
-	resolveNavDensity,
+	resolvePeekNavDensity,
 } from "../documentTable/navDensity";
 import { PeekListDivider } from "../documentTable/PeekListDivider";
 import {
@@ -260,14 +260,15 @@ export function MainPanel({
 		availableWidth: peekAvailableWidth,
 		desiredWidth: peekDesiredWidth,
 	});
-	// R9 reads the MEASURED list, falling back to the clamped desire before
-	// the observers have fired (or where there is no layout at all).
-	const peekDensity = resolveNavDensity({
-		width: listWidth > 0 ? listWidth : clampedPeekWidth,
+	// R9 reads the MEASURED list only; before the observers fire it keeps the
+	// previous tier (else List) and never records a guessed tier.
+	const peek = resolvePeekNavDensity({
+		measuredWidth: listWidth,
 		previous: previousTierRef.current,
 		mode: listDensity,
 	});
-	if (!peekDensity.locked) previousTierRef.current = peekDensity.tier;
+	previousTierRef.current = peek.previous;
+	const peekDensity = peek.density;
 	const peekTier = peekDensity.tier;
 
 	return (

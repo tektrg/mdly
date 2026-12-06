@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+
+import { getAllByRole, getByRole, within } from "@testing-library/dom";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -137,6 +139,45 @@ describe("DocumentNarrowList stacked -> grid switch", () => {
 			body.dispatchEvent(new Event("scroll"));
 		});
 		expect(track.style.transform).toBe(`translateX(${-body.scrollLeft}px)`);
+	});
+
+	it.each([
+		["card", 400],
+		["list", 260],
+	] as const)("a locked %s keeps its own min width and scrolls sideways", (tier, min) => {
+		render(tier, true);
+		expect(list()?.dataset.rowLayout).toBe("stacked");
+		const body = container.querySelector<HTMLElement>("[data-table-body]");
+		const content = body?.firstElementChild as HTMLElement | null;
+		expect(content?.style.minInlineSize).toBe(`${min}px`);
+	});
+
+	it("an auto Card sets no minimum", () => {
+		render("card");
+		const body = container.querySelector<HTMLElement>("[data-table-body]");
+		const content = body?.firstElementChild as HTMLElement | null;
+		expect(content?.style.minInlineSize).toBe("");
+	});
+
+	it("locked Table: header and row cells are one accessible grid", () => {
+		render("table", true);
+		const grid = getByRole(container, "grid", { name: "Documents" });
+		const headers = getAllByRole(grid, "columnheader");
+		expect(headers.length).toBeGreaterThan(1);
+		expect(grid.getAttribute("aria-colcount")).toBe(String(headers.length));
+		const rows = getAllByRole(grid, "row").filter(
+			(row) => within(row).queryAllByRole("gridcell").length > 0,
+		);
+		expect(rows.length).toBeGreaterThan(0);
+		for (const row of rows) {
+			const cells = within(row).getAllByRole("gridcell");
+			expect(cells.length).toBe(headers.length);
+			cells.forEach((cell, i) => {
+				const header = headers[i] as HTMLElement;
+				expect(cell.getAttribute("aria-colindex")).toBe(String(i + 1));
+				expect(header.getAttribute("aria-colindex")).toBe(String(i + 1));
+			});
+		}
 	});
 
 	it("an auto Table sets no minimum (fits the list)", () => {

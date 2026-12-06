@@ -13,7 +13,9 @@ import {
 	NAV_TABLE_MIN_WIDTH,
 	navDetailLimit,
 	navIndentRem,
+	navLockedMinWidth,
 	resolveNavDensity,
+	resolvePeekNavDensity,
 } from "./navDensity";
 
 describe("resolveNavDensity (R9 on table-core's shared list-density rule)", () => {
@@ -184,5 +186,51 @@ describe("clampPeekListWidth (R13, EC-28..EC-31, EC-69)", () => {
 		expect(split.outcome).toBe("clamped");
 		expect(split.listWidth).toBe(NAV_RAIL_MIN_WIDTH);
 		expect(split.documentWidth).toBe(PEEK_DOCUMENT_MIN_WIDTH);
+	});
+});
+
+describe("navLockedMinWidth (locked tiers never squeeze below their rung)", () => {
+	it("each locked tier keeps its own threshold; Table uses MDLY's 440", () => {
+		expect(navLockedMinWidth("card")).toBe(400);
+		expect(navLockedMinWidth("list")).toBe(260);
+		expect(navLockedMinWidth("table")).toBe(NAV_TABLE_MIN_WIDTH);
+		expect(navLockedMinWidth("rail")).toBe(0);
+	});
+	it("matches the shared rule's minWidth on a locked result", () => {
+		expect(resolveNavDensity({ width: 100, mode: "card" }).minWidth).toBe(400);
+		expect(resolveNavDensity({ width: 100 }).minWidth).toBe(0);
+	});
+});
+
+describe("resolvePeekNavDensity (unmeasured width)", () => {
+	it("unmeasured (0) keeps the previous tier and does not change it", () => {
+		const out = resolvePeekNavDensity({ measuredWidth: 0, previous: "table" });
+		expect(out.density.tier).toBe("table");
+		expect(out.previous).toBe("table");
+	});
+	it("unmeasured with no previous = list, and previous stays unset", () => {
+		const out = resolvePeekNavDensity({
+			measuredWidth: 0,
+			previous: undefined,
+		});
+		expect(out.density.tier).toBe("list");
+		expect(out.previous).toBeUndefined();
+	});
+	it("a measured width records the auto tier", () => {
+		const out = resolvePeekNavDensity({
+			measuredWidth: 420,
+			previous: undefined,
+		});
+		expect(out.density.tier).toBe("card");
+		expect(out.previous).toBe("card");
+	});
+	it("a locked tier never overwrites the auto history", () => {
+		const out = resolvePeekNavDensity({
+			measuredWidth: 100,
+			previous: "list",
+			mode: "table",
+		});
+		expect(out.density.tier).toBe("table");
+		expect(out.previous).toBe("list");
 	});
 });

@@ -60,6 +60,41 @@ export function resolveNavDensity({
 	});
 }
 
+/**
+ * Min width the rows keep under a LOCKED tier (shared rule's `minWidth`): Card
+ * 400, List 260, Table {@link NAV_TABLE_MIN_WIDTH}, Rail 0. Below it the list
+ * scrolls sideways instead of squeezing.
+ */
+export function navLockedMinWidth(tier: NavDensityTier): number {
+	return resolveNavDensity({ width: -1, mode: tier }).minWidth;
+}
+
+/**
+ * The peek list's tier from its MEASURED width plus the auto history to keep.
+ * Unmeasured (<= 0) = previous tier else List (shared rule), and the history
+ * is never written from a guess; a locked tier never writes it either.
+ */
+export function resolvePeekNavDensity({
+	measuredWidth,
+	previous,
+	mode,
+}: {
+	measuredWidth: number;
+	previous?: NavDensityTier;
+	mode?: NavDensityMode;
+}): { density: ListDensityResult; previous?: NavDensityTier } {
+	const measured = Number.isFinite(measuredWidth) && measuredWidth > 0;
+	const density = resolveNavDensity({
+		width: measured ? measuredWidth : -1,
+		previous,
+		mode,
+	});
+	return {
+		density,
+		previous: measured && !density.locked ? density.tier : previous,
+	};
+}
+
 /** R9: the tier for a measured CONTAINER width, no history, no lock. */
 export function densityTier(containerWidth: number): NavDensityTier {
 	return resolveNavDensity({ width: Math.max(0, containerWidth) }).tier;
