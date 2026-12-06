@@ -28,3 +28,4 @@ dist-ssr
 native/build
 # bundled mdly CLI (scripts/bundle-cli.mjs)
 .cli-bundle
+.plugin-bundle

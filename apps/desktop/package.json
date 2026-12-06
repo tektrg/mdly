@@ -18,8 +18,8 @@
 		"dev:debug": "HUBBLE_DESKTOP_ENABLE_CDP=1 node scripts/dev.mjs",
 		"build": "node scripts/build-writing-helper.mjs && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit && electron-vite build && node scripts/check-bundled-deps.mjs",
 		"typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit",
-		"bundle": "pnpm build && node scripts/bundle-cli.mjs && electron-builder --mac --arm64",
-		"bundle:publish": "pnpm build && node scripts/bundle-cli.mjs && electron-builder --mac --arm64 --publish always",
+		"bundle": "pnpm build && node scripts/bundle-cli.mjs && node scripts/stage-first-party-plugins.mjs && electron-builder --mac --arm64",
+		"bundle:publish": "pnpm build && node scripts/bundle-cli.mjs && node scripts/stage-first-party-plugins.mjs && electron-builder --mac --arm64 --publish always",
 		"preview": "vite preview",
 		"sync:playground": "node scripts/sync-playground.mjs",
 		"test": "vitest run"
@@ -35,6 +35,7 @@
 		"@mdly/cloudflare-client": "workspace:*",
 		"@mdly/doc-comments": "workspace:*",
 		"@mdly/doc-history": "workspace:*",
+		"@mdly/plugin-host": "workspace:*",
 		"@mdly/workspace-kit": "workspace:*",
 		"@modelcontextprotocol/sdk": "^1.27.1",
 		"@simplestack/store": "^0.7.5",
@@ -142,6 +143,13 @@
 			{
 				"from": ".cli-bundle",
 				"to": "cli",
+				"filter": [
+					"**/*"
+				]
+			},
+			{
+				"from": ".plugin-bundle",
+				"to": "plugins",
 				"filter": [
 					"**/*"
 				]

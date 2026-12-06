@@ -6,6 +6,7 @@ import path from "node:path";
 import hubbleRuntime from "@hubble.md/runtime/global.js?raw";
 import htmlAppTheme from "@hubble.md/runtime/html-app-theme.css?raw";
 import { createMacKeychainCredentialStore } from "@mdly/cloudflare-client/keychain";
+import { installFirstPartyPlugins, PluginHost } from "@mdly/plugin-host";
 import { parseFilesScope } from "@mdly/workspace-kit/file-discovery";
 import tailwindRuntime from "@tailwindcss/browser?raw";
 import alpineRuntime from "alpinejs/dist/cdn.min.js?raw";
@@ -52,8 +53,8 @@ import {
 	resolveHookTarget,
 	sendEditsToAgent,
 } from "./agentHookWiring";
-import type { AgentToolContext } from "./agentToolContract";
-import { AGENT_TOOL_DESCRIPTORS, AGENT_TOOLS } from "./agentTools";
+import { type AgentToolContext, toDescriptor } from "./agentToolContract";
+import { AGENT_TOOLS } from "./agentTools";
 import {
 	approvePendingFolder,
 	type CloudSyncWiringDeps,
@@ -130,6 +131,11 @@ import {
 	setNotionAccount,
 	updateNotionPageMarkdown,
 } from "./notion";
+import {
+	createAgentToolSource,
+	PLUGIN_APP_NAME,
+	resolveFirstPartyPluginsDir,
+} from "./pluginHostWiring";
 import {
 	isMarkdownPath,
 	notifyPropertyChanges,
@@ -828,6 +834,10 @@ function broadcastToRenderers(channel: string, ...args: unknown[]) {
 /** The note the human currently has open, pushed by the renderer. Lets a tool default its `path` to what the user is looking at, and lets every read tell the agent where the user's attention is. */
 let agentOpenDocumentPath: string | null = null;
 let agentMcpServer: RunningAgentMcpServer | null = null;
+/** The theindie plugin host: plugins' tools join the one tool table below, their screens show in the sidebar. */
+const pluginHost = new PluginHost({ app: PLUGIN_APP_NAME });
+/** Built-in tools plus the enabled plugins' tools, re-read per request (consent can change any time). */
+const getAgentTools = createAgentToolSource(pluginHost, AGENT_TOOLS);
 let agentAccessTokenPromise: Promise<string> | null = null;
 /**
  * Resolved once at startup so `agentToolContext()` can stay synchronous —
@@ -919,6 +929,61 @@ const writingEngineHost = createWritingEngineHost({
 		}),
 });
 
+/** What Settings > Plugins shows: every installed plugin with its consent state and last run. */
+async function listPluginSummaries() {
+	const [plugins, runs] = await Promise.all([
+		pluginHost.list(),
+		pluginHost.lastRuns(),
+	]);
+	return plugins.map((plugin) => {
+		const last = runs[plugin.id];
+		return {
+			id: plugin.id,
+			name: plugin.manifest?.name ?? plugin.id,
+			description: plugin.manifest?.description ?? null,
+			permissions: plugin.manifest?.permissions ?? [],
+			enabled: plugin.enabled,
+			manifestChanged: plugin.manifestChanged,
+			error: plugin.error ?? null,
+			toolCount: plugin.manifest?.contributes?.tools?.length ?? 0,
+			screenTitles: (plugin.manifest?.contributes?.sidebar ?? []).map(
+				(screen) => screen.title,
+			),
+			lastRun: last
+				? {
+						at: last.at,
+						status: last.status,
+						event: last.event,
+						durationMs: last.durationMs,
+						error: last.error ?? null,
+					}
+				: null,
+		};
+	});
+}
+
+/** Launch: install/refresh the first-party plugins (same rules as File Views). Never blocks or fails startup. */
+async function installFirstPartyPluginsAtLaunch(): Promise<void> {
+	try {
+		const dir = resolveFirstPartyPluginsDir({
+			packaged: app.isPackaged,
+			resourcesPath: process.resourcesPath,
+			appPath: app.getAppPath(),
+			env: process.env,
+		});
+		if (!dir) return;
+		const report = await installFirstPartyPlugins(pluginHost, dir);
+		for (const failure of report.failed) {
+			console.error(`[plugins] ${failure.id}: ${failure.error}`);
+		}
+		if (report.changed.length > 0) {
+			broadcastToRenderers("desktop:plugins-changed");
+		}
+	} catch (error) {
+		console.error("[plugins] first-party install failed", error);
+	}
+}
+
 async function isAgentAccessEnabled(): Promise<boolean> {
 	return readAgentAccessEnabled(app.getPath("userData"));
 }
@@ -929,7 +994,7 @@ async function startAgentMcpServerIfEnabled(): Promise<void> {
 	if (!(await isAgentAccessEnabled())) return;
 	try {
 		agentMcpServer = await startAgentMcpServer({
-			tools: AGENT_TOOLS,
+			tools: getAgentTools,
 			getContext: agentToolContext,
 			token: await getAgentAccessToken(),
 			appVersion: app.getVersion(),
@@ -2366,7 +2431,7 @@ function registerIpc() {
 	// `AGENT_TOOLS` array directly. One tool table, two transports.
 	ipcMain.handle("desktop:agent-list-tools", async () => {
 		if (!(await isAgentAccessEnabled())) return [];
-		return AGENT_TOOL_DESCRIPTORS;
+		return (await getAgentTools()).map(toDescriptor);
 	});
 
 	ipcMain.handle("desktop:agent-call-tool", async (_event, { name, input }) => {
@@ -2384,7 +2449,9 @@ function registerIpc() {
 				isError: true,
 			};
 		}
-		const tool = AGENT_TOOLS.find((candidate) => candidate.name === name);
+		const tool = (await getAgentTools()).find(
+			(candidate) => candidate.name === name,
+		);
 		if (!tool) {
 			return {
 				content: [{ type: "text", text: `Unknown tool: ${String(name)}` }],
@@ -2395,6 +2462,68 @@ function registerIpc() {
 			(input ?? {}) as Record<string, unknown>,
 			agentToolContext(),
 		);
+	});
+
+	// --- Plugins (theindie plugin spec) -------------------------------------
+	// Settings > Plugins and the generic plugin screens. The host re-reads
+	// manifests and consent from disk on every call: File Views shares the same
+	// consent file, so what the renderer sees is never a stale copy.
+	ipcMain.handle("desktop:plugins-list", async () => listPluginSummaries());
+
+	ipcMain.handle(
+		"desktop:plugins-set-enabled",
+		async (_event, { id, enabled }) => {
+			await pluginHost.setEnabled(String(id), Boolean(enabled));
+			broadcastToRenderers("desktop:plugins-changed");
+			return listPluginSummaries();
+		},
+	);
+
+	ipcMain.handle("desktop:plugin-screens", async () => pluginHost.screens());
+
+	ipcMain.handle(
+		"desktop:plugin-screen-run",
+		async (_event, { pluginId, screenId, level, rowId }) =>
+			pluginHost.runScreen(
+				String(pluginId),
+				String(screenId),
+				level === "open" ? "open" : "list",
+				rowId === undefined ? undefined : String(rowId),
+			),
+	);
+
+	ipcMain.handle(
+		"desktop:plugin-action-run",
+		async (_event, { pluginId, screenId, level, actionId, ids, openId }) =>
+			pluginHost.runAction(
+				String(pluginId),
+				String(screenId),
+				level === "open" ? "open" : "list",
+				String(actionId),
+				Array.isArray(ids) ? ids.map(String) : [],
+				openId === undefined ? undefined : String(openId),
+			),
+	);
+
+	// A row's `path` (spec "Row links"): Markdown opens in mdly's editor, anything else
+	// in its default app. Only an existing absolute file, and only because the person
+	// clicked: the single file is granted, never its folder.
+	ipcMain.handle("desktop:plugin-open-path", async (_event, { path: p }) => {
+		const target = String(p ?? "");
+		if (!path.isAbsolute(target)) return { opened: "none" as const };
+		let stat: fsSync.Stats;
+		try {
+			stat = fsSync.statSync(target);
+		} catch {
+			return { opened: "none" as const };
+		}
+		if (!stat.isFile()) return { opened: "none" as const };
+		if (/\.(md|markdown|mdown)$/i.test(target)) {
+			grantFile(target);
+			return { opened: "editor" as const, path: resolvePath(target) };
+		}
+		await shell.openPath(target);
+		return { opened: "app" as const };
 	});
 
 	ipcMain.handle("desktop:agent-get-access-state", () =>
@@ -2955,6 +3084,7 @@ if (!singleInstanceLock) {
 		// synchronous, then bring the loopback MCP server up if the user has
 		// agent access on. Both are fire-and-forget: a failure here must never
 		// block the window from opening.
+		void installFirstPartyPluginsAtLaunch();
 		void getActorId().then((actorId) => {
 			agentActorId = actorId;
 			void startAgentMcpServerIfEnabled();

@@ -205,6 +205,23 @@ const desktopApi = {
 		ipcRenderer.invoke("desktop:agent-get-access-state"),
 	setAgentAccessEnabled: (enabled) =>
 		ipcRenderer.invoke("desktop:agent-set-access-enabled", { enabled }),
+	listPlugins: () => ipcRenderer.invoke("desktop:plugins-list"),
+	setPluginEnabled: (id, enabled) =>
+		ipcRenderer.invoke("desktop:plugins-set-enabled", { id, enabled }),
+	listPluginScreens: () => ipcRenderer.invoke("desktop:plugin-screens"),
+	runPluginScreen: (pluginId, screenId, level, rowId) =>
+		ipcRenderer.invoke("desktop:plugin-screen-run", {
+			pluginId,
+			screenId,
+			level,
+			rowId,
+		}),
+	runPluginAction: (request) =>
+		ipcRenderer.invoke("desktop:plugin-action-run", request),
+	openPluginPath: (path) =>
+		ipcRenderer.invoke("desktop:plugin-open-path", { path }),
+	onPluginsChanged: (callback) =>
+		subscribe("desktop:plugins-changed", () => callback()),
 	setOpenDocumentPath: (path) =>
 		ipcRenderer.invoke("desktop:set-open-document", { path }),
 	renameSymlinkTarget: (linkPath, nextName) =>

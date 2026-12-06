@@ -18,6 +18,7 @@ import {
 } from "./components/HtmlAppsCallout";
 import { ImportDocDialog } from "./components/ImportDocDialog";
 import { MainPanel } from "./components/MainPanel";
+import { PluginSettings } from "./components/PluginSettings";
 import { ReimportDocDialog } from "./components/ReimportDocDialog";
 import {
 	AppearanceSettings,
@@ -58,6 +59,10 @@ import {
 import { windowTitleForPath } from "./lib/windowTitle";
 import { notionBrowserUrlForMarkdown } from "./notion/notionBrowserUrl";
 import { parseNotionDatabaseMetadata } from "./notion/notionDatabase";
+import { PluginScreen } from "./plugins/PluginScreen";
+import { PluginScreenNav } from "./plugins/PluginScreenNav";
+import { activePluginScreenStore } from "./plugins/pluginScreenStore";
+import { usePluginScreens } from "./plugins/usePluginScreens";
 import { EDITABLE_FOCUS_SELECTOR, SIDEBAR_NAV_SELECTOR } from "./selectors";
 import {
 	autoCollapseSidebarForDocument,
@@ -198,6 +203,7 @@ function App() {
 	const editorFontPreference = useStoreValue(editorFontPreferenceStore);
 	const headingFontPreference = useStoreValue(headingFontPreferenceStore);
 	const hasWorkspace = workspacePath !== null;
+	const pluginScreenOpen = useStoreValue(activePluginScreenStore) !== null;
 	const showViewBar = useStoreValue(showViewBarStore);
 	// Strict single-file mode: a document open with no workspace. The shell
 	// hides the sidebar and the table/list so only that file is visible.
@@ -531,24 +537,27 @@ function App() {
 
 	// Stable element identity so <Sidebar> (React.memo) can skip re-rendering
 	// on every keystroke, which otherwise re-runs its O(workspace) file list mapping.
+	const hasPluginScreens = usePluginScreens().length > 0;
 	const sidebarFooter = useMemo(() => {
-		if (updateState?.status === "ready" && showUpdateCallout) {
-			return (
+		const callout =
+			updateState?.status === "ready" && showUpdateCallout ? (
 				<SidebarUpdateCallout
 					onInstall={installUpdate}
 					onDismiss={() => setDismissedVersion(readyVersion ?? "__unknown__")}
 				/>
-			);
-		}
-		if (htmlAppsCalloutVisible) {
-			return (
+			) : htmlAppsCalloutVisible ? (
 				<SidebarHtmlAppsCallout
 					onShowMore={() => setHtmlAppsDialogOpen(true)}
 					onDismiss={dismissHtmlAppsCallout}
 				/>
-			);
-		}
-		return undefined;
+			) : null;
+		if (!hasPluginScreens) return callout ?? undefined;
+		return (
+			<>
+				<PluginScreenNav variant="list" />
+				{callout}
+			</>
+		);
 	}, [
 		updateState,
 		showUpdateCallout,
@@ -556,6 +565,7 @@ function App() {
 		readyVersion,
 		htmlAppsCalloutVisible,
 		dismissHtmlAppsCallout,
+		hasPluginScreens,
 	]);
 
 	useEffect(() => {
@@ -916,21 +926,25 @@ function App() {
 					/>
 				)}
 				<section className="flex min-h-0 flex-1 flex-col overflow-hidden">
-					<MainPanel
-						hasWorkspace={hasWorkspace}
-						hasWorkspaceSidecar={hasWorkspaceSidecar}
-						onCreateFolder={() => void createFolderAndOpenWorkspace()}
-						onOpenFolder={() => void pickAndOpenWorkspace()}
-						onMoveFile={openMoveFileCommandBar}
-						notionDatabaseRefreshToken={notionDatabaseRefreshToken}
-						onScrollContainerChange={setScrollContainerEl}
-						historyOpen={historyOpen}
-						onHistoryOpenChange={setHistoryOpen}
-						commentsOpen={commentsOpen}
-						onCommentsOpenChange={handleCommentsOpenChange}
-						viewingRevision={viewingRevision}
-						onViewingRevisionChange={setViewingRevision}
-					/>
+					{pluginScreenOpen ? (
+						<PluginScreen />
+					) : (
+						<MainPanel
+							hasWorkspace={hasWorkspace}
+							hasWorkspaceSidecar={hasWorkspaceSidecar}
+							onCreateFolder={() => void createFolderAndOpenWorkspace()}
+							onOpenFolder={() => void pickAndOpenWorkspace()}
+							onMoveFile={openMoveFileCommandBar}
+							notionDatabaseRefreshToken={notionDatabaseRefreshToken}
+							onScrollContainerChange={setScrollContainerEl}
+							historyOpen={historyOpen}
+							onHistoryOpenChange={setHistoryOpen}
+							commentsOpen={commentsOpen}
+							onCommentsOpenChange={handleCommentsOpenChange}
+							viewingRevision={viewingRevision}
+							onViewingRevisionChange={setViewingRevision}
+						/>
+					)}
 				</section>
 			</div>
 			<SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen}>
@@ -939,6 +953,7 @@ function App() {
 				<ImportSettings />
 				<CloudSyncSettings workspacePath={workspacePath ?? null} />
 				<AgentAccessSettings />
+				<PluginSettings />
 				{updateState ? (
 					<UpdatesSection
 						state={updateState}

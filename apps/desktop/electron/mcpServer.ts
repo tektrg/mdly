@@ -72,8 +72,13 @@ const LOOPBACK_HOST = "127.0.0.1";
 const MCP_PATH = "/mcp";
 const SERVER_NAME = "mdly";
 
+/** The tool table, or a function returning it: a function is re-read on every request, so tools that appear later (enabled plugins) show up without a restart. */
+export type AgentToolSource =
+	| AgentTool[]
+	| (() => AgentTool[] | Promise<AgentTool[]>);
+
 export interface StartAgentMcpServerOptions {
-	tools: AgentTool[];
+	tools: AgentToolSource;
 	/** Called once PER tool invocation — never snapshotted at boot — so `openDocumentPath`/`grantedRoots` are always current. */
 	getContext: () => AgentToolContext;
 	/** Per-install bearer token; see the module comment for why this is the only access control. */
@@ -123,11 +128,12 @@ function toCallToolResult(result: AgentToolResult): CallToolResult {
  * two request handlers over closures.
  */
 function createRequestScopedMcpServer(
-	tools: AgentTool[],
+	source: AgentToolSource,
 	getContext: () => AgentToolContext,
 	appVersion: string,
 ): Server {
-	const toolsByName = new Map(tools.map((tool) => [tool.name, tool]));
+	const currentTools = async () =>
+		typeof source === "function" ? await source() : source;
 
 	const server = new Server(
 		{ name: SERVER_NAME, version: appVersion },
@@ -135,13 +141,15 @@ function createRequestScopedMcpServer(
 	);
 
 	server.setRequestHandler(ListToolsRequestSchema, async () => {
-		return { tools: tools.map(toDescriptor) };
+		return { tools: (await currentTools()).map(toDescriptor) };
 	});
 
 	server.setRequestHandler(
 		CallToolRequestSchema,
 		async (request): Promise<CallToolResult> => {
-			const tool = toolsByName.get(request.params.name);
+			const tool = (await currentTools()).find(
+				(candidate) => candidate.name === request.params.name,
+			);
 			if (!tool) {
 				return toCallToolResult(
 					errorResult(`Unknown tool: ${request.params.name}`),

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { cn } from "../lib/utils";
+import { PluginScreenNav } from "../plugins/PluginScreenNav";
 import { reorderSavedViews } from "./documentTableStore";
 import { NavEntryIcon, navEntryLabel } from "./NavViewIcon";
 import { SavedViewNameInput } from "./SavedViewControls";
@@ -112,6 +113,7 @@ export function NavViewBar() {
 					/>
 				</div>
 			) : null}
+			<PluginScreenNav variant="rail" />
 			{menus}
 		</nav>
 	);

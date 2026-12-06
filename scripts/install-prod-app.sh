@@ -110,6 +110,9 @@ if [[ "${SKIP_BUILD:-0}" != "1" ]]; then
 	# The `mdly` CLI (watch/mcp) -> apps/desktop/.cli-bundle, shipped as Resources/cli.
 	"$NODE_BIN" apps/desktop/scripts/bundle-cli.mjs \
 		|| { echo "[prod-app] BUILD FAILED: bundling the mdly CLI" >&2; exit 1; }
+	# Shared first-party plugins (IndieLibKit/plugins) -> apps/desktop/.plugin-bundle, shipped as Resources/plugins.
+	"$NODE_BIN" apps/desktop/scripts/stage-first-party-plugins.mjs \
+		|| { echo "[prod-app] BUILD FAILED: staging first-party plugins" >&2; exit 1; }
 	fp_before="$(out_fingerprint)"
 	# MDLY_RELEASE_UPDATES=1 (set ONLY by scripts/release-dmg.sh) stamps the app as the
 	# Developer-ID DMG build, the one build allowed to self-update (see

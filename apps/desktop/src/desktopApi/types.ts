@@ -1,4 +1,9 @@
 // Type-only: the rules live in `@mdly/workspace-scan`'s files-scope module.
+import type {
+	ActionOutcome as PluginActionOutcome,
+	ScreenEntry as PluginScreenEntry,
+	ScreenOutcome as PluginScreenOutcome,
+} from "@mdly/plugin-host";
 import type { FilesScope } from "@mdly/workspace-kit/file-discovery";
 import type {
 	ViewStoreReadResult,
@@ -422,6 +427,13 @@ export type CommentThreadListResult = {
  * these types exist to type that pass-through and must stay structurally
  * identical to the contract's.
  */
+export type {
+	ActionOutcome as PluginActionOutcome,
+	ScreenEntry as PluginScreenEntry,
+	ScreenOutcome as PluginScreenOutcome,
+	ScreenRow as PluginScreenRow,
+} from "@mdly/plugin-host";
+
 export type AgentToolAnnotations = {
 	readOnlyHint?: boolean;
 	/** Mandatory on anything returning comment or document text -- that text is model-read and is a prompt-injection vector by construction. */
@@ -455,6 +467,41 @@ export type AgentAccessState = {
 	enabled: boolean;
 	mcpUrl: string | null;
 	connectCommand: string | null;
+};
+
+/** Settings > Plugins: one installed plugin, as `listPluginSummaries` in the main process builds it. */
+export type PluginSummary = {
+	id: string;
+	name: string;
+	description: string | null;
+	permissions: string[];
+	enabled: boolean;
+	/** Consent exists for an older manifest: the person must approve the new one. */
+	manifestChanged: boolean;
+	/** Why the manifest is ignored (invalid, id/folder mismatch); null when fine. */
+	error: string | null;
+	toolCount: number;
+	screenTitles: string[];
+	lastRun: {
+		at: string;
+		status: "ok" | "failed" | "timeout" | "skipped";
+		event: string;
+		durationMs: number;
+		error: string | null;
+	} | null;
+};
+
+export type PluginOpenPathResult =
+	| { opened: "none" | "app" }
+	| { opened: "editor"; path: string };
+
+export type PluginActionRequest = {
+	pluginId: string;
+	screenId: string;
+	level: "list" | "open";
+	actionId: string;
+	ids: string[];
+	openId?: string;
 };
 
 export type DesktopApi = {
@@ -645,6 +692,19 @@ export type DesktopApi = {
 	): Promise<AgentToolResult>;
 	getAgentAccessState(): Promise<AgentAccessState>;
 	setAgentAccessEnabled(enabled: boolean): Promise<AgentAccessState>;
+	/** Plugins (theindie plugin spec): the host lives in the main process; consent is shared with File Views. */
+	listPlugins(): Promise<PluginSummary[]>;
+	setPluginEnabled(id: string, enabled: boolean): Promise<PluginSummary[]>;
+	listPluginScreens(): Promise<PluginScreenEntry[]>;
+	runPluginScreen(
+		pluginId: string,
+		screenId: string,
+		level: "list" | "open",
+		rowId?: string,
+	): Promise<PluginScreenOutcome>;
+	runPluginAction(request: PluginActionRequest): Promise<PluginActionOutcome>;
+	openPluginPath(path: string): Promise<PluginOpenPathResult>;
+	onPluginsChanged(callback: () => void): () => void;
 	/** Tells the main process which note is open, so an agent tool can default its `path` to it and every read can report where the user's attention is. */
 	setOpenDocumentPath(path: string | null): Promise<void>;
 	pathExists(path: string): Promise<boolean>;

@@ -31,6 +31,7 @@ import type {
 	HeadingFontPreference,
 	ThemePreference,
 } from "../lib/theme";
+import { closePluginScreen } from "../plugins/pluginScreenStore";
 import { closeDocumentToTable } from "./closeDocument";
 import {
 	clearDocNavigationHistory,
@@ -1280,6 +1281,8 @@ export const loadPath = latest(
 		// open (doc -> doc, single-file window) writes synchronously as before.
 		const claim = () => {
 			if (isStale()) return;
+			// Every open-door leaves a plugin screen (the main area shows documents again).
+			closePluginScreen();
 			viewerStore.set((state) => ({ ...state, requestedPath: path }));
 		};
 		const flipsLayout =
