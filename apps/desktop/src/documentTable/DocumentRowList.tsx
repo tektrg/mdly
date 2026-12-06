@@ -13,6 +13,7 @@ import {
 } from "react";
 import { desktopApi } from "../desktopApi";
 import { relativeWorkspacePath } from "../lib/filePath";
+import { cn } from "../lib/utils";
 import { loadPath } from "../store/actions";
 import { registerDocumentCloseFocus } from "../store/closeDocument";
 import {
@@ -666,8 +667,13 @@ export function DocumentRowList({
 		return source ? () => void loadPath(source) : undefined;
 	};
 
-	const scrollClassName =
-		"min-h-0 flex-1 overflow-auto overscroll-contain [padding-block:var(--row-pad-block)]";
+	// Table density reserves the scrollbar gutter (classic scrollbars) so the
+	// body's content box always equals the header's, which reserves the same
+	// gutter: the column tracks measured on the header fit the rows exactly.
+	const scrollClassName = cn(
+		"min-h-0 flex-1 overflow-auto overscroll-contain [padding-block:var(--row-pad-block)]",
+		density === "table" && "[scrollbar-gutter:stable]",
+	);
 
 	if (propertyGroupBy === PATH_GROUP_BY.tag && !tagsReady) {
 		// Grouping by Tag before the scan lands would put every document in
@@ -744,7 +750,12 @@ export function DocumentRowList({
 	);
 
 	return (
-		<div ref={listRef} role="rowgroup" className={scrollClassName}>
+		<div
+			ref={listRef}
+			role="rowgroup"
+			data-table-body
+			className={scrollClassName}
+		>
 			<div
 				role="presentation"
 				className="relative"

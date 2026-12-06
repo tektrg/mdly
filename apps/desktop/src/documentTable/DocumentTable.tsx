@@ -4,6 +4,7 @@ import {
 	type DragEvent,
 	type HTMLAttributes,
 	type ReactNode,
+	type UIEvent,
 	useEffect,
 	useRef,
 	useState,
@@ -329,7 +330,11 @@ function DocumentTableHeader({
 	return (
 		<div
 			role="rowgroup"
-			className="flex shrink-0 border-b border-mdly-line"
+			data-table-header
+			// Same gutter as the body scroller (DocumentRowList) so both content
+			// boxes match with classic scrollbars; overflow is clipped here and
+			// follows the body's horizontal scroll (see the grid's onScrollCapture).
+			className="flex shrink-0 overflow-hidden border-b border-mdly-line [scrollbar-gutter:stable]"
 			onDragOver={(event) => {
 				const drop = resolveAt(event.clientX);
 				if (!drop) return;
@@ -597,6 +602,18 @@ export function DocumentTable({
 	rowMenu,
 }: DocumentTableProps) {
 	const { isCustomized, propertyColumns } = useDocumentTableLayout();
+	// Scroll events don't bubble, so the grid listens in the capture phase:
+	// when the body scroller moves sideways the clipped header follows. Writing
+	// scrollLeft only when it differs keeps this a no-op for vertical scrolls.
+	const syncHeaderScroll = (event: UIEvent<HTMLDivElement>) => {
+		const target = event.target as HTMLElement;
+		if (!target.hasAttribute("data-table-body")) return;
+		const header = event.currentTarget.querySelector<HTMLElement>(
+			"[data-table-header]",
+		);
+		if (header && header.scrollLeft !== target.scrollLeft)
+			header.scrollLeft = target.scrollLeft;
+	};
 	const { savedView, propertyFields, layout } = useCurrentDocumentView();
 	// Status only: progress ticks re-render just the view bar (below).
 	const scanStatus = usePropertyScanStatus();
@@ -705,6 +722,7 @@ export function DocumentTable({
 					aria-label="Documents"
 					aria-rowcount={rows.length + 1}
 					className="flex min-h-0 flex-1 flex-col px-2 pb-2"
+					onScrollCapture={syncHeaderScroll}
 				>
 					<DocumentTableHeader
 						view={view}

@@ -309,4 +309,29 @@ describe("DocumentTable", () => {
 			expect(bodyRowElements()).toHaveLength(0);
 		});
 	});
+
+	it("gives header and body the same scrollbar gutter, so column tracks line up with classic scrollbars", () => {
+		renderTable({ rows: buildRows() });
+		const header = container.querySelector<HTMLElement>("[data-table-header]");
+		const body = container.querySelector<HTMLElement>(
+			'[role="rowgroup"][data-table-body]',
+		);
+		expect(header?.className).toContain("[scrollbar-gutter:stable]");
+		expect(header?.className).toContain("overflow-hidden");
+		expect(body?.className).toContain("[scrollbar-gutter:stable]");
+	});
+
+	it("scrolls the header sideways with the body when columns overflow", () => {
+		renderTable({ rows: buildRows() });
+		const header = container.querySelector<HTMLElement>("[data-table-header]");
+		const body = container.querySelector<HTMLElement>(
+			'[role="rowgroup"][data-table-body]',
+		);
+		if (!header || !body) throw new Error("missing header/body");
+		act(() => {
+			body.scrollLeft = 120;
+			body.dispatchEvent(new Event("scroll"));
+		});
+		expect(header.scrollLeft).toBe(120);
+	});
 });
