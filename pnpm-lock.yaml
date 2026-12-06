@@ -497,6 +497,18 @@ importers:
         specifier: ^3.2.4
         version: 3.2.4(@types/debug@4.1.12)(@types/node@25.5.0)(happy-dom@20.10.3)(jiti@2.6.1)(lightningcss@1.30.2)(msw@2.12.13(@types/node@25.5.0)(typescript@5.8.3))(yaml@2.9.0)
 
+  packages/plugin-host:
+    devDependencies:
+      '@types/node':
+        specifier: ^25.5.0
+        version: 25.5.0
+      typescript:
+        specifier: ~5.8.3
+        version: 5.8.3
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.4(@types/debug@4.1.12)(@types/node@25.5.0)(happy-dom@20.10.3)(jiti@2.6.1)(lightningcss@1.30.2)(msw@2.12.13(@types/node@25.5.0)(typescript@5.8.3))(yaml@2.9.0)
+
   packages/runtime: {}
 
   packages/sync:
@@ -2845,6 +2857,9 @@ packages:
     resolution: {integrity: sha512-S8DK29y9ffxIDEkUDx5qyd+rKKHfNiwSioSxdP8EOV1UqILuMooqbTewyMvYmxIwI7z9PO+Hv33aEkNFuTIF3w==, tarball: https://npm.pkg.github.com/download/@tektrg/table-core/1.7.1/e72f6ac32f4fe5265ea7ba69170fc43ce8725290}
     peerDependencies:
       esbuild: '>=0.21'
+    peerDependenciesMeta:
+      esbuild:
+        optional: true
 
   '@testing-library/dom@10.4.2':
     resolution: {integrity: sha512-yzr2S9HyAIdhz2/6qHgbs665Q7PKVcDF05vsOlHPxG1mo36gKVesdYVeDLnXgfjJ03CrKRk08knc6+E/9m8v2Q==}
@@ -8400,7 +8415,7 @@ snapshots:
       esbuild: 0.28.1
 
   '@tektrg/table-core@1.7.1(esbuild@0.28.1)':
-    dependencies:
+    optionalDependencies:
       esbuild: 0.28.1
 
   '@testing-library/dom@10.4.2':
