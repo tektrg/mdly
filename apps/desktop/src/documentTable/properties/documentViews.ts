@@ -272,8 +272,12 @@ export type WorkspaceDocumentViews = {
 	propertyColumns: PropertyFieldId[];
 	/** That view's unified column order (`SavedDocumentView.columnOrder`). */
 	columnOrder?: string[];
-	/** That view's locked list shape (`SavedDocumentView.listDensity`). */
-	listDensity?: ListDensityLock;
+	/**
+	 * Each built-in view's locked list shape (`SavedDocumentView.listDensity`),
+	 * keyed by nav view id (`recent`/`folder`/`tag`), so locking Folder never
+	 * locks Tags. Absent key = auto.
+	 */
+	listDensityByView?: Record<string, ListDensityLock>;
 	saved: SavedDocumentView[];
 };
 
@@ -430,6 +434,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function sanitizeListDensityByView(
+	value: unknown,
+): Record<string, ListDensityLock> | undefined {
+	if (!isRecord(value)) return undefined;
+	const out: Record<string, ListDensityLock> = {};
+	for (const [viewId, mode] of Object.entries(value)) {
+		const lock = sanitizeListDensity(mode);
+		if (viewId !== "__proto__" && lock) out[viewId] = lock;
+	}
+	return Object.keys(out).length > 0 ? out : undefined;
+}
+
 /** Drops malformed entries; a workspace with nothing left is omitted. */
 export function sanitizeDocumentViews(
 	value: unknown,
@@ -450,18 +466,22 @@ export function sanitizeDocumentViews(
 		const columnOrder = Array.isArray(entry.columnOrder)
 			? sanitizeColumnOrder(entry.columnOrder)
 			: undefined;
-		const listDensity = sanitizeListDensity(entry.listDensity);
+		// The old single workspace `listDensity` (one lock shared by every
+		// built-in view) is dropped: which view set it is unknown.
+		const listDensityByView = sanitizeListDensityByView(
+			entry.listDensityByView,
+		);
 		if (
 			saved.length === 0 &&
 			propertyColumns.length === 0 &&
 			!columnOrder &&
-			!listDensity
+			!listDensityByView
 		)
 			continue;
 		byWorkspace[workspacePath] = {
 			propertyColumns,
 			...(columnOrder ? { columnOrder } : {}),
-			...(listDensity ? { listDensity } : {}),
+			...(listDensityByView ? { listDensityByView } : {}),
 			saved,
 		};
 	}

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDesktopApi, loadStoreActions } from "../store/storeTestHarness";
 import {
 	anchoredScrollTop,
+	keepFirstVisibleRow,
 	runLayoutTransition,
 	takeScrollAnchor,
 } from "./layoutTransition";
@@ -70,6 +71,49 @@ describe("anchoredScrollTop", () => {
 		expect(anchoredScrollTop({ ...base, index: 999, offset: 0 })).toBe(
 			40_000 - 400,
 		);
+	});
+});
+
+describe("keepFirstVisibleRow (tier change / Shape lock)", () => {
+	const base = { rowCount: 1000, clientHeight: 400 };
+
+	it("keeps the same first row, and how far into it, when rows grow or shrink", () => {
+		// Row 50, a quarter in, at 32 px rows -> same spot at 64 px card rows.
+		const at32 = 50 * 32 + 8;
+		const at64 = keepFirstVisibleRow({
+			...base,
+			scrollTop: at32,
+			fromRowHeight: 32,
+			toRowHeight: 64,
+		});
+		expect(at64).toBe(50 * 64 + 16);
+		expect(
+			keepFirstVisibleRow({
+				...base,
+				scrollTop: at64,
+				fromRowHeight: 64,
+				toRowHeight: 32,
+			}),
+		).toBe(at32);
+	});
+
+	it("clamps to the new scrollable range", () => {
+		expect(
+			keepFirstVisibleRow({
+				...base,
+				scrollTop: 999 * 64,
+				fromRowHeight: 64,
+				toRowHeight: 32,
+			}),
+		).toBe(1000 * 32 - 400);
+		expect(
+			keepFirstVisibleRow({
+				...base,
+				scrollTop: 0,
+				fromRowHeight: 64,
+				toRowHeight: 32,
+			}),
+		).toBe(0);
 	});
 });
 

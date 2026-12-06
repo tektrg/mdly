@@ -31,14 +31,29 @@ describe("per-view list shape lock (listDensity) persistence", () => {
 		}
 	});
 
-	it("keeps the unsaved view's lock in workspace state", () => {
+	it("keeps each built-in view's lock in workspace state", () => {
 		expect(
 			sanitizeDocumentViews({
-				"/ws": { propertyColumns: [], listDensity: "card" },
+				"/ws": {
+					propertyColumns: [],
+					listDensityByView: { folder: "card", tag: "auto" },
+				},
 			}),
 		).toEqual({
-			"/ws": { propertyColumns: [], listDensity: "card", saved: [] },
+			"/ws": {
+				propertyColumns: [],
+				listDensityByView: { folder: "card" },
+				saved: [],
+			},
 		});
+	});
+
+	it("drops the old single shared workspace lock", () => {
+		expect(
+			sanitizeDocumentViews({
+				"/ws": { propertyColumns: [], listDensity: "card", saved: [record] },
+			})["/ws"],
+		).toEqual({ propertyColumns: [], saved: [expect.anything()] });
 	});
 });
 
@@ -84,5 +99,34 @@ describe("setCurrentListDensity", () => {
 		);
 		selectSavedView(null);
 		expect(getCurrentListDensity()).toBe("card");
+	});
+});
+
+describe("built-in views lock independently", () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it("locking Folder leaves Tags and Recent on Auto", async () => {
+		const {
+			getCurrentListDensity,
+			setCurrentListDensity,
+			documentTableViewStore,
+			workspacePathStore,
+		} = await loadStore();
+		workspacePathStore.set("/ws");
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		const show = (groupBy: "folder" | "tag" | null) =>
+			documentTableViewStore.set((view) => ({ ...view, groupBy }));
+
+		show("folder");
+		setCurrentListDensity("table");
+		expect(getCurrentListDensity()).toBe("table");
+		show("tag");
+		expect(getCurrentListDensity()).toBe("auto");
+		show(null);
+		expect(getCurrentListDensity()).toBe("auto");
+		show("folder");
+		expect(getCurrentListDensity()).toBe("table");
+		setCurrentListDensity("auto");
+		expect(getCurrentListDensity()).toBe("auto");
 	});
 });

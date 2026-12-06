@@ -16,6 +16,7 @@ import type { DocumentRowListMenu } from "../documentTable/DocumentRowMenu";
 import { DocumentTable } from "../documentTable/DocumentTable";
 import { resolveDocumentListingState } from "../documentTable/documentListingState";
 import {
+	documentTableViewStore,
 	setDocumentTableFilter,
 	toggleDocumentTableSort,
 } from "../documentTable/documentTableStore";
@@ -130,7 +131,19 @@ export function MainPanel({
 	const { splitWidth, listWidth } = useNavContainerWidth(splitRef, listRef);
 	const listDensity = useCurrentListDensity();
 	// Last auto tier, for the shared rule's hysteresis (no flapping at an edge).
+	// Reset (re-seeded from the width, no hysteresis) whenever the view or its
+	// lock changes, so one view's tier never biases the next.
 	const previousTierRef = useRef<NavDensityTier | undefined>(undefined);
+	const densityViewKey = useStoreValue(
+		documentTableViewStore,
+		(view) => `${view.activeSavedViewId ?? ""}|${view.groupBy ?? "recent"}`,
+	);
+	const densityKeyRef = useRef("");
+	const densityKey = `${workspacePath ?? ""}|${densityViewKey}|${listDensity}`;
+	if (densityKeyRef.current !== densityKey) {
+		densityKeyRef.current = densityKey;
+		previousTierRef.current = undefined;
+	}
 	const handlePeekResize = useCallback(
 		(rawWidth: number) => {
 			const measured = splitRef.current?.getBoundingClientRect().width ?? 0;

@@ -128,3 +128,28 @@ export function runLayoutTransition(
 	(transition.finished ?? transition.updateCallbackDone).then(release, release);
 	return transition.updateCallbackDone.catch(() => {});
 }
+
+/**
+ * scrollTop that keeps the first visible row (and how far into it the view
+ * sits) on top when every row's height changes in place — a tier change or a
+ * Shape lock (list ↔ card ↔ table). Clamped to the new scrollable range.
+ */
+export function keepFirstVisibleRow({
+	scrollTop,
+	fromRowHeight,
+	toRowHeight,
+	rowCount,
+	clientHeight,
+}: {
+	scrollTop: number;
+	fromRowHeight: number;
+	toRowHeight: number;
+	rowCount: number;
+	clientHeight: number;
+}): number {
+	if (fromRowHeight <= 0 || toRowHeight <= 0) return scrollTop;
+	const index = Math.floor(scrollTop / fromRowHeight);
+	const into = (scrollTop - index * fromRowHeight) / fromRowHeight;
+	const maxScroll = Math.max(rowCount * toRowHeight - clientHeight, 0);
+	return Math.min(Math.max((index + into) * toRowHeight, 0), maxScroll);
+}

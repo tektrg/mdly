@@ -42,7 +42,11 @@ import {
 	type DocumentTableView,
 	ROOT_FOLDER_LABEL,
 } from "./documentTableView";
-import { anchoredScrollTop, takeScrollAnchor } from "./layoutTransition";
+import {
+	anchoredScrollTop,
+	keepFirstVisibleRow,
+	takeScrollAnchor,
+} from "./layoutTransition";
 import { type NavDensityTier, navIndentRem } from "./navDensity";
 import {
 	isNavGroupExpanded,
@@ -548,6 +552,37 @@ export function DocumentRowList({
 			contentHeight: navRows.length * rowHeight,
 		});
 	}, []);
+	// A tier change or Shape lock resizes every row in place (same scroller):
+	// keep the first visible row on top instead of the raw pixel offset. The
+	// last scrollTop is tracked on scroll, because the browser may already
+	// have clamped it to the new (shorter) content by this layout effect.
+	const lastScrollTopRef = useRef(0);
+	const lastRowHeightRef = useRef(rowHeight);
+	useEffect(() => {
+		const scrollEl = scrollRef.current;
+		if (!scrollEl) return;
+		const onScroll = () => {
+			lastScrollTopRef.current = scrollEl.scrollTop;
+		};
+		onScroll();
+		scrollEl.addEventListener("scroll", onScroll, { passive: true });
+		return () => scrollEl.removeEventListener("scroll", onScroll);
+	});
+	useLayoutEffect(() => {
+		const from = lastRowHeightRef.current;
+		lastRowHeightRef.current = rowHeight;
+		const scrollEl = scrollRef.current;
+		if (!scrollEl || from === rowHeight) return;
+		const next = keepFirstVisibleRow({
+			scrollTop: lastScrollTopRef.current,
+			fromRowHeight: from,
+			toRowHeight: rowHeight,
+			rowCount: navRows.length,
+			clientHeight: scrollEl.clientHeight,
+		});
+		scrollEl.scrollTop = next;
+		lastScrollTopRef.current = next;
+	}, [rowHeight, navRows.length]);
 	useEffect(() => {
 		if (activePath === null || activeVisibility === "hidden") return;
 		scrollToIndex(activeIndexRef.current);

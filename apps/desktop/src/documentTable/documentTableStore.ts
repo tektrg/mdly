@@ -156,7 +156,9 @@ export function getWorkspaceDocumentViews(
 		propertyColumns:
 			entry?.propertyColumns ?? EMPTY_WORKSPACE_DOCUMENT_VIEWS.propertyColumns,
 		...(entry?.columnOrder ? { columnOrder: entry.columnOrder } : {}),
-		...(entry?.listDensity ? { listDensity: entry.listDensity } : {}),
+		...(entry?.listDensityByView
+			? { listDensityByView: entry.listDensityByView }
+			: {}),
 		saved: getSavedViews(workspacePath),
 	};
 }
@@ -253,11 +255,15 @@ function editCurrentView(edit: ViewEdit) {
 		}));
 	}
 	if ("listDensity" in edit && workspacePath) {
+		const viewId = groupByToViewId(documentTableViewStore.get().groupBy);
 		writeWorkspaceDocumentViews(workspacePath, (views) => {
-			const next = { ...views };
-			if (edit.listDensity === undefined) delete next.listDensity;
-			else next.listDensity = edit.listDensity;
-			return next;
+			const byView = { ...views.listDensityByView };
+			if (edit.listDensity === undefined) delete byView[viewId];
+			else byView[viewId] = edit.listDensity;
+			const { listDensityByView: _old, ...next } = views;
+			return Object.keys(byView).length > 0
+				? { ...next, listDensityByView: byView }
+				: next;
 		});
 	}
 	if (
@@ -325,8 +331,11 @@ export function getCurrentViewLayout(): DocumentViewLayout {
 export function getCurrentListDensity(): NavDensityMode {
 	const saved = getActiveSavedView();
 	if (saved) return saved.listDensity ?? "auto";
+	const viewId = groupByToViewId(documentTableViewStore.get().groupBy);
 	return (
-		getWorkspaceDocumentViews(currentWorkspacePath()).listDensity ?? "auto"
+		getWorkspaceDocumentViews(currentWorkspacePath()).listDensityByView?.[
+			viewId
+		] ?? "auto"
 	);
 }
 

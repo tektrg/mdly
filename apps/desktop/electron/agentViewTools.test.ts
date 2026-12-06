@@ -101,6 +101,7 @@ describe("saved-view agent tools (R15)", () => {
 				paths: [],
 				group: null,
 				icon: null,
+				listDensity: "auto",
 				filters: [{ fieldId: "prop:status", kind: "is", value: "open" }],
 			},
 		]);
@@ -286,6 +287,32 @@ describe("create_view path patterns + path grouping", () => {
 			listed.structuredContent as { views: { icon: string | null }[] }
 		).views.map((view) => view.icon);
 		expect(icons).toEqual(["book", null]);
+	});
+
+	it("list_density locks the shape; auto stores nothing; junk is refused", async () => {
+		await tool("create_view").execute(
+			{ name: "Grid", list_density: "table" },
+			ctx(),
+		);
+		await tool("create_view").execute(
+			{ name: "Free", list_density: "auto" },
+			ctx(),
+		);
+		const bad = await tool("create_view").execute(
+			{ name: "Bad", list_density: "huge" },
+			ctx(),
+		);
+		expect(bad.isError).toBe(true);
+		const file = JSON.parse(await fs.readFile(viewsFilePath(ws), "utf8"));
+		expect(file.views).toHaveLength(2);
+		expect(file.views[0]).toMatchObject({ listDensity: "table" });
+		expect(file.views[1]).not.toHaveProperty("listDensity");
+		const listed = await tool("list_views").execute({}, ctx());
+		expect(
+			(
+				listed.structuredContent as { views: { listDensity: string }[] }
+			).views.map((view) => view.listDensity),
+		).toEqual(["table", "auto"]);
 	});
 
 	it("rejects an unknown icon and lists the valid ones", async () => {

@@ -42,9 +42,9 @@ export function useWorkspaceDocumentViews(): WorkspaceDocumentViews {
 			? workspace.documentViews[workspacePath]?.columnOrder
 			: undefined,
 	);
-	const listDensity = useStoreValue(workspaceStore, (workspace) =>
+	const listDensityByView = useStoreValue(workspaceStore, (workspace) =>
 		workspacePath
-			? workspace.documentViews[workspacePath]?.listDensity
+			? workspace.documentViews[workspacePath]?.listDensityByView
 			: undefined,
 	);
 	const saved = useStoreValue(savedViewsStore, (all) =>
@@ -55,16 +55,16 @@ export function useWorkspaceDocumentViews(): WorkspaceDocumentViews {
 			propertyColumns === undefined &&
 			saved === undefined &&
 			columnOrder === undefined &&
-			listDensity === undefined
+			listDensityByView === undefined
 				? EMPTY_WORKSPACE_DOCUMENT_VIEWS
 				: {
 						propertyColumns:
 							propertyColumns ?? EMPTY_WORKSPACE_DOCUMENT_VIEWS.propertyColumns,
 						...(columnOrder ? { columnOrder } : {}),
-						...(listDensity ? { listDensity } : {}),
+						...(listDensityByView ? { listDensityByView } : {}),
 						saved: saved ?? EMPTY_WORKSPACE_DOCUMENT_VIEWS.saved,
 					},
-		[propertyColumns, columnOrder, listDensity, saved],
+		[propertyColumns, columnOrder, listDensityByView, saved],
 	);
 }
 
@@ -74,11 +74,16 @@ export function useCurrentListDensity(): NavDensityMode {
 		documentTableViewStore,
 		(view) => view.activeSavedViewId,
 	);
+	const groupBy = useStoreValue(documentTableViewStore, (view) => view.groupBy);
 	const views = useWorkspaceDocumentViews();
 	const saved = activeSavedViewId
 		? views.saved.find((view) => view.id === activeSavedViewId)
 		: undefined;
-	return (saved ? saved.listDensity : views.listDensity) ?? "auto";
+	return (
+		(saved
+			? saved.listDensity
+			: views.listDensityByView?.[groupByToViewId(groupBy)]) ?? "auto"
+	);
 }
 
 /** The open workspace's saved-views file state (status, notice, save state). */
@@ -140,7 +145,10 @@ export function useCurrentDocumentView(): CurrentDocumentView {
 			: views.propertyColumns,
 		columnOrder: savedView ? savedView.columnOrder : views.columnOrder,
 		listDensity:
-			(savedView ? savedView.listDensity : views.listDensity) ?? "auto",
+			(savedView
+				? savedView.listDensity
+				: views.listDensityByView?.[groupByToViewId(session.groupBy)]) ??
+			"auto",
 		savedView,
 		layout: savedView
 			? {
