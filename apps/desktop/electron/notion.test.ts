@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	databaseColumnTypes,
 	notionCommandPathEnv,
 	notionMarkdownPatchBody,
 	notionMarkdownUpdatePayload,
@@ -217,5 +218,19 @@ describe("shouldFallbackToFullNotionMarkdownUpdate", () => {
 				nextMarkdown: "New copy",
 			}),
 		).toBe(false);
+	});
+});
+
+describe("databaseColumnTypes", () => {
+	it("maps each property to its Notion type, first row wins", () => {
+		expect(
+			databaseColumnTypes([
+				{ properties: { Done: { type: "checkbox" }, Due: { type: "date" } } },
+				{
+					properties: { Done: { type: "rich_text" }, Who: { type: "people" } },
+				},
+				{ nope: true },
+			]),
+		).toEqual({ Done: "checkbox", Due: "date", Who: "people" });
 	});
 });

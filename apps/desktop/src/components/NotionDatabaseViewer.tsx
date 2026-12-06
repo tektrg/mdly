@@ -38,14 +38,44 @@ const LEGACY_COLUMN_WIDTH_STORAGE_PREFIX = "mdly-desktop-db-column-widths:";
 
 /**
  * Column sizing (table-core rule): the Row (title) column is the one flex
- * column, floor 12rem; every Notion property starts at 160px and keeps its
- * width on resize. Drags stay within 80..640.
+ * column, floor 12rem; each Notion property starts at a width for its type
+ * (`NOTION_TYPE_SIZES`, unknown 160px) and keeps its width on resize.
  */
-export function notionColumnSpec(column: string): ColumnSizeSpec {
-	return column === ROW_COLUMN_KEY
-		? { id: column, defaultWidth: 192, min: 192, max: 640, isFlex: true }
-		: { id: column, defaultWidth: 160, min: 80, max: 640 };
+export function notionColumnSpec(
+	column: string,
+	type?: string,
+): ColumnSizeSpec {
+	if (column === ROW_COLUMN_KEY)
+		return { id: column, defaultWidth: 192, min: 192, max: 640, isFlex: true };
+	const size =
+		(type ? NOTION_TYPE_SIZES[type] : undefined) ?? DEFAULT_NOTION_SIZE;
+	return { id: column, ...size };
 }
+
+type NotionSize = { defaultWidth: number; min: number; max: number };
+const DEFAULT_NOTION_SIZE: NotionSize = {
+	defaultWidth: 160,
+	min: 80,
+	max: 640,
+};
+const DATE_SIZE: NotionSize = { defaultWidth: 120, min: 80, max: 160 };
+const TEXT_SIZE: NotionSize = { defaultWidth: 200, min: 80, max: 360 };
+const OPTION_SIZE: NotionSize = { defaultWidth: 120, min: 80, max: 640 };
+/** Per Notion property type: short values stay narrow, text gets room. */
+const NOTION_TYPE_SIZES: Record<string, NotionSize> = {
+	checkbox: { defaultWidth: 64, min: 48, max: 96 },
+	date: DATE_SIZE,
+	created_time: DATE_SIZE,
+	last_edited_time: DATE_SIZE,
+	number: { defaultWidth: 96, min: 64, max: 640 },
+	select: OPTION_SIZE,
+	status: OPTION_SIZE,
+	title: TEXT_SIZE,
+	rich_text: TEXT_SIZE,
+	url: TEXT_SIZE,
+	email: TEXT_SIZE,
+	people: { defaultWidth: 140, min: 80, max: 640 },
+};
 
 /** Pure reorder: move item from one index to another. */
 export function moveColumnOrder(
@@ -81,8 +111,12 @@ export function applySavedColumnOrder(
 }
 
 /** Pure clamp for resize drags (the column's own range). */
-export function clampColumnWidth(widthPx: number, column = ""): number {
-	return clampColumnWidthFor(notionColumnSpec(column), widthPx);
+export function clampColumnWidth(
+	widthPx: number,
+	column = "",
+	type?: string,
+): number {
+	return clampColumnWidthFor(notionColumnSpec(column, type), widthPx);
 }
 
 function loadSavedColumnOrder(sourceId: string): string[] | null {
@@ -183,6 +217,9 @@ export function NotionDatabaseViewer({
 	const [error, setError] = useState<string | null>(null);
 	const currentCursor = cursorStack[cursorStack.length - 1] ?? null;
 	const serverColumns = useMemo(() => query?.columns ?? [], [query]);
+	// Read by the (stable) resize callback, so it always clamps to the live type.
+	const columnTypesRef = useRef(query?.columnTypes);
+	columnTypesRef.current = query?.columnTypes;
 	const [savedColumnOrder, setSavedColumnOrder] = useState<string[] | null>(
 		() => loadSavedColumnOrder(metadata.sourceId),
 	);
@@ -205,12 +242,12 @@ export function NotionDatabaseViewer({
 	const sizing = useMemo(() => {
 		const ids = [ROW_COLUMN_KEY, ...columns];
 		return layoutColumns(
-			ids.map(notionColumnSpec),
+			ids.map((id) => notionColumnSpec(id, query?.columnTypes?.[id])),
 			ids,
 			savedColumnWidths,
 			contentWidth,
 		);
-	}, [columns, savedColumnWidths, contentWidth]);
+	}, [columns, savedColumnWidths, contentWidth, query?.columnTypes]);
 	const isCustomized =
 		hasCustomWidths || columns.join("|") !== serverColumns.join("|");
 	const detailFolderPath = dirname(path) ?? path;
@@ -257,7 +294,12 @@ export function NotionDatabaseViewer({
 				prev,
 				drag.key,
 				drag.startWidth + (clientX - drag.startX),
-				{ column: notionColumnSpec(drag.key) },
+				{
+					column: notionColumnSpec(
+						drag.key,
+						columnTypesRef.current?.[drag.key],
+					),
+				},
 			);
 			const was = prev.find((c) => c.fieldId === drag.key)?.widthPx;
 			const now = next.find((c) => c.fieldId === drag.key)?.widthPx;

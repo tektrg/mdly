@@ -2,7 +2,7 @@
 import { act, type ButtonHTMLAttributes } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NotionDatabaseViewer } from "./NotionDatabaseViewer";
+import { NotionDatabaseViewer, notionColumnSpec } from "./NotionDatabaseViewer";
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -157,4 +157,49 @@ describe("NotionDatabaseViewer", () => {
 			await Promise.resolve();
 		});
 	}
+});
+
+describe("notionColumnSpec per-type defaults", () => {
+	it("sizes short types narrow and text types wide; Row stays flex", () => {
+		expect(notionColumnSpec("Done", "checkbox")).toMatchObject({
+			defaultWidth: 64,
+			min: 48,
+			max: 96,
+		});
+		expect(notionColumnSpec("Due", "date")).toMatchObject({
+			defaultWidth: 120,
+			max: 160,
+		});
+		expect(notionColumnSpec("C", "created_time")).toMatchObject({
+			defaultWidth: 120,
+			max: 160,
+		});
+		expect(notionColumnSpec("E", "last_edited_time")).toMatchObject({
+			defaultWidth: 120,
+			max: 160,
+		});
+		expect(notionColumnSpec("N", "number")).toMatchObject({ defaultWidth: 96 });
+		expect(notionColumnSpec("S", "status")).toMatchObject({
+			defaultWidth: 120,
+		});
+		expect(notionColumnSpec("S", "select")).toMatchObject({
+			defaultWidth: 120,
+		});
+		expect(notionColumnSpec("T", "rich_text")).toMatchObject({
+			defaultWidth: 200,
+			max: 360,
+		});
+		expect(notionColumnSpec("U", "url")).toMatchObject({
+			defaultWidth: 200,
+			max: 360,
+		});
+		expect(notionColumnSpec("P", "people")).toMatchObject({
+			defaultWidth: 140,
+		});
+		expect(notionColumnSpec("X", "mystery")).toMatchObject({
+			defaultWidth: 160,
+		});
+		expect(notionColumnSpec("X")).toMatchObject({ defaultWidth: 160 });
+		expect(notionColumnSpec("__row")).toMatchObject({ isFlex: true });
+	});
 });

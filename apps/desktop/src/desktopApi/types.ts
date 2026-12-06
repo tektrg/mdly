@@ -188,6 +188,8 @@ export type NotionDatabaseRow = {
 export type NotionDatabaseQueryResult = {
 	sourceId: string;
 	columns: string[];
+	/** Notion property type per column (e.g. "checkbox", "date"); sizes columns. */
+	columnTypes?: Record<string, string>;
 	rows: NotionDatabaseRow[];
 	hasMore: boolean;
 	nextCursor: string | null;

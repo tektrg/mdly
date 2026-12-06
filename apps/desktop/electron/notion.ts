@@ -527,6 +527,7 @@ export async function queryNotionDatabase({
 	const { stdout } = await runNotionCommand(args, { account });
 	const parsed = readObject(JSON.parse(stdout) as unknown);
 	const results = Array.isArray(parsed.results) ? parsed.results : [];
+	const columnTypes = databaseColumnTypes(results);
 	const rows = results.flatMap((row): NotionDatabaseRow[] => {
 		const rowObject = readObject(row);
 		const pageId = typeof rowObject.id === "string" ? rowObject.id : null;
@@ -549,6 +550,7 @@ export async function queryNotionDatabase({
 	return {
 		sourceId: resolvedSourceId,
 		columns: databaseColumns(rows),
+		columnTypes,
 		rows,
 		hasMore: parsed.has_more === true,
 		nextCursor:
@@ -819,6 +821,21 @@ function formatUniqueId(value: Record<string, unknown>): string {
 			? ""
 			: String(value.number);
 	return `${prefix}${number}`;
+}
+
+/** Notion property type per column name, first seen wins. */
+export function databaseColumnTypes(
+	results: unknown[],
+): Record<string, string> {
+	const types: Record<string, string> = {};
+	for (const row of results) {
+		const properties = readObject(readObject(row).properties);
+		for (const [name, property] of Object.entries(properties)) {
+			const type = readObject(property).type;
+			if (!(name in types) && typeof type === "string") types[name] = type;
+		}
+	}
+	return types;
 }
 
 function databaseColumns(rows: NotionDatabaseRow[]): string[] {
