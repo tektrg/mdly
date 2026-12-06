@@ -1,5 +1,20 @@
+import {
+	type ColumnLayout,
+	type ColumnSizeSpec,
+	clampColumnWidthFor,
+	DEFAULT_USER_MAX_WIDTH_PX,
+	DEFAULT_USER_MIN_WIDTH_PX,
+	resetColumnWidths,
+	setColumnWidth,
+} from "@tektrg/table-core";
 import type { CSSProperties } from "react";
 import { useMemo, useSyncExternalStore } from "react";
+import {
+	gridTemplateFromWidths,
+	layoutColumns,
+	loadStoredWidths,
+	saveStoredWidths,
+} from "../lib/columnSizing";
 import {
 	type ColumnOrderKey,
 	isBuiltinTableColumn,
@@ -15,11 +30,8 @@ import { useCurrentDocumentView } from "./useDocumentTableRows";
 /** Any column a width can be stored for: built-in or front-matter property. */
 export type DocumentTableLayoutColumn = DocumentTableColumn | PropertyFieldId;
 
-/** Default track of a property column (full table only). */
-const PROPERTY_TRACK = "minmax(0,9rem)";
-/** Name's track once property columns exist: a floor so they can't squeeze it to 0. */
-const NAME_TRACK_WITH_PROPERTIES = "minmax(12rem,1fr)";
-
+/** Gap between grid cells (`gap-2` in DOCUMENT_TABLE_GRID_TEMPLATE). */
+export const COLUMN_GAP_PX = 8;
 /**
  * Column order + widths for the All-documents table, shared by the
  * full-width header, the body rows, and the narrow list's secondary line.
@@ -38,20 +50,39 @@ export const DEFAULT_COLUMN_ORDER: DocumentTableColumn[] = [
 	"created",
 ];
 
-const DEFAULT_TRACK: Record<DocumentTableColumn, string> = {
-	// Mirrors DOCUMENT_TABLE_GRID_TEMPLATE literal for literal, so the default
-	// render is byte-identical with or without this module in the path.
-	name: "minmax(0,1fr)",
-	folder: "minmax(0,11rem)",
-	modified: "minmax(0,10rem)",
-	created: "minmax(0,10rem)",
+/**
+ * Column sizing (table-core rule): Name is the one flex column (floor 12rem);
+ * the others keep their saved or default width and never grow on resize.
+ */
+const BUILTIN_SPECS: Record<DocumentTableColumn, ColumnSizeSpec> = {
+	name: { id: "name", defaultWidth: 192, min: 192, max: 640, isFlex: true },
+	folder: { id: "folder", defaultWidth: 176, min: 80, max: 640 },
+	modified: { id: "modified", defaultWidth: 160, min: 80, max: 640 },
+	created: { id: "created", defaultWidth: 160, min: 80, max: 640 },
 };
+const PROPERTY_DEFAULT_WIDTH_PX = 144;
+
+export function columnSpecFor(
+	column: DocumentTableLayoutColumn,
+): ColumnSizeSpec {
+	return isTableColumn(column)
+		? BUILTIN_SPECS[column]
+		: {
+				id: column,
+				defaultWidth: PROPERTY_DEFAULT_WIDTH_PX,
+				min: 80,
+				max: 640,
+			};
+}
 
 const ORDER_STORAGE_KEY = "mdly-doc-table-column-order";
-const WIDTH_STORAGE_KEY = "mdly-doc-table-column-widths";
+/** Saved widths, table-core `ColumnLayout[]`. */
+const WIDTH_STORAGE_KEY = "mdly-doc-table-columns";
+/** Pre-table-core `{ column: px }` record; migrated once into WIDTH_STORAGE_KEY. */
+export const LEGACY_WIDTH_STORAGE_KEY = "mdly-doc-table-column-widths";
 
-export const MIN_COLUMN_WIDTH_PX = 80;
-export const MAX_COLUMN_WIDTH_PX = 640;
+export const MIN_COLUMN_WIDTH_PX = DEFAULT_USER_MIN_WIDTH_PX;
+export const MAX_COLUMN_WIDTH_PX = DEFAULT_USER_MAX_WIDTH_PX;
 
 function isTableColumn(value: unknown): value is DocumentTableColumn {
 	return (
@@ -92,13 +123,12 @@ export function columnDropSlot(
 	return slot;
 }
 
-/** Pure clamp for resize drags. */
-export function clampColumnWidth(widthPx: number): number {
-	if (!Number.isFinite(widthPx)) return MIN_COLUMN_WIDTH_PX;
-	return Math.min(
-		MAX_COLUMN_WIDTH_PX,
-		Math.max(MIN_COLUMN_WIDTH_PX, Math.round(widthPx)),
-	);
+/** Pure clamp for resize drags: the column's own range, capped at 640. */
+export function clampColumnWidth(
+	widthPx: number,
+	column: DocumentTableLayoutColumn = "folder",
+): number {
+	return clampColumnWidthFor(columnSpecFor(column), widthPx);
 }
 
 /**
@@ -125,54 +155,57 @@ function loadOrder(): DocumentTableColumn[] {
 	}
 }
 
-function loadWidths(): Partial<Record<DocumentTableLayoutColumn, number>> {
-	try {
-		const raw = localStorage.getItem(WIDTH_STORAGE_KEY);
-		if (!raw) return {};
-		const parsed: unknown = JSON.parse(raw);
-		if (typeof parsed !== "object" || parsed === null) return {};
-		const widths: Partial<Record<DocumentTableLayoutColumn, number>> = {};
-		for (const [key, value] of Object.entries(
-			parsed as Record<string, unknown>,
-		)) {
-			if (
-				(isTableColumn(key) || isPropertyFieldId(key)) &&
-				typeof value === "number"
-			) {
-				widths[key] = clampColumnWidth(value);
-			}
-		}
-		return widths;
-	} catch {
-		return {};
-	}
+function isLayoutColumn(id: string): id is DocumentTableLayoutColumn {
+	return isTableColumn(id) || isPropertyFieldId(id);
 }
 
-function persist(order: DocumentTableColumn[], widths: object) {
+function loadWidths(): ColumnLayout[] {
+	return loadStoredWidths(
+		WIDTH_STORAGE_KEY,
+		LEGACY_WIDTH_STORAGE_KEY,
+		"name",
+	).filter((c) => isLayoutColumn(c.fieldId));
+}
+
+function persist(order: DocumentTableColumn[], widths: ColumnLayout[]) {
 	try {
 		localStorage.setItem(ORDER_STORAGE_KEY, JSON.stringify(order));
-		localStorage.setItem(WIDTH_STORAGE_KEY, JSON.stringify(widths));
 	} catch {
 		// Storage full or unavailable — layout still applies for this session.
 	}
+	saveStoredWidths(WIDTH_STORAGE_KEY, widths);
 }
 
 type LayoutSnapshot = {
 	order: DocumentTableColumn[];
-	widths: Partial<Record<DocumentTableLayoutColumn, number>>;
+	widths: ColumnLayout[];
+	/** Header row content width (ResizeObserver); null until measured. Not persisted. */
+	contentWidth: number | null;
 };
 
 let snapshot: LayoutSnapshot = {
 	order: loadOrder(),
 	widths: loadWidths(),
+	contentWidth: null,
 };
 let version = 0;
 const listeners = new Set<() => void>();
 
-function emit() {
+function notify() {
 	version += 1;
-	persist(snapshot.order, snapshot.widths);
 	for (const listener of listeners) listener();
+}
+
+function emit() {
+	persist(snapshot.order, snapshot.widths);
+	notify();
+}
+
+/** Header row measured (content box). Re-renders only on an actual change. */
+export function setDocumentTableContentWidth(widthPx: number | null) {
+	if (snapshot.contentWidth === widthPx) return;
+	snapshot = { ...snapshot, contentWidth: widthPx };
+	notify();
 }
 
 function subscribe(listener: () => void): () => void {
@@ -205,75 +238,78 @@ export function moveDocumentTableColumn(from: number, to: number) {
 	emit();
 }
 
+/** A resize drag; Name (flex) is never saved. */
 export function setDocumentTableColumnWidth(
 	column: DocumentTableLayoutColumn,
 	widthPx: number,
 ) {
-	const nextWidth = clampColumnWidth(widthPx);
-	if (snapshot.widths[column] === nextWidth) return;
-	snapshot = {
-		...snapshot,
-		widths: { ...snapshot.widths, [column]: nextWidth },
-	};
+	const next = setColumnWidth(snapshot.widths, column, widthPx, {
+		column: columnSpecFor(column),
+	});
+	const before = snapshot.widths.find((c) => c.fieldId === column)?.widthPx;
+	const after = next.find((c) => c.fieldId === column)?.widthPx;
+	if (next === snapshot.widths || before === after) return;
+	snapshot = { ...snapshot, widths: next };
 	emit();
 }
 
 export function resetDocumentTableColumnWidth(
 	column: DocumentTableLayoutColumn,
 ) {
-	if (snapshot.widths[column] === undefined) return;
-	const next = { ...snapshot.widths };
-	delete next[column];
-	snapshot = { ...snapshot, widths: next };
+	if (!snapshot.widths.some((c) => c.fieldId === column)) return;
+	snapshot = {
+		...snapshot,
+		widths: resetColumnWidths(snapshot.widths, column).filter(
+			(c) => c.widthPx !== undefined,
+		),
+	};
 	emit();
 }
 
 export function resetDocumentTableLayout() {
-	snapshot = { order: [...DEFAULT_COLUMN_ORDER], widths: {} };
+	snapshot = { ...snapshot, order: [...DEFAULT_COLUMN_ORDER], widths: [] };
 	emit();
 }
 
 /** Test seam: re-reads storage so fixtures cannot leak between cases. */
 export function resetDocumentTableLayoutForTests() {
-	snapshot = { order: loadOrder(), widths: loadWidths() };
-	version += 1;
-	for (const listener of listeners) listener();
+	snapshot = { order: loadOrder(), widths: loadWidths(), contentWidth: null };
+	notify();
 }
 
 /**
- * Inline grid template for an ordered column set. Returns undefined while the
- * layout is stock, so the Tailwind grid literal stays the single source of
- * truth — inline style only ever overrides it, never duplicates it.
+ * Pixel widths for an ordered column set (table-core computeColumnWidths).
+ * `contentWidth` = the header row's content box; gaps are taken off first.
  */
+export function columnWidthsFor(
+	tableColumns: readonly DocumentTableLayoutColumn[],
+	widths: ColumnLayout[],
+	contentWidth: number | null,
+) {
+	const available =
+		contentWidth === null
+			? null
+			: Math.max(0, contentWidth - COLUMN_GAP_PX * (tableColumns.length - 1));
+	return layoutColumns(
+		tableColumns.map(columnSpecFor),
+		tableColumns,
+		widths,
+		available,
+	);
+}
+
+/** Inline grid template for an ordered column set (header and body rows share it). */
 export function gridTemplateFor(
 	tableColumns: readonly DocumentTableLayoutColumn[],
-	widths: Partial<Record<DocumentTableLayoutColumn, number>>,
-): CSSProperties | undefined {
-	const hasProperties = tableColumns.some(
-		(column) => !isBuiltinTableColumn(column),
-	);
-	const customWidths = tableColumns.some(
-		(column) => widths[column] !== undefined,
-	);
-	const reordered = tableColumns.join("|") !== DEFAULT_COLUMN_ORDER.join("|");
-	if (!customWidths && !reordered && !hasProperties) {
-		return undefined;
-	}
-	const track = (column: DocumentTableLayoutColumn, fallback: string) =>
-		widths[column] !== undefined ? `${widths[column]}px` : fallback;
+	widths: ColumnLayout[],
+	contentWidth: number | null = null,
+): CSSProperties {
 	return {
-		gridTemplateColumns: tableColumns
-			.map((column) =>
-				track(
-					column,
-					!isBuiltinTableColumn(column)
-						? PROPERTY_TRACK
-						: column === "name" && hasProperties
-							? NAME_TRACK_WITH_PROPERTIES
-							: DEFAULT_TRACK[column],
-				),
-			)
-			.join(" "),
+		gridTemplateColumns: gridTemplateFromWidths(
+			columnWidthsFor(tableColumns, widths, contentWidth),
+			"name",
+			contentWidth !== null,
+		),
 	};
 }
 
@@ -310,15 +346,16 @@ export type DocumentTableLayout = {
 	propertyColumns: PropertyFieldId[];
 	/** Every full-table column, Name first, built-ins and properties mixed. */
 	tableColumns: DocumentTableLayoutColumn[];
-	widths: Partial<Record<DocumentTableLayoutColumn, number>>;
-	gridStyle: CSSProperties | undefined;
+	/** Saved (user-dragged) widths, table-core `ColumnLayout[]`. */
+	widths: ColumnLayout[];
+	gridStyle: CSSProperties;
 	secondaryColumn: DocumentTableColumn;
 	isCustomized: boolean;
 };
 
 export function useDocumentTableLayout(): DocumentTableLayout {
 	useSyncExternalStore(subscribe, getVersion, getVersion);
-	const { order, widths } = getSnapshot();
+	const { order, widths, contentWidth } = getSnapshot();
 	const { propertyColumns: visible, columnOrder } = useCurrentDocumentView();
 	return useMemo(() => {
 		const unified: ColumnOrderKey[] = resolveColumnOrder(
@@ -336,12 +373,12 @@ export function useDocumentTableLayout(): DocumentTableLayout {
 			propertyColumns,
 			tableColumns,
 			widths,
-			gridStyle: gridTemplateFor(tableColumns, widths),
+			gridStyle: gridTemplateFor(tableColumns, widths, contentWidth),
 			secondaryColumn: secondaryColumnFor(columns),
 			isCustomized:
-				Object.keys(widths).length > 0 ||
+				widths.length > 0 ||
 				columnOrder !== undefined ||
 				order.join("|") !== DEFAULT_COLUMN_ORDER.join("|"),
 		};
-	}, [order, widths, visible, columnOrder]);
+	}, [order, widths, contentWidth, visible, columnOrder]);
 }

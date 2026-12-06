@@ -5,6 +5,7 @@ import { resolveColumnDrop } from "./columnOrder";
 import {
 	clampColumnWidth,
 	columnDropSlot,
+	columnWidthsFor,
 	gridTemplateFor,
 	moveColumnOrder,
 	normalizeColumnOrder,
@@ -68,18 +69,29 @@ describe("documentTableLayout", () => {
 		expect(clampColumnWidth(Number.NaN)).toBe(80);
 	});
 
-	it("leaves the Tailwind literal alone while the layout is stock", () => {
+	it("unmeasured: Name fills with a 12rem floor, others at defaults", () => {
 		expect(
-			gridTemplateFor(["name", "folder", "modified", "created"], {}),
-		).toBeUndefined();
+			gridTemplateFor(["name", "folder", "modified", "created"], []),
+		).toEqual({
+			gridTemplateColumns: "minmax(192px,1fr) 176px 160px 160px",
+		});
 	});
 
-	it("emits per-column tracks in live order once customized", () => {
+	it("measured: Name takes the leftover after gaps; saved widths in live order", () => {
+		// 1000 content - 2 gaps (16) = 984; 984 - 200 - 176 = 608 for Name.
 		expect(
-			gridTemplateFor(["name", "modified", "folder"], { modified: 200 }),
-		).toEqual({
-			gridTemplateColumns: "minmax(0,1fr) 200px minmax(0,11rem)",
-		});
+			gridTemplateFor(
+				["name", "modified", "folder"],
+				[{ fieldId: "modified", widthPx: 200 }],
+				1000,
+			),
+		).toEqual({ gridTemplateColumns: "608px 200px 176px" });
+	});
+
+	it("measured narrow: others shrink toward 80 before Name drops below 192", () => {
+		const { widths } = columnWidthsFor(["name", "folder", "modified"], [], 400);
+		expect(widths[0]).toBe(192);
+		expect(widths[1] + widths[2]).toBe(400 - 8 * 2 - 192);
 	});
 
 	it("picks the secondary line as the first data column in order", () => {
@@ -114,9 +126,12 @@ describe("header column drop resolution", () => {
 
 	it("interleaves property tracks in the unified order", () => {
 		expect(
-			gridTemplateFor(["name", "prop:due", "folder"], { "prop:due": 120 }),
+			gridTemplateFor(
+				["name", "prop:due", "folder", "prop:tag"],
+				[{ fieldId: "prop:due", widthPx: 120 }],
+			),
 		).toEqual({
-			gridTemplateColumns: "minmax(12rem,1fr) 120px minmax(0,11rem)",
+			gridTemplateColumns: "minmax(192px,1fr) 120px 176px 144px",
 		});
 	});
 });

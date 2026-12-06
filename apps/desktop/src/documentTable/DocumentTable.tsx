@@ -4,12 +4,14 @@ import {
 	type DragEvent,
 	type HTMLAttributes,
 	type ReactNode,
+	useEffect,
 	useRef,
 	useState,
 } from "react";
 import MingcuteArrowUpLine from "~icons/mingcute/arrow-up-line";
 import MingcuteHistoryLine from "~icons/mingcute/history-line";
 import MingcuteLoading3Line from "~icons/mingcute/loading-3-line";
+import { useContentWidth } from "../lib/columnSizing";
 import { cn } from "../lib/utils";
 import { ColumnResizeHandle } from "./ColumnResizeHandle";
 import { isBuiltinTableColumn, resolveColumnDrop } from "./columnOrder";
@@ -25,6 +27,7 @@ import {
 	type DocumentTableLayoutColumn,
 	resetDocumentTableColumnWidth,
 	setDocumentTableColumnWidth,
+	setDocumentTableContentWidth,
 	useDocumentTableLayout,
 } from "./documentTableLayout";
 import {
@@ -260,6 +263,11 @@ function DocumentTableHeader({
 	const dragSourceRef = useRef<number | null>(null);
 	const [dropSlot, setDropSlot] = useState<number | null>(null);
 	const rowRef = useRef<HTMLDivElement | null>(null);
+	// The header row's content box drives every row's column widths.
+	const contentWidth = useContentWidth(rowRef);
+	useEffect(() => {
+		if (contentWidth !== null) setDocumentTableContentWidth(contentWidth);
+	}, [contentWidth]);
 	const totalCells = tableColumns.length;
 	/** Moves the cell at `index` (Name = 0) to cell index `to`. */
 	const moveCell = (index: number, to: number) =>

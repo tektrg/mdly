@@ -1,9 +1,22 @@
 import { Button } from "@hubble.md/ui";
+import {
+	type ColumnLayout,
+	type ColumnSizeSpec,
+	clampColumnWidthFor,
+	resetColumnWidths,
+	setColumnWidth,
+} from "@tektrg/table-core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { desktopApi } from "../desktopApi";
 import type { NotionDatabaseQueryResult } from "../desktopApi/types";
 import { openOrImportNotionPage } from "../fileActions";
+import {
+	layoutColumns,
+	loadStoredWidths,
+	saveStoredWidths,
+	useContentWidth,
+} from "../lib/columnSizing";
 import { dirname } from "../lib/filePath";
 import type { NotionDatabaseMetadata } from "../notion/notionDatabase";
 
@@ -18,9 +31,21 @@ type QueryStatus = "loading" | "ready" | "error";
 
 const ROW_COLUMN_KEY = "__row";
 const COLUMN_ORDER_STORAGE_PREFIX = "mdly-desktop-db-column-order:";
-const COLUMN_WIDTH_STORAGE_PREFIX = "mdly-desktop-db-column-widths:";
-const MIN_COLUMN_WIDTH_PX = 80;
-const MAX_COLUMN_WIDTH_PX = 640;
+/** Saved widths per database, table-core `ColumnLayout[]`. */
+const COLUMN_WIDTH_STORAGE_PREFIX = "mdly-desktop-db-columns:";
+/** Pre-table-core `{ column: px }` record; migrated once. */
+const LEGACY_COLUMN_WIDTH_STORAGE_PREFIX = "mdly-desktop-db-column-widths:";
+
+/**
+ * Column sizing (table-core rule): the Row (title) column is the one flex
+ * column, floor 12rem; every Notion property starts at 160px and keeps its
+ * width on resize. Drags stay within 80..640.
+ */
+export function notionColumnSpec(column: string): ColumnSizeSpec {
+	return column === ROW_COLUMN_KEY
+		? { id: column, defaultWidth: 192, min: 192, max: 640, isFlex: true }
+		: { id: column, defaultWidth: 160, min: 80, max: 640 };
+}
 
 /** Pure reorder: move item from one index to another. */
 export function moveColumnOrder(
@@ -55,13 +80,9 @@ export function applySavedColumnOrder(
 	return [...keptInSavedOrder, ...freshColumns];
 }
 
-/** Pure clamp for resize drags. */
-export function clampColumnWidth(widthPx: number): number {
-	if (!Number.isFinite(widthPx)) return MIN_COLUMN_WIDTH_PX;
-	return Math.min(
-		MAX_COLUMN_WIDTH_PX,
-		Math.max(MIN_COLUMN_WIDTH_PX, Math.round(widthPx)),
-	);
+/** Pure clamp for resize drags (the column's own range). */
+export function clampColumnWidth(widthPx: number, column = ""): number {
+	return clampColumnWidthFor(notionColumnSpec(column), widthPx);
 }
 
 function loadSavedColumnOrder(sourceId: string): string[] | null {
@@ -89,41 +110,16 @@ function saveColumnOrder(sourceId: string, order: string[]) {
 	}
 }
 
-function loadSavedColumnWidths(sourceId: string): Record<string, number> {
-	try {
-		const raw = localStorage.getItem(
-			`${COLUMN_WIDTH_STORAGE_PREFIX}${sourceId}`,
-		);
-		if (!raw) return {};
-		const parsed: unknown = JSON.parse(raw);
-		if (
-			typeof parsed !== "object" ||
-			parsed === null ||
-			Array.isArray(parsed)
-		) {
-			return {};
-		}
-		const widths: Record<string, number> = {};
-		for (const [key, value] of Object.entries(
-			parsed as Record<string, unknown>,
-		)) {
-			if (typeof value === "number") widths[key] = clampColumnWidth(value);
-		}
-		return widths;
-	} catch {
-		return {};
-	}
+export function loadSavedColumnWidths(sourceId: string): ColumnLayout[] {
+	return loadStoredWidths(
+		`${COLUMN_WIDTH_STORAGE_PREFIX}${sourceId}`,
+		`${LEGACY_COLUMN_WIDTH_STORAGE_PREFIX}${sourceId}`,
+		ROW_COLUMN_KEY,
+	);
 }
 
-function saveColumnWidths(sourceId: string, widths: Record<string, number>) {
-	try {
-		localStorage.setItem(
-			`${COLUMN_WIDTH_STORAGE_PREFIX}${sourceId}`,
-			JSON.stringify(widths),
-		);
-	} catch {
-		// Storage full or unavailable — widths still apply for this session.
-	}
+function saveColumnWidths(sourceId: string, widths: ColumnLayout[]) {
+	saveStoredWidths(`${COLUMN_WIDTH_STORAGE_PREFIX}${sourceId}`, widths);
 }
 
 /**
@@ -152,7 +148,7 @@ function ColumnResizeHandle({
 				event.currentTarget.setPointerCapture(event.pointerId);
 				onResizeStart(
 					event.clientX,
-					event.currentTarget.parentElement?.offsetWidth ?? MIN_COLUMN_WIDTH_PX,
+					event.currentTarget.parentElement?.offsetWidth ?? 80,
 				);
 			}}
 			onPointerMove={(event) => {
@@ -190,9 +186,9 @@ export function NotionDatabaseViewer({
 	const [savedColumnOrder, setSavedColumnOrder] = useState<string[] | null>(
 		() => loadSavedColumnOrder(metadata.sourceId),
 	);
-	const [savedColumnWidths, setSavedColumnWidths] = useState<
-		Record<string, number>
-	>(() => loadSavedColumnWidths(metadata.sourceId));
+	const [savedColumnWidths, setSavedColumnWidths] = useState<ColumnLayout[]>(
+		() => loadSavedColumnWidths(metadata.sourceId),
+	);
 	const [dragSourceIndex, setDragSourceIndex] = useState<number | null>(null);
 	const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null);
 	const resizeDragRef = useRef<{
@@ -204,7 +200,17 @@ export function NotionDatabaseViewer({
 		() => applySavedColumnOrder(serverColumns, savedColumnOrder),
 		[serverColumns, savedColumnOrder],
 	);
-	const hasCustomWidths = Object.keys(savedColumnWidths).length > 0;
+	const hasCustomWidths = savedColumnWidths.length > 0;
+	const contentWidth = useContentWidth(scrollRef);
+	const sizing = useMemo(() => {
+		const ids = [ROW_COLUMN_KEY, ...columns];
+		return layoutColumns(
+			ids.map(notionColumnSpec),
+			ids,
+			savedColumnWidths,
+			contentWidth,
+		);
+	}, [columns, savedColumnWidths, contentWidth]);
 	const isCustomized =
 		hasCustomWidths || columns.join("|") !== serverColumns.join("|");
 	const detailFolderPath = dirname(path) ?? path;
@@ -220,7 +226,7 @@ export function NotionDatabaseViewer({
 	}, [metadata.sourceId]);
 
 	const persistWidths = useCallback(
-		(next: Record<string, number>) => {
+		(next: ColumnLayout[]) => {
 			setSavedColumnWidths(next);
 			saveColumnWidths(metadata.sourceId, next);
 		},
@@ -246,12 +252,17 @@ export function NotionDatabaseViewer({
 	const updateColumnResize = useCallback((clientX: number) => {
 		const drag = resizeDragRef.current;
 		if (!drag) return;
-		const nextWidth = clampColumnWidth(
-			drag.startWidth + (clientX - drag.startX),
-		);
-		setSavedColumnWidths((prev) =>
-			prev[drag.key] === nextWidth ? prev : { ...prev, [drag.key]: nextWidth },
-		);
+		setSavedColumnWidths((prev) => {
+			const next = setColumnWidth(
+				prev,
+				drag.key,
+				drag.startWidth + (clientX - drag.startX),
+				{ column: notionColumnSpec(drag.key) },
+			);
+			const was = prev.find((c) => c.fieldId === drag.key)?.widthPx;
+			const now = next.find((c) => c.fieldId === drag.key)?.widthPx;
+			return was === now ? prev : next;
+		});
 	}, []);
 
 	const endColumnResize = useCallback(() => {
@@ -262,16 +273,18 @@ export function NotionDatabaseViewer({
 
 	const resetColumnWidth = useCallback(
 		(key: string) => {
-			const next = { ...savedColumnWidths };
-			delete next[key];
-			persistWidths(next);
+			persistWidths(
+				resetColumnWidths(savedColumnWidths, key).filter(
+					(c) => c.widthPx !== undefined,
+				),
+			);
 		},
 		[savedColumnWidths, persistWidths],
 	);
 
 	const resetColumns = useCallback(() => {
 		setSavedColumnOrder(null);
-		persistWidths({});
+		persistWidths([]);
 		try {
 			localStorage.removeItem(
 				`${COLUMN_ORDER_STORAGE_PREFIX}${metadata.sourceId}`,
@@ -396,30 +409,17 @@ export function NotionDatabaseViewer({
 				) : null}
 				{status === "ready" && query && query.rows.length > 0 ? (
 					<table
-						className="w-full min-w-max border-separate border-spacing-0 text-sm"
-						style={hasCustomWidths ? { tableLayout: "fixed" } : undefined}
+						className="border-separate border-spacing-0 text-sm"
+						style={{
+							tableLayout: "fixed",
+							width: contentWidth === null ? "100%" : sizing.totalWidth,
+						}}
 					>
-						{hasCustomWidths ? (
-							<colgroup>
-								<col
-									style={
-										savedColumnWidths[ROW_COLUMN_KEY] !== undefined
-											? { width: savedColumnWidths[ROW_COLUMN_KEY] }
-											: undefined
-									}
-								/>
-								{columns.map((column) => (
-									<col
-										key={column}
-										style={
-											savedColumnWidths[column] !== undefined
-												? { width: savedColumnWidths[column] }
-												: undefined
-										}
-									/>
-								))}
-							</colgroup>
-						) : null}
+						<colgroup>
+							{sizing.ids.map((id, i) => (
+								<col key={id} style={{ width: sizing.widths[i] }} />
+							))}
+						</colgroup>
 						<thead>
 							<tr>
 								<th className="group sticky top-0 z-10 bg-background px-3 py-2 text-start font-medium">
