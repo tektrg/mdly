@@ -20,10 +20,15 @@ import type { DocumentTableRow, DocumentTableView } from "./documentTableView";
 import { FilterEmptyMessage } from "./FilterEmptyMessage";
 import { NavFooterStrip } from "./NavFooterStrip";
 import { NavListHeader } from "./NavListHeader";
-import { columnsForTier, type NavDensityTier } from "./navDensity";
+import {
+	columnsForTier,
+	NAV_TABLE_MIN_WIDTH,
+	type NavDensityTier,
+} from "./navDensity";
 import { PEEK_LIST_DEFAULT_WIDTH } from "./peekListWidth";
 import { usePropertyScanStatus } from "./properties/usePropertyModel";
 import { useCurrentDocumentView } from "./useDocumentTableRows";
+import { useHeaderScrollSync } from "./useHeaderScrollSync";
 import { DocumentBoard } from "./views/DocumentBoard";
 import { WINDOW_CHROME_INSET_CLASS } from "./windowChromeInset";
 
@@ -39,6 +44,8 @@ export type DocumentNarrowListProps = {
 	listRef?: RefObject<HTMLDivElement | null>;
 	/** R9 tier for the measured list width. Defaults to "list" unmeasured. */
 	navTier?: NavDensityTier;
+	/** The view locked its shape (`listDensity`): a locked Table never squeezes, it scrolls sideways. */
+	navTierLocked?: boolean;
 	/** Rendered list inline-size; defaults to the pre-resize `w-64`. */
 	listInlineSize?: number;
 	/** Title menu; omitted in tests that only exercise the list. */
@@ -46,31 +53,41 @@ export type DocumentNarrowListProps = {
 };
 
 /**
- * List inline-size at which the peek list's rows switch from the stacked
- * name + secondary layout to one-line grid cells under column labels.
- * Measured from the list's own width, independent of the R9 tier.
- *
- * Must stay REACHABLE: the list can grow only to the split width minus
- * `PEEK_DOCUMENT_MIN_WIDTH` (600). On a 1280px window with the 220px sidebar
- * open that is 460px, so the old 640 could never be crossed on typical
- * windows (1440 topped out at 620) and the switch never played.
+ * Narrowest the grid rows (and their header track) get under a LOCKED Table
+ * shape; a narrower list scrolls sideways instead of squeezing the columns.
  */
-export const NARROW_GRID_BREAKPOINT = 440;
+export const LOCKED_TABLE_MIN_INLINE_SIZE = NAV_TABLE_MIN_WIDTH - 40;
 
 /**
  * Column labels over the grid rows. Marked `data-flip-enter` so the kit's
  * FLIP fades it in after the cells start gliding, and ghosts it out on the
  * way back to the stacked list.
  */
-function NarrowGridHeader() {
+function NarrowGridHeader({
+	minInlineSize,
+	sync,
+}: {
+	minInlineSize?: number;
+	sync: ReturnType<typeof useHeaderScrollSync>;
+}) {
 	const { columns } = useDocumentTableLayout();
 	return (
-		<div role="rowgroup" data-flip-enter="" className="shrink-0">
+		<div
+			role="rowgroup"
+			data-flip-enter=""
+			className="shrink-0 overflow-hidden"
+			onFocus={sync.onHeaderFocus}
+		>
 			<div
+				ref={sync.setTrack}
+				data-header-track=""
 				role="row"
 				aria-rowindex={1}
 				tabIndex={-1}
-				style={narrowGridStyleFor(columns)}
+				style={{
+					...narrowGridStyleFor(columns),
+					...(minInlineSize ? { minInlineSize } : {}),
+				}}
 				className={cn(
 					DOCUMENT_TABLE_GRID_TEMPLATE,
 					"mx-1 h-7 [padding-inline:var(--row-pad-inline)]",
@@ -169,6 +186,7 @@ export function DocumentNarrowList({
 	onRetryListing,
 	listRef,
 	navTier = "list",
+	navTierLocked = false,
 	listInlineSize = PEEK_LIST_DEFAULT_WIDTH,
 	rowMenu,
 }: DocumentNarrowListProps) {
@@ -186,12 +204,14 @@ export function DocumentNarrowList({
 		},
 		[listRef],
 	);
-	// Re-renders only when the breakpoint is crossed, then FLIPs every cell
-	// (by `data-flip-id`) from its stacked spot to its column, and back. Also
-	// writes the kit's compact-gap CSS var on every resize, no render.
-	const isGrid =
-		useResponsiveRowLayout(ownRef, NARROW_GRID_BREAKPOINT) === "table" &&
-		showSecondary;
+	// The kit's width watcher only writes the compact-gap CSS var now (no
+	// render); the layout follows the shared tier: Table = one-line grid cells
+	// under column labels (table-core `resolveListDensity`, layout "row").
+	useResponsiveRowLayout(ownRef, NAV_TABLE_MIN_WIDTH);
+	const isGrid = navTier === "table" && showSecondary;
+	const gridMinInlineSize =
+		isGrid && navTierLocked ? LOCKED_TABLE_MIN_INLINE_SIZE : undefined;
+	const headerSync = useHeaderScrollSync();
 	// Every R9 tier crossing (rail <-> list <-> card <-> table) re-renders the
 	// rows anyway; FLIP across it in the same motion as the grid switch.
 	useFlipOnChange(ownRef, navTier);
@@ -250,11 +270,18 @@ export function DocumentNarrowList({
 					<div className="shrink-0 px-1">
 						<NavListHeader navTier={navTier} />
 					</div>
-					{isGrid ? <NarrowGridHeader /> : null}
+					{isGrid ? (
+						<NarrowGridHeader
+							minInlineSize={gridMinInlineSize}
+							sync={headerSync}
+						/>
+					) : null}
 					<DocumentRowList
 						rows={rows}
 						density="list"
 						gridCells={isGrid}
+						contentMinInlineSize={gridMinInlineSize}
+						scrollerRef={isGrid ? headerSync.setBody : undefined}
 						hideSecondary={!showSecondary}
 						navTier={navTier}
 						view={view}

@@ -15,6 +15,8 @@ import {
 	type FilterGroup,
 	isSavedViewSortColumn,
 	isSavedViewType,
+	LIST_DENSITY_MODES,
+	type ListDensityMode,
 	MAX_SAVED_VIEW_NAME_LENGTH,
 	matchesFolderFilters as matchesFolderGroup,
 	SAVED_VIEW_TYPES,
@@ -117,6 +119,11 @@ export type SavedDocumentView = Omit<SavedView, "filters" | "groupBy"> & {
 	 * global order, then `propertyColumns`); see `columnOrder.ts`.
 	 */
 	columnOrder?: string[];
+	/**
+	 * mdly-only top-level `listDensity`: the list shape locked for this view
+	 * (table-core `ViewSpec.listDensity`). Absent = auto (follows the width).
+	 */
+	listDensity?: ListDensityLock;
 };
 export type { BoardColumnColor, BoardViewSettings };
 export {
@@ -131,6 +138,18 @@ function sanitizeMissingFilters(value: unknown): MissingFilter[] {
 	return sanitizeViewFieldIds(Array.isArray(value) ? value : []).map(
 		(fieldId) => ({ kind: "missing", fieldId }),
 	);
+}
+
+/** A locked list shape; `auto` is stored as an absent key. */
+export type ListDensityLock = Exclude<ListDensityMode, "auto">;
+
+export function sanitizeListDensity(
+	value: unknown,
+): ListDensityLock | undefined {
+	return value !== "auto" &&
+		(LIST_DENSITY_MODES as readonly unknown[]).includes(value)
+		? (value as ListDensityLock)
+		: undefined;
 }
 
 /** table-core's sanitizer plus mdly's `pathFilters` / `missingFilters` / `groupByKind` / `icon` keys. */
@@ -153,6 +172,7 @@ export function sanitizeSavedView(value: unknown): SavedDocumentView | null {
 		typeof raw.icon === "string" && raw.icon.trim() !== ""
 			? raw.icon
 			: undefined;
+	const listDensity = sanitizeListDensity(raw.listDensity);
 	return {
 		...view,
 		filters: [
@@ -165,6 +185,7 @@ export function sanitizeSavedView(value: unknown): SavedDocumentView | null {
 		...(Array.isArray(raw.columnOrder)
 			? { columnOrder: sanitizeColumnOrder(raw.columnOrder) }
 			: {}),
+		...(listDensity ? { listDensity } : {}),
 	};
 }
 
@@ -214,6 +235,7 @@ export function savedViewToRecord(
 		missingFilters: missingFilters.length > 0 ? missingFilters : undefined,
 		groupByKind: kind ? GROUP_BY_KIND_VALUE[kind] : undefined,
 		icon: view.icon || undefined,
+		listDensity: view.listDensity || undefined,
 	};
 }
 
@@ -250,6 +272,8 @@ export type WorkspaceDocumentViews = {
 	propertyColumns: PropertyFieldId[];
 	/** That view's unified column order (`SavedDocumentView.columnOrder`). */
 	columnOrder?: string[];
+	/** That view's locked list shape (`SavedDocumentView.listDensity`). */
+	listDensity?: ListDensityLock;
 	saved: SavedDocumentView[];
 };
 
@@ -426,11 +450,18 @@ export function sanitizeDocumentViews(
 		const columnOrder = Array.isArray(entry.columnOrder)
 			? sanitizeColumnOrder(entry.columnOrder)
 			: undefined;
-		if (saved.length === 0 && propertyColumns.length === 0 && !columnOrder)
+		const listDensity = sanitizeListDensity(entry.listDensity);
+		if (
+			saved.length === 0 &&
+			propertyColumns.length === 0 &&
+			!columnOrder &&
+			!listDensity
+		)
 			continue;
 		byWorkspace[workspacePath] = {
 			propertyColumns,
 			...(columnOrder ? { columnOrder } : {}),
+			...(listDensity ? { listDensity } : {}),
 			saved,
 		};
 	}

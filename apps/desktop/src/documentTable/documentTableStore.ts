@@ -25,6 +25,7 @@ import {
 	updateSavedViews,
 	validateSavedViewName,
 } from "./documentViewsFileStore";
+import type { NavDensityMode } from "./navDensity";
 import { pruneDeletedSavedViewGroups } from "./navExpandedGroups";
 import type { NavGroupBy, NavViewMode } from "./navGroupTree";
 import {
@@ -48,6 +49,7 @@ import {
 	type PropertyFilter,
 	type SavedDocumentView,
 	sameFilter,
+	sanitizeListDensity,
 	type WorkspaceDocumentViews,
 } from "./properties/documentViews";
 import type { PropertyFieldId } from "./properties/propertyFields";
@@ -154,6 +156,7 @@ export function getWorkspaceDocumentViews(
 		propertyColumns:
 			entry?.propertyColumns ?? EMPTY_WORKSPACE_DOCUMENT_VIEWS.propertyColumns,
 		...(entry?.columnOrder ? { columnOrder: entry.columnOrder } : {}),
+		...(entry?.listDensity ? { listDensity: entry.listDensity } : {}),
 		saved: getSavedViews(workspacePath),
 	};
 }
@@ -193,6 +196,7 @@ type ViewEdit = Partial<
 		| "groupBy"
 		| "propertyColumns"
 		| "columnOrder"
+		| "listDensity"
 		| keyof DocumentViewLayout
 	>
 >;
@@ -224,6 +228,9 @@ function editCurrentView(edit: ViewEdit) {
 				if ("columnOrder" in edit && edit.columnOrder === undefined) {
 					delete next.columnOrder;
 				}
+				if ("listDensity" in edit && edit.listDensity === undefined) {
+					delete next.listDensity;
+				}
 				return next;
 			}),
 		);
@@ -244,6 +251,14 @@ function editCurrentView(edit: ViewEdit) {
 				? { propertyGroupBy: edit.groupBy, groupBy: null }
 				: {}),
 		}));
+	}
+	if ("listDensity" in edit && workspacePath) {
+		writeWorkspaceDocumentViews(workspacePath, (views) => {
+			const next = { ...views };
+			if (edit.listDensity === undefined) delete next.listDensity;
+			else next.listDensity = edit.listDensity;
+			return next;
+		});
 	}
 	if (
 		(edit.propertyColumns !== undefined || "columnOrder" in edit) &&
@@ -304,6 +319,20 @@ export function getCurrentViewLayout(): DocumentViewLayout {
 		calendarField: saved.calendarField,
 		board: saved.board,
 	};
+}
+
+/** The current view's list shape: a locked tier, or `auto` (follows the width). */
+export function getCurrentListDensity(): NavDensityMode {
+	const saved = getActiveSavedView();
+	if (saved) return saved.listDensity ?? "auto";
+	return (
+		getWorkspaceDocumentViews(currentWorkspacePath()).listDensity ?? "auto"
+	);
+}
+
+/** "Shape" menu: locks the current view's list shape; `auto` clears the lock. */
+export function setCurrentListDensity(mode: NavDensityMode) {
+	editCurrentView({ listDensity: sanitizeListDensity(mode) });
 }
 
 /** Table / Board / Calendar switcher: edits the current view (saved views persist it). */
@@ -471,6 +500,9 @@ export function saveCurrentViewAs(name: string): string | null {
 			? { columnOrder: [...getCurrentColumnOrder()] }
 			: {}),
 		...getCurrentViewLayout(),
+		...(getCurrentListDensity() !== "auto"
+			? { listDensity: sanitizeListDensity(getCurrentListDensity()) }
+			: {}),
 	};
 	const searchText = session.filter;
 	updateSavedViews(workspacePath, (views) => [...views, view]);

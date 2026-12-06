@@ -140,6 +140,8 @@ type DocumentRowListProps = {
 	 * widen the rows into wrapped cards. Defaults to `list`.
 	 */
 	navTier?: NavDensityTier;
+	/** Rows never get narrower than this; a narrower list scrolls sideways (locked Table shape). */
+	contentMinInlineSize?: number;
 };
 
 /** The engine's document shape over the table's own row: identity preserved. */
@@ -213,6 +215,7 @@ export function DocumentRowList({
 	menu,
 	navTier = "list",
 	scrollerRef,
+	contentMinInlineSize,
 }: DocumentRowListProps) {
 	const scrollRef = useRef<HTMLDivElement>(null);
 	// Horizontal swipe anywhere over the list flips the nav view (recent /
@@ -778,7 +781,12 @@ export function DocumentRowList({
 			<div
 				role="presentation"
 				className="relative"
-				style={{ blockSize: navRows.length * rowHeight }}
+				style={{
+					blockSize: navRows.length * rowHeight,
+					...(contentMinInlineSize
+						? { minInlineSize: contentMinInlineSize }
+						: {}),
+				}}
 			>
 				{items.map(({ index, row: navRow }) =>
 					navRow.kind === "group" ? (

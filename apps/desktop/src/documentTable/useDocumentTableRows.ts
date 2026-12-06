@@ -14,6 +14,7 @@ import {
 	savedViewsStore,
 	type WorkspaceSavedViews,
 } from "./documentViewsFileStore";
+import type { NavDensityMode } from "./navDensity";
 import { groupByToViewId } from "./navHiddenViews";
 import { useNavViewSort } from "./navViewSort";
 import {
@@ -41,6 +42,11 @@ export function useWorkspaceDocumentViews(): WorkspaceDocumentViews {
 			? workspace.documentViews[workspacePath]?.columnOrder
 			: undefined,
 	);
+	const listDensity = useStoreValue(workspaceStore, (workspace) =>
+		workspacePath
+			? workspace.documentViews[workspacePath]?.listDensity
+			: undefined,
+	);
 	const saved = useStoreValue(savedViewsStore, (all) =>
 		workspacePath ? all[workspacePath]?.views : undefined,
 	);
@@ -48,16 +54,31 @@ export function useWorkspaceDocumentViews(): WorkspaceDocumentViews {
 		() =>
 			propertyColumns === undefined &&
 			saved === undefined &&
-			columnOrder === undefined
+			columnOrder === undefined &&
+			listDensity === undefined
 				? EMPTY_WORKSPACE_DOCUMENT_VIEWS
 				: {
 						propertyColumns:
 							propertyColumns ?? EMPTY_WORKSPACE_DOCUMENT_VIEWS.propertyColumns,
 						...(columnOrder ? { columnOrder } : {}),
+						...(listDensity ? { listDensity } : {}),
 						saved: saved ?? EMPTY_WORKSPACE_DOCUMENT_VIEWS.saved,
 					},
-		[propertyColumns, columnOrder, saved],
+		[propertyColumns, columnOrder, listDensity, saved],
 	);
+}
+
+/** The current view's list shape lock (`listDensity`), `auto` when unlocked. */
+export function useCurrentListDensity(): NavDensityMode {
+	const activeSavedViewId = useStoreValue(
+		documentTableViewStore,
+		(view) => view.activeSavedViewId,
+	);
+	const views = useWorkspaceDocumentViews();
+	const saved = activeSavedViewId
+		? views.saved.find((view) => view.id === activeSavedViewId)
+		: undefined;
+	return (saved ? saved.listDensity : views.listDensity) ?? "auto";
 }
 
 /** The open workspace's saved-views file state (status, notice, save state). */
@@ -76,6 +97,8 @@ export type CurrentDocumentView = {
 	propertyColumns: PropertyFieldId[];
 	/** Stored unified column order (`columnOrder.ts`); undefined = old layout. */
 	columnOrder: readonly string[] | undefined;
+	/** Locked list shape (`listDensity`), or `auto` to follow the list width. */
+	listDensity: NavDensityMode;
 	savedView: SavedDocumentView | null;
 	/** Table, board or calendar, and the field the board/calendar reads. */
 	layout: DocumentViewLayout;
@@ -116,6 +139,8 @@ export function useCurrentDocumentView(): CurrentDocumentView {
 			? savedView.propertyColumns
 			: views.propertyColumns,
 		columnOrder: savedView ? savedView.columnOrder : views.columnOrder,
+		listDensity:
+			(savedView ? savedView.listDensity : views.listDensity) ?? "auto",
 		savedView,
 		layout: savedView
 			? {

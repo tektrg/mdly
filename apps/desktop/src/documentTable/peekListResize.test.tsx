@@ -39,7 +39,7 @@ describe("peek width to tier to columns pipeline (R9)", () => {
 		expect(columnsForTier("rail")).toEqual(["name"]);
 		expect(densityTier(300)).toBe("list");
 		expect(columnsForTier("list")).toEqual(["name", "modified"]);
-		expect(densityTier(450)).toBe("card");
+		expect(densityTier(420)).toBe("card");
 		expect(columnsForTier("card")).toEqual([
 			"name",
 			"modified",
@@ -427,14 +427,18 @@ describe("DocumentNarrowList density tiers", () => {
 		expect(cell?.querySelector("[data-card-details]")).toBeNull();
 	});
 
-	it("Table tier (stacked) keeps the card layout", () => {
+	it("Table tier is one line under column headers (shared rule)", () => {
 		renderTier("table");
 
 		const rows = bodyRows();
 		expect(rows[0].style.blockSize).toBe(
 			`${DOCUMENT_NARROW_TABLE_ROW_HEIGHT}px`,
 		);
-		expect(rows[0].querySelectorAll("[data-card-date]").length).toBe(2);
+		expect(
+			container.querySelector<HTMLElement>("[data-nav-tier]")?.dataset
+				.rowLayout,
+		).toBe("grid");
+		expect(rows[0].querySelectorAll("[data-card-date]").length).toBe(0);
 	});
 
 	it("Card dates follow the column order, not the sort field", () => {

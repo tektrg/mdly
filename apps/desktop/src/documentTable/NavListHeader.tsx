@@ -12,6 +12,7 @@ import {
 } from "./documentTableStore";
 import { DEFAULT_NAV_VIEW_SORT } from "./documentTableView";
 import { savedViewsStore } from "./documentViewsFileStore";
+import { ListShapeMenu } from "./ListShapeMenu";
 import { NavViewDots } from "./NavViewDots";
 import { NavEntryIcon, navEntryLabel } from "./NavViewIcon";
 import type { NavDensityTier } from "./navDensity";
@@ -249,6 +250,7 @@ export function NavListHeader({
 				</>
 			) : null}
 			{menus}
+			{isTabs ? null : <ListShapeMenu />}
 			<Button
 				variant="ghost"
 				size="icon-xs"

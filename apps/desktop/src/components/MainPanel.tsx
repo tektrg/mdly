@@ -20,14 +20,21 @@ import {
 	toggleDocumentTableSort,
 } from "../documentTable/documentTableStore";
 import type { DocumentTableRow } from "../documentTable/documentTableView";
-import { clampPeekListWidth, densityTier } from "../documentTable/navDensity";
+import {
+	clampPeekListWidth,
+	type NavDensityTier,
+	resolveNavDensity,
+} from "../documentTable/navDensity";
 import { PeekListDivider } from "../documentTable/PeekListDivider";
 import {
 	PEEK_LIST_DEFAULT_WIDTH,
 	setPeekListDesiredWidth,
 } from "../documentTable/peekListWidth";
 import { usePropertyScanSync } from "../documentTable/properties/usePropertyScanSync";
-import { useDocumentTableRows } from "../documentTable/useDocumentTableRows";
+import {
+	useCurrentListDensity,
+	useDocumentTableRows,
+} from "../documentTable/useDocumentTableRows";
 import { useNavContainerWidth } from "../documentTable/useNavContainerWidth";
 import { PEEK_DOCUMENT_MIN_WIDTH } from "../lib/navLayout";
 import { revealFileLabel } from "../lib/revealFile";
@@ -121,6 +128,9 @@ export function MainPanel({
 	const listRef = useRef<HTMLDivElement | null>(null);
 	const [peekResizing, setPeekResizing] = useState(false);
 	const { splitWidth, listWidth } = useNavContainerWidth(splitRef, listRef);
+	const listDensity = useCurrentListDensity();
+	// Last auto tier, for the shared rule's hysteresis (no flapping at an edge).
+	const previousTierRef = useRef<NavDensityTier | undefined>(undefined);
 	const handlePeekResize = useCallback(
 		(rawWidth: number) => {
 			const measured = splitRef.current?.getBoundingClientRect().width ?? 0;
@@ -239,7 +249,13 @@ export function MainPanel({
 	});
 	// R9 reads the MEASURED list, falling back to the clamped desire before
 	// the observers have fired (or where there is no layout at all).
-	const peekTier = densityTier(listWidth > 0 ? listWidth : clampedPeekWidth);
+	const peekDensity = resolveNavDensity({
+		width: listWidth > 0 ? listWidth : clampedPeekWidth,
+		previous: previousTierRef.current,
+		mode: listDensity,
+	});
+	if (!peekDensity.locked) previousTierRef.current = peekDensity.tier;
+	const peekTier = peekDensity.tier;
 
 	return (
 		<div
@@ -258,6 +274,7 @@ export function MainPanel({
 				onRetryListing={() => void refreshFiles()}
 				listRef={listRef}
 				navTier={peekTier}
+				navTierLocked={peekDensity.locked}
 				listInlineSize={clampedPeekWidth}
 				rowMenu={rowMenu}
 			/>

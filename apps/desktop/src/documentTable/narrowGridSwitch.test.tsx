@@ -4,10 +4,15 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	DocumentNarrowList,
-	NARROW_GRID_BREAKPOINT,
+	LOCKED_TABLE_MIN_INLINE_SIZE,
 } from "./DocumentNarrowList";
 import type { DocumentListingState } from "./documentListingState";
-import { clampPeekListWidth, type NavDensityTier } from "./navDensity";
+import {
+	clampPeekListWidth,
+	NAV_TABLE_MIN_WIDTH,
+	type NavDensityTier,
+	resolveNavDensity,
+} from "./navDensity";
 import { buildRows, viewWith } from "./testFixtures";
 
 (
@@ -62,7 +67,7 @@ describe("DocumentNarrowList stacked -> grid switch", () => {
 		vi.unstubAllGlobals();
 	});
 
-	function render(navTier: NavDensityTier) {
+	function render(navTier: NavDensityTier, navTierLocked = false) {
 		act(() => {
 			root.render(
 				<DocumentNarrowList
@@ -74,6 +79,7 @@ describe("DocumentNarrowList stacked -> grid switch", () => {
 					onShowAllDocuments={vi.fn()}
 					onRetryListing={vi.fn()}
 					navTier={navTier}
+					navTierLocked={navTierLocked}
 				/>,
 			);
 		});
@@ -83,21 +89,16 @@ describe("DocumentNarrowList stacked -> grid switch", () => {
 	const firstRow = () =>
 		container.querySelector<HTMLElement>("[data-document-row-index]");
 
-	it("switches to one-line grid cells at the breakpoint, keeping row height", () => {
-		render("table");
+	it("Table tier = one-line grid cells under headers", () => {
+		render("card");
 		expect(list()?.dataset.rowLayout).toBe("stacked");
-		const stackedHeight = firstRow()?.style.blockSize;
 		expect(container.querySelector('[role="columnheader"]')).toBeNull();
 
-		resizeList(NARROW_GRID_BREAKPOINT - 1);
-		expect(list()?.dataset.rowLayout).toBe("stacked");
-
-		resizeList(NARROW_GRID_BREAKPOINT);
+		render("table");
 		expect(list()?.dataset.rowLayout).toBe("grid");
 		expect(
 			container.querySelectorAll('[role="columnheader"]').length,
 		).toBeGreaterThan(1);
-		expect(firstRow()?.style.blockSize).toBe(stackedHeight);
 		// Every cell carries a stable id shared with the stacked layout.
 		const ids = Array.from(
 			firstRow()?.querySelectorAll<HTMLElement>("[data-flip-id]") ?? [],
@@ -106,37 +107,68 @@ describe("DocumentNarrowList stacked -> grid switch", () => {
 		expect(ids).toContain("/ws/alpha.md::name");
 		expect(ids).toContain("/ws/alpha.md::modified");
 
-		resizeList(NARROW_GRID_BREAKPOINT - 100);
+		render("list");
 		expect(list()?.dataset.rowLayout).toBe("stacked");
 		expect(container.querySelector('[role="columnheader"]')).toBeNull();
 	});
 
 	it("never shows the grid on Rail, which hides the secondary info", () => {
 		render("rail");
-		resizeList(NARROW_GRID_BREAKPOINT + 50);
+		resizeList(NAV_TABLE_MIN_WIDTH + 50);
 		expect(list()?.dataset.rowLayout).toBe("stacked");
+	});
+
+	it("a locked Table in a narrow list keeps its width and scrolls sideways", () => {
+		render("table", true);
+		expect(list()?.dataset.rowLayout).toBe("grid");
+		const body = container.querySelector<HTMLElement>("[data-table-body]");
+		const content = body?.firstElementChild as HTMLElement | null;
+		expect(content?.style.minInlineSize).toBe(
+			`${LOCKED_TABLE_MIN_INLINE_SIZE}px`,
+		);
+		const track = container.querySelector<HTMLElement>("[data-header-track]");
+		expect(track?.style.minInlineSize).toBe(
+			`${LOCKED_TABLE_MIN_INLINE_SIZE}px`,
+		);
+		// Header follows the body's sideways scroll.
+		if (!body || !track) throw new Error("missing");
+		body.scrollLeft = 30;
+		act(() => {
+			body.dispatchEvent(new Event("scroll"));
+		});
+		expect(track.style.transform).toBe(`translateX(${-body.scrollLeft}px)`);
+	});
+
+	it("an auto Table sets no minimum (fits the list)", () => {
+		render("table");
+		const body = container.querySelector<HTMLElement>("[data-table-body]");
+		const content = body?.firstElementChild as HTMLElement | null;
+		expect(content?.style.minInlineSize).toBe("");
 	});
 
 	it("widens the name -> secondary gap via a CSS var as the list nears the switch", () => {
 		render("list");
-		resizeList(NARROW_GRID_BREAKPOINT - 200);
+		resizeList(NAV_TABLE_MIN_WIDTH - 200);
 		expect(list()?.style.getPropertyValue("--sidebar-compact-meta-gap")).toBe(
 			"0px",
 		);
-		resizeList(NARROW_GRID_BREAKPOINT - 40);
+		resizeList(NAV_TABLE_MIN_WIDTH - 40);
 		expect(list()?.style.getPropertyValue("--sidebar-compact-meta-gap")).toBe(
 			"14.4px",
 		);
 	});
 });
 
-describe("NARROW_GRID_BREAKPOINT reachability", () => {
-	it("can be crossed by dragging on a 1280px window with the sidebar open", () => {
+describe("Table tier reachability", () => {
+	it("can be entered by dragging on a 1280px window with the sidebar open", () => {
 		const SIDEBAR_WIDTH = 220;
 		const { listWidth } = clampPeekListWidth({
 			availableWidth: 1280 - SIDEBAR_WIDTH,
 			desiredWidth: Number.POSITIVE_INFINITY,
 		});
-		expect(listWidth).toBeGreaterThanOrEqual(NARROW_GRID_BREAKPOINT);
+		// Even coming from Card, past the hysteresis band.
+		expect(resolveNavDensity({ width: listWidth, previous: "card" }).tier).toBe(
+			"table",
+		);
 	});
 });
