@@ -1,9 +1,12 @@
 import { rowDate } from "@mdly/workspace-kit";
+import {
+	placeCardDetails,
+	type CardDetail as SharedCardDetail,
+} from "@tektrg/table-core";
 import { type ColumnOrderKey, isBuiltinTableColumn } from "./columnOrder";
 import type { DocumentTableRow } from "./documentTableView";
 import { lastFolderName } from "./FolderChip";
-import type { NavDensityTier } from "./navDensity";
-import { isBuiltinFieldId } from "./properties/builtinFields";
+import { type NavDensityTier, navDetailLimit } from "./navDensity";
 import { formatPropertyValue } from "./properties/propertyFields";
 
 /**
@@ -22,23 +25,12 @@ export type CardDetail = {
 };
 
 /**
- * Rule: a condensed row shows the first N columns after Name, in the view's
- * column order, skipping columns whose value is empty for that row (so empties
- * never leave a gap and the next column moves up). N grows with the tier:
- * list (260–399px) 2, card (400–559px) 3, table (560px+) 4.
+ * Rule (table-core `placeCardDetails`): a condensed row shows the first N
+ * columns after Name, in the view's column order, skipping empty values. N is
+ * the tier's detail limit (`navDetailLimit`). Short values (dates, numbers,
+ * booleans, text up to 14 chars) sit right of the title, max 2; the rest wrap.
  */
-export const CARD_DETAIL_LIMIT: Record<NavDensityTier, number> = {
-	rail: 0,
-	list: 2,
-	card: 3,
-	table: 4,
-};
-
-/** At most this many short details share the title line; the rest wrap below. */
-export const CARD_INLINE_LIMIT = 2;
-
-/** A plain text value up to this length reads as short (inline right of the title). */
-const SHORT_TEXT_MAX = 14;
+type Candidate = { detail: CardDetail; shared: SharedCardDetail };
 
 type CardRow = Pick<
 	DocumentTableRow,
@@ -49,7 +41,19 @@ function detailFor(
 	row: CardRow,
 	column: ColumnOrderKey,
 	now: Date,
-): CardDetail | null {
+): Candidate | null {
+	const make = (
+		kind: SharedCardDetail["kind"],
+		detail: Omit<CardDetail, "column">,
+	): Candidate => ({
+		detail: { column, ...detail },
+		shared: {
+			field: column,
+			kind,
+			label: detail.label,
+			...(detail.chips ? { chips: detail.chips } : {}),
+		},
+	});
 	if (column === "modified" || column === "created") {
 		const date = rowDate(
 			row.modifiedAt * 1000,
@@ -58,13 +62,13 @@ function detailFor(
 			now,
 		);
 		return date.label
-			? { column, kind: "short", label: date.label, title: date.title }
+			? make("date", { kind: "short", label: date.label, title: date.title })
 			: null;
 	}
 	if (column === "folder") {
 		return lastFolderName(row.folderLabel) === ""
 			? null
-			: { column, kind: "folder", label: row.folderLabel };
+			: make("folder", { kind: "folder", label: row.folderLabel });
 	}
 	if (isBuiltinTableColumn(column)) return null;
 	const value = row.properties?.[column];
@@ -73,17 +77,18 @@ function detailFor(
 			.map((item) => String(item).trim())
 			.filter((item) => item.length > 0);
 		return chips.length > 0
-			? { column, kind: "chips", label: chips.join(", "), chips }
+			? make("chips", { kind: "chips", label: chips.join(", "), chips })
 			: null;
 	}
 	const label = formatPropertyValue(value, column).trim();
 	if (!label) return null;
-	const short =
-		isBuiltinFieldId(column) ||
-		typeof value === "number" ||
-		typeof value === "boolean" ||
-		label.length <= SHORT_TEXT_MAX;
-	return { column, kind: short ? "short" : "long", label, title: label };
+	const kind =
+		typeof value === "number"
+			? "number"
+			: typeof value === "boolean"
+				? "boolean"
+				: "text";
+	return make(kind, { kind: "short", label, title: label });
 }
 
 /**
@@ -123,21 +128,26 @@ export function cardDetails(
 			below: [],
 		};
 	}
-	const limit = CARD_DETAIL_LIMIT[navTier];
-	const picked: CardDetail[] = [];
+	const candidates: Candidate[] = [];
+	const byShared = new Map<SharedCardDetail, CardDetail>();
 	for (const column of dataColumns) {
-		if (picked.length >= limit) break;
-		const detail = detailFor(row, column, now);
-		if (detail) picked.push(detail);
+		const candidate = detailFor(row, column, now);
+		if (!candidate) continue;
+		candidates.push(candidate);
+		byShared.set(candidate.shared, candidate.detail);
 	}
-	const inline: CardDetail[] = [];
-	const below: CardDetail[] = [];
-	for (const detail of picked) {
-		if (detail.kind === "short" && inline.length < CARD_INLINE_LIMIT) {
-			inline.push(detail);
-		} else {
-			below.push(detail);
-		}
-	}
+	const placed = placeCardDetails(
+		candidates.map((candidate) => candidate.shared),
+		navDetailLimit(navTier),
+	);
+	const back = (shared: SharedCardDetail): CardDetail => {
+		const detail = byShared.get(shared) as CardDetail;
+		// Text that landed below is shown as one truncated line.
+		return detail.kind === "short" && shared.kind === "text"
+			? { ...detail, kind: "long" }
+			: detail;
+	};
+	const inline = placed.inline.map(back);
+	const below = placed.below.map(back);
 	return { inline, below };
 }

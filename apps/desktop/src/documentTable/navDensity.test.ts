@@ -10,31 +10,70 @@ import {
 	columnsForTier,
 	densityTier,
 	NAV_INDENT_MAX_LEVELS,
+	NAV_TABLE_MIN_WIDTH,
+	navDetailLimit,
 	navIndentRem,
+	resolveNavDensity,
 } from "./navDensity";
 
-describe("densityTier (R9, EC-19/EC-20)", () => {
-	it("walks Rail -> List -> Card -> Table at the documented thresholds", () => {
+describe("resolveNavDensity (R9 on table-core's shared list-density rule)", () => {
+	it("walks Rail -> List -> Card -> Table; Table starts at NAV_TABLE_MIN_WIDTH", () => {
+		expect(NAV_TABLE_MIN_WIDTH).toBe(440);
 		expect(densityTier(180)).toBe("rail");
 		expect(densityTier(259)).toBe("rail");
 		expect(densityTier(260)).toBe("list");
 		expect(densityTier(399)).toBe("list");
 		expect(densityTier(400)).toBe("card");
-		expect(densityTier(559)).toBe("card");
-		expect(densityTier(560)).toBe("table");
+		expect(densityTier(439)).toBe("card");
+		expect(densityTier(440)).toBe("table");
 		expect(densityTier(1600)).toBe("table");
 	});
 
 	it("never reads a window width, so an identical container gives an identical tier", () => {
-		// EC-20 in pure form: the function takes one number and there is no other
-		// input a 920px and a 1600px window could differ on.
 		expect(densityTier(300)).toBe(densityTier(300));
-		expect(densityTier.length).toBe(1);
 	});
 
-	it("degrades to Rail rather than throwing on a zero or negative width", () => {
+	it("degrades to Rail on zero; an unmeasured width keeps the previous tier", () => {
 		expect(densityTier(0)).toBe("rail");
-		expect(densityTier(-40)).toBe("rail");
+		expect(resolveNavDensity({ width: -1 }).tier).toBe("list");
+		expect(resolveNavDensity({ width: -1, previous: "card" }).tier).toBe(
+			"card",
+		);
+	});
+
+	it("holds the previous tier inside the hysteresis band", () => {
+		// Leaving Table needs the width 16px under its edge.
+		expect(resolveNavDensity({ width: 430, previous: "table" }).tier).toBe(
+			"table",
+		);
+		expect(resolveNavDensity({ width: 423, previous: "table" }).tier).toBe(
+			"card",
+		);
+		// Entering Table from Card needs 16px past the edge.
+		expect(resolveNavDensity({ width: 450, previous: "card" }).tier).toBe(
+			"card",
+		);
+		expect(resolveNavDensity({ width: 456, previous: "card" }).tier).toBe(
+			"table",
+		);
+	});
+
+	it("a per-view lock wins at any width; table layout is one line under headers", () => {
+		const locked = resolveNavDensity({ width: 200, mode: "table" });
+		expect(locked).toMatchObject({
+			tier: "table",
+			layout: "row",
+			locked: true,
+		});
+		expect(resolveNavDensity({ width: 900, mode: "rail" }).tier).toBe("rail");
+		expect(resolveNavDensity({ width: 900, mode: "auto" }).locked).toBe(false);
+	});
+
+	it("details next to the title = the tier's fields minus the title", () => {
+		expect(navDetailLimit("rail")).toBe(0);
+		expect(navDetailLimit("list")).toBe(1);
+		expect(navDetailLimit("card")).toBe(3);
+		expect(navDetailLimit("table")).toBe(3);
 	});
 });
 

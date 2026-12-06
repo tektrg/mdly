@@ -1,3 +1,9 @@
+import {
+	type ListDensityMode,
+	type ListDensityResult,
+	type ListDensityTier,
+	resolveListDensity,
+} from "@tektrg/table-core";
 import { NAV_RAIL_MIN_WIDTH, PEEK_DOCUMENT_MIN_WIDTH } from "../lib/navLayout";
 
 /**
@@ -9,57 +15,64 @@ import { NAV_RAIL_MIN_WIDTH, PEEK_DOCUMENT_MIN_WIDTH } from "../lib/navLayout";
  * this file provable under happy-dom, which has no layout at all.
  */
 
-export type NavDensityTier = "rail" | "list" | "card" | "table";
+export type NavDensityTier = ListDensityTier;
+/** Per-view lock persisted as the view's `listDensity` (absent = auto). */
+export type NavDensityMode = ListDensityMode;
 
 /**
  * The fields a row can show, in the order they earn their place as the list
- * widens. R9 forbids per-tier field configuration, so a tier never *picks*
- * fields — it only takes a PREFIX of this one array.
+ * widens. A tier never *picks* fields — it takes a PREFIX of this one array
+ * (table-core `resolveListDensity`).
  */
 export const COLUMN_PRIORITY = ["name", "modified", "folder", "tags"] as const;
 
 export type NavColumn = (typeof COLUMN_PRIORITY)[number];
 
 /**
- * The density ladder, narrowest first: one ordered table, read for both the
- * threshold and the prefix length. A tier is "the widest rung whose `minWidth`
- * the container has reached", which is why the thresholds need no upper bounds
- * and cannot develop a gap.
+ * Table (one line under column headers) starts here instead of table-core's
+ * default 560: the peek list can only grow to the split minus the document's
+ * minimum, so on a 1280px window with the sidebar open it tops out at 460 and
+ * 560 would never be reached. 440 keeps the ladder non-decreasing (card 400).
  */
-const DENSITY_LADDER = [
-	{ tier: "rail", minWidth: 0, columnCount: 1 },
-	{ tier: "list", minWidth: 260, columnCount: 2 },
-	{ tier: "card", minWidth: 400, columnCount: 4 },
-	{ tier: "table", minWidth: 560, columnCount: 4 },
-] as const satisfies readonly {
-	tier: NavDensityTier;
-	minWidth: number;
-	columnCount: number;
-}[];
+export const NAV_TABLE_MIN_WIDTH = 440;
 
-type DensityRung = (typeof DENSITY_LADDER)[number];
-
-function rungFor(containerWidth: number): DensityRung {
-	let rung: DensityRung = DENSITY_LADDER[0];
-	for (const candidate of DENSITY_LADDER) {
-		if (containerWidth >= candidate.minWidth) rung = candidate;
-	}
-	return rung;
-}
-
-/** R9: the tier for a measured CONTAINER width — never a window width. */
-export function densityTier(containerWidth: number): NavDensityTier {
-	return rungFor(containerWidth).tier;
-}
+const NAV_DENSITY_THRESHOLDS = { table: NAV_TABLE_MIN_WIDTH } as const;
 
 /**
- * The columns a tier shows: a prefix of {@link COLUMN_PRIORITY}. Card and Table
- * deliberately show the SAME fields — the ladder's last step changes the layout
- * (stacked card → one line with column headers), not the field set.
+ * R9 on the shared rule: tier from the measured CONTAINER width (never the
+ * window), with hysteresis from `previous` and the per-view lock in `mode`.
  */
+export function resolveNavDensity({
+	width,
+	previous,
+	mode,
+}: {
+	width: number;
+	previous?: NavDensityTier;
+	mode?: NavDensityMode;
+}): ListDensityResult {
+	return resolveListDensity({
+		width,
+		fields: COLUMN_PRIORITY,
+		previous,
+		mode,
+		thresholds: NAV_DENSITY_THRESHOLDS,
+	});
+}
+
+/** R9: the tier for a measured CONTAINER width, no history, no lock. */
+export function densityTier(containerWidth: number): NavDensityTier {
+	return resolveNavDensity({ width: Math.max(0, containerWidth) }).tier;
+}
+
+/** The columns a tier shows: a prefix of {@link COLUMN_PRIORITY}. */
 export function columnsForTier(tier: NavDensityTier): NavColumn[] {
-	const rung = DENSITY_LADDER.find((candidate) => candidate.tier === tier);
-	return COLUMN_PRIORITY.slice(0, rung?.columnCount ?? 1);
+	return resolveNavDensity({ width: -1, mode: tier }).fields as NavColumn[];
+}
+
+/** How many details a stacked row shows beside its title on this tier. */
+export function navDetailLimit(tier: NavDensityTier): number {
+	return resolveNavDensity({ width: -1, mode: tier }).detailLimit;
 }
 
 /** A10: indentation grows per level up to this depth, then stops. */

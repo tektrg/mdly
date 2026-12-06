@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CARD_DETAIL_LIMIT, cardDetails } from "./cardDetails";
+import { cardDetails } from "./cardDetails";
 import type { ColumnOrderKey } from "./columnOrder";
 import type { PropertyFieldId } from "./properties/propertyFields";
 
@@ -46,14 +46,14 @@ describe("cardDetails", () => {
 	it("caps the count by tier", () => {
 		const order = cols("modified", "created", "folder", STATUS);
 		const r = row({ [STATUS]: "Draft" });
-		expect(CARD_DETAIL_LIMIT.list).toBe(2);
+		// Shared rule: tier fields (name, modified, folder, tags) minus the title.
 		expect(
 			cardDetails(r, order, "list", undefined, now).inline.map((x) => x.column),
-		).toEqual(["modified", "created"]);
+		).toEqual(["modified"]);
 		const card = cardDetails(r, order, "card", undefined, now);
 		expect(card.inline.length + card.below.length).toBe(3);
 		const table = cardDetails(r, order, "table", undefined, now);
-		expect(table.inline.length + table.below.length).toBe(4);
+		expect(table.inline.length + table.below.length).toBe(3);
 	});
 
 	it("skips empty values without leaving a gap", () => {
@@ -74,16 +74,23 @@ describe("cardDetails", () => {
 				[TAGS]: ["a", "b"],
 				[PRIORITY]: 3,
 			}),
-			cols(SUMMARY, PRIORITY, TAGS, "modified"),
+			cols(SUMMARY, PRIORITY, "modified", TAGS),
 			"table",
 			undefined,
 			now,
 		);
 		expect(columnsOf(d)).toEqual({
 			inline: [PRIORITY, "modified"],
-			below: [SUMMARY, TAGS],
+			below: [SUMMARY],
 		});
-		expect(d.below[1].chips).toEqual(["a", "b"]);
+		const withTags = cardDetails(
+			row({ [TAGS]: ["a", "b"] }),
+			cols(TAGS),
+			"card",
+			undefined,
+			now,
+		);
+		expect(withTags.below[0].chips).toEqual(["a", "b"]);
 		expect(d.inline[0].label).toBe("3");
 	});
 
