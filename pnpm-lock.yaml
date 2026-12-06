@@ -60,8 +60,8 @@ importers:
         specifier: 0.1.0
         version: 0.1.0(react@19.2.4)
       '@tektrg/table-core':
-        specifier: ^1.4.2
-        version: 1.4.2(esbuild@0.28.1)
+        specifier: ^1.6.0
+        version: 1.6.0(esbuild@0.28.1)
       '@tiptap/core':
         specifier: ^3.4.3
         version: 3.20.0(@tiptap/pm@3.20.0)
@@ -2837,6 +2837,11 @@ packages:
     peerDependenciesMeta:
       esbuild:
         optional: true
+
+  '@tektrg/table-core@1.6.0':
+    resolution: {integrity: sha512-dChKYCm/FyIskS0X180pF+6TiwsquHrUzNK0m5X9SAeci53QptChfQszX60uq8266CFaNURGSeEv3y4gIxRZzg==, tarball: https://npm.pkg.github.com/download/@tektrg/table-core/1.6.0/8988916d32a8dd4ea88f9ffad1d0d7a1af08e928}
+    peerDependencies:
+      esbuild: '>=0.21'
 
   '@tiptap/core@3.20.0':
     resolution: {integrity: sha512-aC9aROgia/SpJqhsXFiX9TsligL8d+oeoI8W3u00WI45s0VfsqjgeKQLDLF7Tu7hC+7F02teC84SAHuup003VQ==}
@@ -8361,6 +8366,10 @@ snapshots:
 
   '@tektrg/table-core@1.4.2(esbuild@0.28.1)':
     optionalDependencies:
+      esbuild: 0.28.1
+
+  '@tektrg/table-core@1.6.0(esbuild@0.28.1)':
+    dependencies:
       esbuild: 0.28.1
 
   '@tiptap/core@3.20.0(@tiptap/pm@3.20.0)':
