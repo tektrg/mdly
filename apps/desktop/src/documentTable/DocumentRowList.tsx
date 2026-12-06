@@ -107,6 +107,11 @@ export {
 const FOCUS_RETRY_FRAMES = 5;
 
 type DocumentRowListProps = {
+	/**
+	 * Called with whichever element is the scroller right now (rows, empty,
+	 * or loading state) and with null when it unmounts.
+	 */
+	scrollerRef?: (element: HTMLDivElement | null) => void;
 	rows: DocumentTableRow[];
 	density: DocumentRowDensity;
 	onOpenDocument: (row: DocumentTableRow) => void;
@@ -207,6 +212,7 @@ export function DocumentRowList({
 	view,
 	menu,
 	navTier = "list",
+	scrollerRef,
 }: DocumentRowListProps) {
 	const scrollRef = useRef<HTMLDivElement>(null);
 	// Horizontal swipe anywhere over the list flips the nav view (recent /
@@ -216,8 +222,18 @@ export function DocumentRowList({
 		(element: HTMLDivElement | null) => {
 			scrollRef.current = element;
 			swipeRef(element);
+			scrollerRef?.(element);
 		},
-		[swipeRef],
+		[swipeRef, scrollerRef],
+	);
+	// Empty/loading states render their own scroller; it still reports to
+	// `scrollerRef` (so a header follows the element actually on screen).
+	const stateRef = useCallback(
+		(element: HTMLDivElement | null) => {
+			swipeRef(element);
+			scrollerRef?.(element);
+		},
+		[swipeRef, scrollerRef],
 	);
 	const rowHeight = documentRowHeight(
 		density,
@@ -681,7 +697,7 @@ export function DocumentRowList({
 		const failed =
 			tagScanState.kind === "failed" && tagScanState.scope === scanScope;
 		return (
-			<div ref={swipeRef} className={scrollClassName}>
+			<div key="state" ref={stateRef} className={scrollClassName}>
 				<div className="p-2">
 					<TagScanStateView
 						status={failed ? "failed" : "scanning"}
@@ -696,7 +712,7 @@ export function DocumentRowList({
 	if (wantsLinks && !linksReady) {
 		// Same hold as Tag: no all-"Other" list before the links are known.
 		return (
-			<div ref={swipeRef} className={scrollClassName}>
+			<div key="state" ref={stateRef} className={scrollClassName}>
 				<div className="p-2">
 					<TagScanStateView
 						status={linkIndexState.status === "failed" ? "failed" : "scanning"}
@@ -718,7 +734,7 @@ export function DocumentRowList({
 			const failed =
 				tagScanState.kind === "failed" && tagScanState.scope === scanScope;
 			return (
-				<div ref={swipeRef} className={scrollClassName}>
+				<div key="state" ref={stateRef} className={scrollClassName}>
 					<div className="p-2">
 						{failed ? (
 							<TagScanStateView status="failed" onRetry={retryTagScan} />
@@ -730,7 +746,7 @@ export function DocumentRowList({
 			);
 		}
 		return (
-			<div ref={swipeRef} className={scrollClassName}>
+			<div key="state" ref={stateRef} className={scrollClassName}>
 				{emptyState}
 			</div>
 		);
@@ -751,6 +767,9 @@ export function DocumentRowList({
 
 	return (
 		<div
+			// Keyed apart from the state scrollers so React never reuses one
+			// element for both (it would carry a stale scrollLeft over).
+			key="rows"
 			ref={listRef}
 			role="rowgroup"
 			data-table-body

@@ -317,21 +317,92 @@ describe("DocumentTable", () => {
 			'[role="rowgroup"][data-table-body]',
 		);
 		expect(header?.className).toContain("[scrollbar-gutter:stable]");
-		expect(header?.className).toContain("overflow-hidden");
+		expect(header?.className).toContain("overflow-clip");
 		expect(body?.className).toContain("[scrollbar-gutter:stable]");
 	});
 
-	it("scrolls the header sideways with the body when columns overflow", () => {
-		renderTable({ rows: buildRows() });
-		const header = container.querySelector<HTMLElement>("[data-table-header]");
-		const body = container.querySelector<HTMLElement>(
+	function headerTrack() {
+		return container.querySelector<HTMLElement>(
+			"[data-table-header] [data-header-track]",
+		);
+	}
+
+	function tableBody() {
+		return container.querySelector<HTMLElement>(
 			'[role="rowgroup"][data-table-body]',
 		);
+	}
+
+	it("moves the header track with the body; the header itself never scrolls", () => {
+		renderTable({ rows: buildRows() });
+		const header = container.querySelector<HTMLElement>("[data-table-header]");
+		const body = tableBody();
 		if (!header || !body) throw new Error("missing header/body");
 		act(() => {
 			body.scrollLeft = 120;
 			body.dispatchEvent(new Event("scroll"));
 		});
-		expect(header.scrollLeft).toBe(120);
+		expect(headerTrack()?.style.transform).toBe("translateX(-120px)");
+		expect(header.scrollLeft).toBe(0);
+	});
+
+	it("re-aligns the header when the body scroller is replaced (filter to nothing, then clear)", () => {
+		const rows = buildRows();
+		renderTable({ rows });
+		const body = tableBody();
+		if (!body) throw new Error("missing body");
+		act(() => {
+			body.scrollLeft = 120;
+			body.dispatchEvent(new Event("scroll"));
+		});
+		renderTable({ rows: [] });
+		expect(tableBody()).toBeNull();
+		expect(headerTrack()?.style.transform).toBe("translateX(0px)");
+		renderTable({ rows });
+		const fresh = tableBody();
+		expect(fresh).not.toBe(body);
+		expect(fresh?.scrollLeft).toBe(0);
+		expect(headerTrack()?.style.transform).toBe("translateX(0px)");
+		act(() => {
+			if (!fresh) return;
+			fresh.scrollLeft = 40;
+			fresh.dispatchEvent(new Event("scroll"));
+		});
+		expect(headerTrack()?.style.transform).toBe("translateX(-40px)");
+	});
+
+	it("tabbing to an off-screen header column scrolls the body, which moves the header", () => {
+		renderTable({ rows: buildRows() });
+		const header = container.querySelector<HTMLElement>("[data-table-header]");
+		const body = tableBody();
+		const track = headerTrack();
+		if (!header || !body || !track) throw new Error("missing parts");
+		const cells = track.querySelectorAll<HTMLElement>("[data-header-cell]");
+		const last = cells[cells.length - 1];
+		const button = last?.querySelector<HTMLButtonElement>("button");
+		if (!last || !button) throw new Error("missing cell");
+		const rect = (left: number, width: number) =>
+			({
+				left,
+				width,
+				right: left + width,
+				top: 0,
+				bottom: 20,
+				height: 20,
+				x: left,
+				y: 0,
+				toJSON: () => ({}),
+			}) as DOMRect;
+		// Track starts at x=0, the cell sits at 500..650, the viewport is 300 wide.
+		vi.spyOn(track, "getBoundingClientRect").mockReturnValue(rect(0, 900));
+		vi.spyOn(last, "getBoundingClientRect").mockReturnValue(rect(500, 150));
+		Object.defineProperty(header, "clientWidth", {
+			value: 300,
+			configurable: true,
+		});
+		act(() => button.focus());
+		expect(body.scrollLeft).toBe(350);
+		expect(track.style.transform).toBe("translateX(-350px)");
+		expect(header.scrollLeft).toBe(0);
 	});
 });

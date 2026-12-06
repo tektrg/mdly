@@ -4,7 +4,6 @@ import {
 	type DragEvent,
 	type HTMLAttributes,
 	type ReactNode,
-	type UIEvent,
 	useEffect,
 	useRef,
 	useState,
@@ -71,6 +70,7 @@ import {
 	useCurrentDocumentView,
 	useWorkspaceFolderPaths,
 } from "./useDocumentTableRows";
+import { useHeaderScrollSync } from "./useHeaderScrollSync";
 import { cardFields } from "./viewFields";
 import { DocumentBoard } from "./views/DocumentBoard";
 import { DocumentCalendar } from "./views/DocumentCalendar";
@@ -246,7 +246,9 @@ function DocumentTableHeader({
 	onToggleSort,
 	propertyFields,
 	trailing,
+	sync,
 }: {
+	sync: ReturnType<typeof useHeaderScrollSync>;
 	view: DocumentTableView;
 	onToggleSort: (column: DocumentTableSortColumn) => void;
 	propertyFields: readonly PropertyField[];
@@ -332,9 +334,11 @@ function DocumentTableHeader({
 			role="rowgroup"
 			data-table-header
 			// Same gutter as the body scroller (DocumentRowList) so both content
-			// boxes match with classic scrollbars; overflow is clipped here and
-			// follows the body's horizontal scroll (see the grid's onScrollCapture).
-			className="flex shrink-0 overflow-hidden border-b border-mdly-line [scrollbar-gutter:stable]"
+			// boxes match with classic scrollbars. `overflow-clip`: the header can
+			// never scroll itself (not even on focus); its track follows the body
+			// via useHeaderScrollSync.
+			className="flex shrink-0 overflow-clip border-b border-mdly-line [scrollbar-gutter:stable]"
+			onFocus={sync.onHeaderFocus}
 			onDragOver={(event) => {
 				const drop = resolveAt(event.clientX);
 				if (!drop) return;
@@ -354,127 +358,133 @@ function DocumentTableHeader({
 				endDrag();
 			}}
 		>
-			<div
-				ref={rowRef}
-				role="row"
-				aria-rowindex={1}
-				tabIndex={-1}
-				style={gridStyle}
-				className={cn(
-					DOCUMENT_TABLE_GRID_TEMPLATE,
-					"mx-1 min-w-0 flex-1 [padding-inline:var(--row-pad-inline)]",
-				)}
-			>
-				{tableColumns.map((column, index) => {
-					if (!isBuiltinTableColumn(column)) {
-						const fieldId = column as PropertyFieldId;
-						return (
-							<PropertyColumnHeader
-								key={fieldId}
-								fieldId={fieldId}
-								field={propertyFields.find((field) => field.id === fieldId)}
-								view={view}
-								onToggleSort={onToggleSort}
-								resizeHandle={resizeHandleFor(fieldId)}
-								reorder={{
-									isSource: dragSource === index,
-									indicatorClass: dropIndicatorClass(
-										index,
-										dropSlot,
-										totalCells,
-									),
-									onMove: (delta) => moveCell(index, index + delta),
-									canMoveLeft: index > 1,
-									canMoveRight: index < totalCells - 1,
-									dragProps: {
-										onDragStart: (event) =>
-											startHeaderDrag(event, fieldId, () => beginDrag(index)),
-										onDragEnd: endDrag,
-									},
-								}}
-							/>
-						);
-					}
-					const isSorted = view.sort.column === column;
-					// Name is pinned first: draggable only past index 0.
-					const draggable = index > 0;
-					return (
-						<div
-							key={column}
-							role="columnheader"
-							tabIndex={-1}
-							aria-sort={ariaSortFor(view, column)}
-							data-header-cell
-							draggable={draggable}
-							onDragStart={(event) => {
-								if (!draggable) {
-									event.preventDefault();
-									return;
-								}
-								startHeaderDrag(event, column, () => beginDrag(index));
-							}}
-							onDragEnd={endDrag}
-							className={cn(
-								"group relative min-w-0",
-								draggable && "cursor-grab select-none",
-								dragSource === index && "opacity-40",
-								dropIndicatorClass(index, dropSlot, totalCells),
-							)}
-						>
-							<button
-								type="button"
-								className={HEADER_BUTTON_CLASS}
-								onClick={() => onToggleSort(column)}
-								onKeyDown={(event) => {
-									if (!event.altKey || !draggable) return;
-									if (event.key === "ArrowLeft") {
-										event.preventDefault();
-										moveCell(index, index - 1);
-									} else if (event.key === "ArrowRight") {
-										event.preventDefault();
-										moveCell(index, index + 1);
-									}
-								}}
-								title={
-									draggable
-										? "Sort. Drag to reorder (Alt+←/→ to move)."
-										: "Sort."
-								}
-							>
-								{draggable ? (
-									<span
-										aria-hidden="true"
-										data-drag-handle
-										className="shrink-0 opacity-0 transition-opacity duration-150 group-hover:opacity-40 group-focus-within:opacity-40 motion-reduce:transition-none"
-									>
-										⠿
-									</span>
-								) : null}
-								{column === "modified" ? (
-									<MingcuteHistoryLine
-										aria-hidden="true"
-										className="size-3 shrink-0"
-									/>
-								) : null}
-								<span className="min-w-0 truncate">
-									{COLUMN_LABELS[column]}
-								</span>
-								<MingcuteArrowUpLine
-									aria-hidden="true"
-									className={cn(
-										"size-3 shrink-0 transition-[transform,opacity] duration-180 ease-snappy motion-reduce:transition-none",
-										isSorted
-											? "text-mdly-ink opacity-100"
-											: "opacity-0 group-hover/sort:opacity-40 group-focus-visible/sort:opacity-40",
-										(isSorted ? view.sort.direction : "asc") === "desc" &&
-											"rotate-180",
-									)}
+			<div className="flex min-w-0 flex-1 overflow-clip">
+				<div
+					ref={(element) => {
+						rowRef.current = element;
+						sync.setTrack(element);
+					}}
+					data-header-track
+					role="row"
+					aria-rowindex={1}
+					tabIndex={-1}
+					style={gridStyle}
+					className={cn(
+						DOCUMENT_TABLE_GRID_TEMPLATE,
+						"mx-1 min-w-0 flex-1 [padding-inline:var(--row-pad-inline)]",
+					)}
+				>
+					{tableColumns.map((column, index) => {
+						if (!isBuiltinTableColumn(column)) {
+							const fieldId = column as PropertyFieldId;
+							return (
+								<PropertyColumnHeader
+									key={fieldId}
+									fieldId={fieldId}
+									field={propertyFields.find((field) => field.id === fieldId)}
+									view={view}
+									onToggleSort={onToggleSort}
+									resizeHandle={resizeHandleFor(fieldId)}
+									reorder={{
+										isSource: dragSource === index,
+										indicatorClass: dropIndicatorClass(
+											index,
+											dropSlot,
+											totalCells,
+										),
+										onMove: (delta) => moveCell(index, index + delta),
+										canMoveLeft: index > 1,
+										canMoveRight: index < totalCells - 1,
+										dragProps: {
+											onDragStart: (event) =>
+												startHeaderDrag(event, fieldId, () => beginDrag(index)),
+											onDragEnd: endDrag,
+										},
+									}}
 								/>
-							</button>
-							{resizeHandleFor(column)}
-						</div>
-					);
-				})}
+							);
+						}
+						const isSorted = view.sort.column === column;
+						// Name is pinned first: draggable only past index 0.
+						const draggable = index > 0;
+						return (
+							<div
+								key={column}
+								role="columnheader"
+								tabIndex={-1}
+								aria-sort={ariaSortFor(view, column)}
+								data-header-cell
+								draggable={draggable}
+								onDragStart={(event) => {
+									if (!draggable) {
+										event.preventDefault();
+										return;
+									}
+									startHeaderDrag(event, column, () => beginDrag(index));
+								}}
+								onDragEnd={endDrag}
+								className={cn(
+									"group relative min-w-0",
+									draggable && "cursor-grab select-none",
+									dragSource === index && "opacity-40",
+									dropIndicatorClass(index, dropSlot, totalCells),
+								)}
+							>
+								<button
+									type="button"
+									className={HEADER_BUTTON_CLASS}
+									onClick={() => onToggleSort(column)}
+									onKeyDown={(event) => {
+										if (!event.altKey || !draggable) return;
+										if (event.key === "ArrowLeft") {
+											event.preventDefault();
+											moveCell(index, index - 1);
+										} else if (event.key === "ArrowRight") {
+											event.preventDefault();
+											moveCell(index, index + 1);
+										}
+									}}
+									title={
+										draggable
+											? "Sort. Drag to reorder (Alt+←/→ to move)."
+											: "Sort."
+									}
+								>
+									{draggable ? (
+										<span
+											aria-hidden="true"
+											data-drag-handle
+											className="shrink-0 opacity-0 transition-opacity duration-150 group-hover:opacity-40 group-focus-within:opacity-40 motion-reduce:transition-none"
+										>
+											⠿
+										</span>
+									) : null}
+									{column === "modified" ? (
+										<MingcuteHistoryLine
+											aria-hidden="true"
+											className="size-3 shrink-0"
+										/>
+									) : null}
+									<span className="min-w-0 truncate">
+										{COLUMN_LABELS[column]}
+									</span>
+									<MingcuteArrowUpLine
+										aria-hidden="true"
+										className={cn(
+											"size-3 shrink-0 transition-[transform,opacity] duration-180 ease-snappy motion-reduce:transition-none",
+											isSorted
+												? "text-mdly-ink opacity-100"
+												: "opacity-0 group-hover/sort:opacity-40 group-focus-visible/sort:opacity-40",
+											(isSorted ? view.sort.direction : "asc") === "desc" &&
+												"rotate-180",
+										)}
+									/>
+								</button>
+								{resizeHandleFor(column)}
+							</div>
+						);
+					})}
+				</div>
 			</div>
 			{/* Its own fixed cell, never over a column; the body reserves the same gutter. */}
 			<div
@@ -602,18 +612,7 @@ export function DocumentTable({
 	rowMenu,
 }: DocumentTableProps) {
 	const { isCustomized, propertyColumns } = useDocumentTableLayout();
-	// Scroll events don't bubble, so the grid listens in the capture phase:
-	// when the body scroller moves sideways the clipped header follows. Writing
-	// scrollLeft only when it differs keeps this a no-op for vertical scrolls.
-	const syncHeaderScroll = (event: UIEvent<HTMLDivElement>) => {
-		const target = event.target as HTMLElement;
-		if (!target.hasAttribute("data-table-body")) return;
-		const header = event.currentTarget.querySelector<HTMLElement>(
-			"[data-table-header]",
-		);
-		if (header && header.scrollLeft !== target.scrollLeft)
-			header.scrollLeft = target.scrollLeft;
-	};
+	const headerSync = useHeaderScrollSync();
 	const { savedView, propertyFields, layout } = useCurrentDocumentView();
 	// Status only: progress ticks re-render just the view bar (below).
 	const scanStatus = usePropertyScanStatus();
@@ -722,10 +721,10 @@ export function DocumentTable({
 					aria-label="Documents"
 					aria-rowcount={rows.length + 1}
 					className="flex min-h-0 flex-1 flex-col px-2 pb-2"
-					onScrollCapture={syncHeaderScroll}
 				>
 					<DocumentTableHeader
 						view={view}
+						sync={headerSync}
 						onToggleSort={onToggleSort}
 						propertyFields={propertyFields}
 						trailing={
@@ -742,6 +741,7 @@ export function DocumentTable({
 								rows={rows}
 								density="table"
 								view={view}
+								scrollerRef={headerSync.setBody}
 								onOpenDocument={onOpenDocument}
 								menu={rowMenu}
 								emptyState={
