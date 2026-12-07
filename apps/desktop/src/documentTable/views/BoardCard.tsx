@@ -158,7 +158,7 @@ export const BoardCard = memo(function BoardCard({
 				);
 			}}
 			className={cn(
-				"group flex w-full min-w-0 shrink-0 items-start gap-1 rounded-mdly-control bg-background px-2 py-1.5 text-sm shadow-[var(--shadow-chip)] outline-hidden transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20",
+				"group flex w-full min-w-0 shrink-0 items-start gap-1 rounded-mdly-control bg-background px-2 py-1.5 text-sm outline-hidden transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20",
 				canDrag && "cursor-grab",
 				row.isActive && "bg-mdly-selected",
 			)}
