@@ -22,7 +22,7 @@ vi.mock("../components/MainPanel", () => ({
 
 import { viewerStore } from "../store/state";
 import { EDITOR_SELECT_DELAY_MS, PluginEditorPane } from "./PluginEditorPane";
-import { reduceScreenLoad } from "./usePluginScreenData";
+import { reduceScreenLoad, type ScreenLoad } from "./usePluginScreenData";
 
 describe("PluginEditorPane", () => {
 	let container: HTMLDivElement;
@@ -122,7 +122,7 @@ describe("PluginEditorPane", () => {
 
 describe("reduceScreenLoad", () => {
 	it("a reload keeps the rows (selection and editor survive); a first load or error does not", () => {
-		const ready = { status: "ready", rows: [{ id: "a" }] } as const;
+		const ready: ScreenLoad = { status: "ready", rows: [{ id: "a" }] };
 		expect(reduceScreenLoad(ready, { type: "start" })).toEqual({
 			...ready,
 			refreshing: true,
