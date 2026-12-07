@@ -45,6 +45,9 @@ if [[ -z "$PNPM" ]]; then
 	exit 1
 fi
 
+# Child tools (electron-builder runs `pnpm` through sh) must find the same pnpm + node.
+export PATH="$(dirname "$PNPM"):$PATH"
+
 # Node for the asar check (non-interactive ssh has no node on PATH): next to pnpm.
 NODE_BIN="${NODE_BIN:-$(dirname "$PNPM")/node}"
 [[ -x "$NODE_BIN" ]] || NODE_BIN="$(command -v node || true)"
