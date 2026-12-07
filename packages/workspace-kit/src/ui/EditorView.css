@@ -766,6 +766,7 @@
 	display: block;
 	max-inline-size: min(100%, 900px);
 	block-size: auto;
+	border-radius: 6px;
 }
 
 [data-hubble-editor] .pm-image-frame {
