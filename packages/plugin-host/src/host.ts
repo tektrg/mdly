@@ -5,6 +5,7 @@ import {
 	readInstalledPlugin,
 } from "./discover";
 import { disablePlugin, enablePlugin, readEnabled } from "./enabledStore";
+import { resolveScreenIcon } from "./icon";
 import type { ListSpec, RunSpec } from "./manifest";
 import { type ConfigPaths, configPaths } from "./paths";
 import {
@@ -137,7 +138,17 @@ export class PluginHost {
 	}
 
 	async screens(): Promise<ScreenEntry[]> {
-		return screenEntries(await this.list());
+		const plugins = await this.list();
+		const byId = new Map(plugins.map((p) => [p.id, p]));
+		return Promise.all(
+			screenEntries(plugins).map(async (entry) => {
+				const plugin = byId.get(entry.pluginId);
+				return {
+					...entry,
+					icon: plugin ? await resolveScreenIcon(plugin, entry.screen) : null,
+				};
+			}),
+		);
 	}
 
 	private async screenOf(pluginId: string, screenId: string) {

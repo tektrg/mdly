@@ -5,6 +5,7 @@
  * (`manifest.fixtures.test.ts`) keep it from drifting from the schema.
  */
 import { createHash } from "node:crypto";
+import { BARE_ICON_NAME, ICON_PATH } from "./iconRules";
 
 export type RunSpec = string | string[];
 
@@ -39,10 +40,15 @@ export interface ListSpec {
 	actions?: ActionSpec[];
 }
 
+export type IconStyle = "template" | "color";
+
 export interface SidebarSpec {
 	id: string;
 	title: string;
+	/** Symbol name, or `./file.svg|png` inside the plugin folder. */
 	icon?: string;
+	iconDark?: string;
+	iconStyle?: IconStyle;
 	list: ListSpec;
 	open?: ListSpec;
 }
@@ -59,6 +65,9 @@ export interface PluginManifest {
 	version: 1;
 	name?: string;
 	description?: string;
+	icon?: string;
+	iconDark?: string;
+	iconStyle?: IconStyle;
 	hooks?: Record<string, HookSpec>;
 	permissions?: string[];
 	fields?: Array<Record<string, unknown>>;
@@ -84,6 +93,7 @@ const COLUMN_KEY = /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/;
 const COLUMN_TYPE = /^(text|number|bytes|date|badge|link|links)$/;
 const ENTRY_ID = /^[a-z][a-z0-9-]{0,63}$/;
 const TOOL_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+const ICON_STYLE = /^(template|color)$/;
 const EVERY = /^(hourly|daily|weekly)$/;
 const SELECTION = /^(one|many)$/;
 const FIELD_TYPES = ["text", "date", "datetime", "select"];
@@ -121,6 +131,20 @@ function matching(v: unknown, re: RegExp, path: string): string {
 	const s = str(v, path);
 	if (!re.test(s)) fail(path, `"${s}" is not allowed`);
 	return s;
+}
+
+function iconRef(v: unknown, path: string): string {
+	const s = str(v, path, 1);
+	if (!(s.startsWith("./") ? ICON_PATH.test(s) : BARE_ICON_NAME.test(s))) {
+		fail(path, `"${s}" is not a symbol name or a ./file.svg|png path`);
+	}
+	return s;
+}
+
+function iconFields(v: Json, path: string) {
+	if ("icon" in v) iconRef(v.icon, `${path}.icon`);
+	if ("iconDark" in v) iconRef(v.iconDark, `${path}.iconDark`);
+	if ("iconStyle" in v) matching(v.iconStyle, ICON_STYLE, `${path}.iconStyle`);
 }
 
 function runSpec(v: unknown, path: string): RunSpec {
@@ -214,10 +238,14 @@ function list(v: unknown, path: string): ListSpec {
 
 function sidebarItem(v: unknown, path: string): SidebarSpec {
 	const s = obj(v, path);
-	noExtra(s, ["id", "title", "icon", "list", "open"], path);
+	noExtra(
+		s,
+		["id", "title", "icon", "iconDark", "iconStyle", "list", "open"],
+		path,
+	);
 	matching(s.id, ENTRY_ID, `${path}.id`);
 	str(s.title, `${path}.title`, 1);
-	if ("icon" in s) str(s.icon, `${path}.icon`);
+	iconFields(s, path);
 	if (!("list" in s)) fail(path, 'missing "list"');
 	list(s.list, `${path}.list`);
 	if ("open" in s) list(s.open, `${path}.open`);
@@ -260,6 +288,9 @@ function validate(root: unknown): PluginManifest {
 			"version",
 			"name",
 			"description",
+			"icon",
+			"iconDark",
+			"iconStyle",
 			"hooks",
 			"permissions",
 			"fields",
@@ -275,6 +306,7 @@ function validate(root: unknown): PluginManifest {
 	}
 	if ("name" in m) str(m.name, "name", 1);
 	if ("description" in m) str(m.description, "description");
+	iconFields(m, "manifest");
 	if ("hooks" in m) {
 		const hooks = obj(m.hooks, "hooks");
 		const names = Object.keys(hooks);

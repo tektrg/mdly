@@ -1,4 +1,5 @@
 import type { InstalledPlugin } from "./discover";
+import type { PluginIconPair } from "./icon";
 import type { SidebarSpec } from "./manifest";
 
 /** One sidebar screen an enabled plugin contributes. */
@@ -6,6 +7,8 @@ export interface ScreenEntry {
 	pluginId: string;
 	pluginName: string;
 	screen: SidebarSpec;
+	/** The screen's own icon, else the plugin's; null = show the generic plugin icon. Filled by `PluginHost.screens()`. */
+	icon?: PluginIconPair | null;
 }
 
 export type ScreenRow = { id: string; [key: string]: unknown };
