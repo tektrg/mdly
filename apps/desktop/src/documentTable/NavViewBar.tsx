@@ -1,4 +1,9 @@
 import { useState } from "react";
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipTrigger,
+} from "../components/ui/tooltip";
 import { cn } from "../lib/utils";
 import { PluginScreenNav } from "../plugins/PluginScreenNav";
 import { reorderSavedViews } from "./documentTableStore";
@@ -8,6 +13,9 @@ import { useNavViewSwitcher } from "./useNavViewSwitcher";
 import { useSavedViewMenus } from "./useSavedViewMenus";
 import { dropIndicatorClass, useViewReorderDrag } from "./viewReorderDrag";
 import { WINDOW_CHROME_INSET_CLASS } from "./windowChromeInset";
+
+/** Short: icons carry no text, so the name should appear almost at once. */
+const NAV_TOOLTIP_DELAY_MS = 300;
 
 /**
  * Settings → Appearance "Show views as a left bar": every view (visible
@@ -57,14 +65,17 @@ export function NavViewBar() {
 					entry.kind === "builtin" &&
 					entry.view !== "recent" &&
 					hidden.includes(entry.view);
+				const tip = isHidden ? `${label} (hidden — click to restore)` : label;
 				return (
+					<Tooltip key={entry.key}>
+						<TooltipTrigger
+							delay={NAV_TOOLTIP_DELAY_MS}
+							render={
 					<button
-						key={entry.key}
 						type="button"
 						data-nav-view-bar-option={entry.key}
 						aria-pressed={isActive}
 						aria-label={`${label} view`}
-						title={isHidden ? `${label} (hidden — click to restore)` : label}
 						{...(saved ? itemProps(saved.id) : {})}
 						className={cn(
 							"relative flex size-8 shrink-0 items-center justify-center rounded-mdly-control outline-hidden transition-[background-color,color] duration-150 ease-snappy focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20 motion-reduce:transition-none",
@@ -93,6 +104,10 @@ export function NavViewBar() {
 					>
 						<NavEntryIcon entry={entry} />
 					</button>
+							}
+						/>
+						<TooltipContent side="right">{tip}</TooltipContent>
+					</Tooltip>
 				);
 			})}
 			{renaming ? (
