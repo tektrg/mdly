@@ -1,5 +1,8 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { resolveScreenView } from "../src";
+import { parseManifest, resolveScreenView } from "../src";
 
 const columns = [
 	{ key: "title" },
@@ -85,4 +88,45 @@ describe("resolveScreenView", () => {
 			),
 		).toEqual({ type: "table" });
 	});
+});
+
+describe("first-party manifests", () => {
+	const home = os.homedir();
+	const cases: Array<[string, string, Record<string, unknown>]> = [
+		[
+			path.join(
+				home,
+				"01_Project/file-views/plugins/content-review/plugin.json",
+			),
+			"review",
+			{
+				type: "board",
+				boardBy: "status",
+				cardTitle: "title",
+				cardFields: ["channels", "post_at"],
+			},
+		],
+		[
+			path.join(home, "01_Project/IndieLibKit/plugins/skills/plugin.json"),
+			"skills",
+			{ type: "table", groupBy: "home" },
+		],
+	];
+	for (const [file, screenId, expected] of cases) {
+		it.skipIf(!fs.existsSync(file))(
+			`${screenId}: view survives cleaning unchanged`,
+			() => {
+				const parsed = parseManifest(fs.readFileSync(file));
+				expect(parsed.ok).toBe(true);
+				if (!parsed.ok) return;
+				const screen = parsed.manifest.contributes?.sidebar?.find(
+					(s) => s.id === screenId,
+				);
+				expect(screen).toBeDefined();
+				expect(
+					resolveScreenView(screen?.view, screen?.list.columns ?? []),
+				).toEqual(expected);
+			},
+		);
+	}
 });
