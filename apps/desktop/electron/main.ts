@@ -6,7 +6,11 @@ import path from "node:path";
 import hubbleRuntime from "@hubble.md/runtime/global.js?raw";
 import htmlAppTheme from "@hubble.md/runtime/html-app-theme.css?raw";
 import { createMacKeychainCredentialStore } from "@mdly/cloudflare-client/keychain";
-import { installFirstPartyPlugins, PluginHost } from "@mdly/plugin-host";
+import {
+	installFirstPartyPlugins,
+	PluginHost,
+	resolvePluginIcon,
+} from "@mdly/plugin-host";
 import { parseFilesScope } from "@mdly/workspace-kit/file-discovery";
 import tailwindRuntime from "@tailwindcss/browser?raw";
 import alpineRuntime from "alpinejs/dist/cdn.min.js?raw";
@@ -935,9 +939,11 @@ async function listPluginSummaries() {
 		pluginHost.list(),
 		pluginHost.lastRuns(),
 	]);
-	return plugins.map((plugin) => {
+	const icons = await Promise.all(plugins.map((p) => resolvePluginIcon(p)));
+	return plugins.map((plugin, index) => {
 		const last = runs[plugin.id];
 		return {
+			icon: icons[index],
 			id: plugin.id,
 			name: plugin.manifest?.name ?? plugin.id,
 			description: plugin.manifest?.description ?? null,

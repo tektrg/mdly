@@ -1,6 +1,7 @@
 // Type-only: the rules live in `@mdly/workspace-scan`'s files-scope module.
 import type {
 	ActionOutcome as PluginActionOutcome,
+	PluginIconPair,
 	ScreenEntry as PluginScreenEntry,
 	ScreenOutcome as PluginScreenOutcome,
 } from "@mdly/plugin-host";
@@ -429,6 +430,7 @@ export type CommentThreadListResult = {
  */
 export type {
 	ActionOutcome as PluginActionOutcome,
+	PluginIconPair,
 	ScreenEntry as PluginScreenEntry,
 	ScreenOutcome as PluginScreenOutcome,
 	ScreenRow as PluginScreenRow,
@@ -482,6 +484,8 @@ export type PluginSummary = {
 	error: string | null;
 	toolCount: number;
 	screenTitles: string[];
+	/** The plugin's own icon (vetted by the main process); null = generic. */
+	icon: PluginIconPair | null;
 	lastRun: {
 		at: string;
 		status: "ok" | "failed" | "timeout" | "skipped";

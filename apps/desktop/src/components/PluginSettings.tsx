@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { desktopApi } from "../desktopApi";
 import type { PluginSummary } from "../desktopApi/types";
+import { PluginIcon } from "../plugins/PluginIcon";
 import {
 	contributionSummary,
 	lastRunSummary,
@@ -104,7 +105,10 @@ function PluginRow({
 		>
 			<label className="flex items-start justify-between gap-4">
 				<span className="flex min-w-0 flex-col gap-0.5">
-					<span className="text-[11px] font-medium text-foreground">
+					<span className="flex items-center gap-1.5 text-[11px] font-medium text-foreground">
+						<span className="text-muted-foreground">
+							<PluginIcon icon={plugin.icon} />
+						</span>
 						{plugin.name}
 					</span>
 					{plugin.description ? (

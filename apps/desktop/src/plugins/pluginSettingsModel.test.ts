@@ -18,6 +18,7 @@ const base: PluginSummary = {
 	error: null,
 	toolCount: 2,
 	screenTitles: ["Skills"],
+	icon: null,
 	lastRun: null,
 };
 

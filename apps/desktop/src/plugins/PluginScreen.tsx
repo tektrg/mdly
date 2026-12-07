@@ -21,6 +21,7 @@ import { desktopApi } from "../desktopApi";
 import type { PluginScreenEntry, PluginScreenRow } from "../desktopApi/types";
 import { cn } from "../lib/utils";
 import { loadPath } from "../store/actions";
+import { PluginIcon } from "./PluginIcon";
 import {
 	cellText,
 	type ScreenColumn,
@@ -98,7 +99,7 @@ function ScreenLevel({
 	drillRowId: string | null;
 	selectRowId: string | null;
 }) {
-	const { pluginId, screen } = entry;
+	const { pluginId, screen, icon } = entry;
 	const spec = level === "open" && screen.open ? screen.open : screen.list;
 	const columns = spec.columns as ScreenColumn[];
 	const { state, reload } = usePluginScreenData(
@@ -339,6 +340,11 @@ function ScreenLevel({
 					>
 						<MingcuteArrowLeftLine />
 					</Button>
+				) : null}
+				{level === "list" ? (
+					<span className="text-muted-foreground">
+						<PluginIcon icon={icon} />
+					</span>
 				) : null}
 				<h2 className="min-w-0 truncate text-sm font-semibold">{title}</h2>
 				<span className="text-[11px] text-muted-foreground" aria-live="polite">

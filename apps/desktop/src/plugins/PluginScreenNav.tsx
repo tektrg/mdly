@@ -1,6 +1,6 @@
 import { useStoreValue } from "@simplestack/store/react";
-import MingcutePlugin2Line from "~icons/mingcute/plugin-2-line";
 import { cn } from "../lib/utils";
+import { PluginIcon } from "./PluginIcon";
 import {
 	activePluginScreenStore,
 	closePluginScreen,
@@ -27,7 +27,7 @@ export function PluginScreenNav({ variant }: { variant: "list" | "rail" }) {
 					: "flex flex-col items-center gap-1 border-t border-border/60 [padding-block-start:0.5rem]",
 			)}
 		>
-			{screens.map(({ pluginId, pluginName, screen }) => {
+			{screens.map(({ pluginId, pluginName, screen, icon }) => {
 				const isActive =
 					active?.pluginId === pluginId && active.screenId === screen.id;
 				return (
@@ -52,10 +52,7 @@ export function PluginScreenNav({ variant }: { variant: "list" | "rail" }) {
 								: "text-muted-foreground hover:bg-accent hover:text-foreground",
 						)}
 					>
-						<MingcutePlugin2Line
-							className="size-4 shrink-0"
-							aria-hidden="true"
-						/>
+						<PluginIcon icon={icon} />
 						{variant === "list" ? (
 							<span className="min-w-0 truncate">{screen.title}</span>
 						) : null}
