@@ -1,7 +1,19 @@
 import { Modal } from "@hubble.md/ui";
 import { useStoreValue } from "@simplestack/store/react";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import {
+	type ComponentType,
+	createContext,
+	type KeyboardEvent,
+	type ReactNode,
+	useContext,
+	useEffect,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { desktopApi } from "../desktopApi";
+import { cn } from "../lib/utils";
 import type {
 	CloudSyncStatus,
 	CloudSyncWorkspaceState,
@@ -38,23 +50,135 @@ import {
 import { CloudSyncReviewDialog } from "./CloudSyncReviewDialog";
 import { FilesScopeSettings } from "./FilesScopeSettings";
 
+export type SettingsPaneGroup = "main" | "footer";
+
+export type SettingsPane = {
+	id: string;
+	title: string;
+	icon: ComponentType<{ className?: string }>;
+	/** IndieSettings groups: "footer" panes (Updates/About) sit last, after a gap. */
+	group?: SettingsPaneGroup;
+	content: ReactNode;
+};
+
+// Last-opened pane, kept for the app session (module scope, not persisted).
+let lastSettingsPaneId: string | null = null;
+
+/** IndieSettings order: main panes first, footer panes last; keeps input order within a group. */
+export function orderSettingsPanes(panes: SettingsPane[]): SettingsPane[] {
+	return [
+		...panes.filter((pane) => pane.group !== "footer"),
+		...panes.filter((pane) => pane.group === "footer"),
+	];
+}
+
+const SettingsPaneTitleContext = createContext<string | null>(null);
+
 export function SettingsDialog({
 	open,
 	onOpenChange,
-	children,
+	panes,
 }: {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
-	children: ReactNode;
+	panes: SettingsPane[];
 }) {
+	const ordered = orderSettingsPanes(panes);
+	const [selectedId, setSelectedId] = useState<string | null>(
+		lastSettingsPaneId,
+	);
+	const selected =
+		ordered.find((pane) => pane.id === selectedId) ?? ordered[0] ?? null;
+	const navRefs = useRef(new Map<string, HTMLButtonElement>());
+	const baseId = useId();
+
+	const select = (id: string) => {
+		lastSettingsPaneId = id;
+		setSelectedId(id);
+	};
+
+	const onNavKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+		if (!selected) return;
+		const index = ordered.indexOf(selected);
+		let next: number | null = null;
+		if (event.key === "ArrowDown") next = (index + 1) % ordered.length;
+		else if (event.key === "ArrowUp")
+			next = (index - 1 + ordered.length) % ordered.length;
+		else if (event.key === "Home") next = 0;
+		else if (event.key === "End") next = ordered.length - 1;
+		if (next === null) return;
+		event.preventDefault();
+		const pane = ordered[next];
+		if (!pane) return;
+		select(pane.id);
+		navRefs.current.get(pane.id)?.focus();
+	};
+
 	return (
 		<Modal
 			open={open}
 			onOpenChange={onOpenChange}
 			title="Settings"
-			className="max-w-2xl"
+			className="h-140 max-w-3xl"
 		>
-			<div className="flex flex-col gap-4">{children}</div>
+			<div className="flex h-full min-h-0 gap-4">
+				<div
+					role="tablist"
+					aria-orientation="vertical"
+					aria-label="Settings sections"
+					className="flex w-48 shrink-0 flex-col gap-1 overflow-y-auto max-sm:w-auto"
+					onKeyDown={onNavKeyDown}
+				>
+					{ordered.map((pane, index) => {
+						const isActive = pane === selected;
+						const Icon = pane.icon;
+						const footerStart =
+							pane.group === "footer" &&
+							ordered[index - 1]?.group !== "footer" &&
+							index > 0;
+						return (
+							<button
+								key={pane.id}
+								ref={(node) => {
+									if (node) navRefs.current.set(pane.id, node);
+									else navRefs.current.delete(pane.id);
+								}}
+								type="button"
+								role="tab"
+								id={`${baseId}-tab-${pane.id}`}
+								aria-selected={isActive}
+								aria-controls={`${baseId}-panel`}
+								tabIndex={isActive ? 0 : -1}
+								title={pane.title}
+								onClick={() => select(pane.id)}
+								className={cn(
+									"flex h-8 shrink-0 items-center gap-2 rounded-mdly-control px-2 text-left text-xs font-medium outline-hidden transition-[background-color,color] duration-150 ease-snappy focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20 motion-reduce:transition-none max-sm:justify-center",
+									footerStart && "mt-auto",
+									isActive
+										? "bg-selected text-selected-foreground"
+										: "text-muted-foreground hover:bg-accent hover:text-foreground",
+								)}
+							>
+								<Icon className="size-4 shrink-0" aria-hidden />
+								<span className="truncate max-sm:sr-only">{pane.title}</span>
+							</button>
+						);
+					})}
+				</div>
+				{selected ? (
+					<div
+						role="tabpanel"
+						id={`${baseId}-panel`}
+						aria-labelledby={`${baseId}-tab-${selected.id}`}
+						className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto pe-2"
+					>
+						<h2 className="m-0 text-base font-semibold">{selected.title}</h2>
+						<SettingsPaneTitleContext.Provider value={selected.title}>
+							<div className="flex flex-col gap-4">{selected.content}</div>
+						</SettingsPaneTitleContext.Provider>
+					</div>
+				) : null}
+			</div>
 		</Modal>
 	);
 }
@@ -68,14 +192,19 @@ export function SettingsSection({
 	description?: string;
 	children: ReactNode;
 }) {
+	// The pane already shows its title; don't repeat it on a same-named section.
+	const paneTitle = useContext(SettingsPaneTitleContext);
+	const showTitle = paneTitle?.toLowerCase() !== title.toLowerCase();
 	return (
-		<section className="flex flex-col gap-3">
-			<div className="flex flex-col gap-1">
-				<h3 className="text-sm font-semibold">{title}</h3>
-				{description ? (
-					<p className="text-xs text-muted-foreground">{description}</p>
-				) : null}
-			</div>
+		<section className="flex flex-col gap-3" aria-label={title}>
+			{showTitle || description ? (
+				<div className="flex flex-col gap-1">
+					{showTitle ? <h3 className="text-sm font-semibold">{title}</h3> : null}
+					{description ? (
+						<p className="text-xs text-muted-foreground">{description}</p>
+					) : null}
+				</div>
+			) : null}
 			<div>{children}</div>
 		</section>
 	);

@@ -11,6 +11,12 @@ import {
 } from "react";
 import { toast } from "sonner";
 import MingcuteLoading3Line from "~icons/mingcute/loading-3-line";
+import MingcuteAiLine from "~icons/mingcute/ai-line";
+import MingcuteCloudLine from "~icons/mingcute/cloud-line";
+import MingcuteFolderLine from "~icons/mingcute/folder-line";
+import MingcutePaletteLine from "~icons/mingcute/palette-line";
+import MingcutePlugin2Line from "~icons/mingcute/plugin-2-line";
+import MingcuteRefresh2Line from "~icons/mingcute/refresh-2-line";
 import { AgentAccessSettings } from "./components/AgentAccessSettings";
 import {
 	HtmlAppsDialog,
@@ -947,20 +953,65 @@ function App() {
 					)}
 				</section>
 			</div>
-			<SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen}>
-				<AppearanceSettings />
-				<WorkspaceSettings />
-				<ImportSettings />
-				<CloudSyncSettings workspacePath={workspacePath ?? null} />
-				<AgentAccessSettings />
-				<PluginSettings />
-				{updateState ? (
-					<UpdatesSection
-						state={updateState}
-						onPrimaryAction={() => void triggerPrimaryUpdateAction()}
-					/>
-				) : null}
-			</SettingsDialog>
+			<SettingsDialog
+				open={settingsOpen}
+				onOpenChange={setSettingsOpen}
+				panes={[
+					{
+						id: "appearance",
+						title: "Appearance",
+						icon: MingcutePaletteLine,
+						content: <AppearanceSettings />,
+					},
+					{
+						id: "files",
+						title: "Files",
+						icon: MingcuteFolderLine,
+						content: (
+							<>
+								<WorkspaceSettings />
+								<ImportSettings />
+							</>
+						),
+					},
+					{
+						id: "cloud-sync",
+						title: "Cloud Sync",
+						icon: MingcuteCloudLine,
+						content: (
+							<CloudSyncSettings workspacePath={workspacePath ?? null} />
+						),
+					},
+					{
+						id: "ai-agents",
+						title: "AI agents",
+						icon: MingcuteAiLine,
+						content: <AgentAccessSettings />,
+					},
+					{
+						id: "plugins",
+						title: "Plugins",
+						icon: MingcutePlugin2Line,
+						content: <PluginSettings />,
+					},
+					...(updateState
+						? [
+								{
+									id: "updates",
+									title: "Updates",
+									icon: MingcuteRefresh2Line,
+									group: "footer" as const,
+									content: (
+										<UpdatesSection
+											state={updateState}
+											onPrimaryAction={() => void triggerPrimaryUpdateAction()}
+										/>
+									),
+								},
+							]
+						: []),
+				]}
+			/>
 			<HtmlAppsDialog
 				open={htmlAppsDialogOpen}
 				onOpenChange={setHtmlAppsDialogOpen}
