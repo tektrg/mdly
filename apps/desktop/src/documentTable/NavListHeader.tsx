@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import MingcuteAzSortAscendingLettersLine from "~icons/mingcute/az-sort-ascending-letters-line";
 import MingcuteSortDescendingLine from "~icons/mingcute/sort-descending-line";
 import { cn } from "../lib/utils";
+import { PluginScreenNav } from "../plugins/PluginScreenNav";
 import { showViewBarStore, workspacePathStore } from "../store/state";
 import {
 	documentTableViewStore,
@@ -240,6 +241,7 @@ export function NavListHeader({
 							</button>
 						);
 					})}
+					<PluginScreenNav variant="strip" />
 				</div>
 			) : null}
 			{isTabs ? (

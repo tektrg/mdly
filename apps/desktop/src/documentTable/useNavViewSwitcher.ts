@@ -1,6 +1,10 @@
 import { useSidebarSwipeNav } from "@mdly/workspace-kit";
 import { useStoreValue } from "@simplestack/store/react";
 import { type WheelEvent as ReactWheelEvent, useCallback, useRef } from "react";
+import {
+	activePluginScreenStore,
+	closePluginScreen,
+} from "../plugins/pluginScreenStore";
 import { workspacePathStore, workspaceStore } from "../store/state";
 import {
 	documentTableViewStore,
@@ -23,6 +27,7 @@ import {
 	savedViewKey,
 } from "./navSwitcherEntries";
 import type { SavedDocumentView } from "./properties/documentViews";
+import { viewPickAction } from "./viewPick";
 
 /** Stable empty for the hidden-views selector (see below). */
 const NO_HIDDEN_VIEWS: NavViewOption[] = [];
@@ -77,14 +82,24 @@ export function useNavViewSwitcher() {
 			: null
 		: activeView;
 
-	const select = (view: NavViewId) => {
-		if (view === activeKey) return;
-		selectBuiltInView(view);
+	// A plugin screen covers the document area while the view underneath stays
+	// "active": picking any view must leave the screen, even the active one.
+	const pick = (key: string, apply: () => void) => {
+		const action = viewPickAction(
+			key,
+			activeKey,
+			activePluginScreenStore.get() !== null,
+		);
+		if (action === "ignore") return;
+		closePluginScreen();
+		if (action === "select") apply();
 	};
+
+	const select = (view: NavViewId) => pick(view, () => selectBuiltInView(view));
 
 	const selectEntry = (entry: NavSwitcherEntry) => {
 		if (entry.kind === "builtin") select(entry.view);
-		else if (entry.key !== activeKey) selectSavedView(entry.id);
+		else pick(entry.key, () => selectSavedView(entry.id));
 	};
 
 	const toggleHidden = (view: NavViewOption) => {
