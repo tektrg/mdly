@@ -71,39 +71,50 @@ export function NavViewBar() {
 						<TooltipTrigger
 							delay={NAV_TOOLTIP_DELAY_MS}
 							render={
-					<button
-						type="button"
-						data-nav-view-bar-option={entry.key}
-						aria-pressed={isActive}
-						aria-label={`${label} view`}
-						{...(saved ? itemProps(saved.id) : {})}
-						className={cn(
-							"relative flex size-8 shrink-0 items-center justify-center rounded-mdly-control outline-hidden transition-[background-color,color] duration-150 ease-snappy focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20 motion-reduce:transition-none",
-							isActive
-								? "bg-selected text-selected-foreground"
-								: "text-muted-foreground hover:bg-accent hover:text-foreground",
-							saved && dragId === saved.id && "opacity-50",
-							isHidden && !isActive && "opacity-50",
-							saved &&
-								dropIndicatorClass("y", saved.id, savedIds, dragId, dropBefore),
-						)}
-						onClick={() =>
-							entry.kind === "builtin"
-								? selectInline(entry.view)
-								: selectEntry(entry)
-						}
-						onContextMenu={(event) => {
-							event.preventDefault();
-							if (saved) {
-								setRenameAnchor(event.currentTarget.getBoundingClientRect());
-								openSavedViewMenu(saved.id, event.currentTarget);
-							} else if (entry.kind === "builtin" && entry.view !== "recent") {
-								toggleHidden(entry.view);
-							}
-						}}
-					>
-						<NavEntryIcon entry={entry} />
-					</button>
+								<button
+									type="button"
+									data-nav-view-bar-option={entry.key}
+									aria-pressed={isActive}
+									aria-label={`${label} view`}
+									{...(saved ? itemProps(saved.id) : {})}
+									className={cn(
+										"relative flex size-8 shrink-0 items-center justify-center rounded-mdly-control outline-hidden transition-[background-color,color] duration-150 ease-snappy focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20 motion-reduce:transition-none",
+										isActive
+											? "bg-selected text-selected-foreground"
+											: "text-muted-foreground hover:bg-accent hover:text-foreground",
+										saved && dragId === saved.id && "opacity-50",
+										isHidden && !isActive && "opacity-50",
+										saved &&
+											dropIndicatorClass(
+												"y",
+												saved.id,
+												savedIds,
+												dragId,
+												dropBefore,
+											),
+									)}
+									onClick={() =>
+										entry.kind === "builtin"
+											? selectInline(entry.view)
+											: selectEntry(entry)
+									}
+									onContextMenu={(event) => {
+										event.preventDefault();
+										if (saved) {
+											setRenameAnchor(
+												event.currentTarget.getBoundingClientRect(),
+											);
+											openSavedViewMenu(saved.id, event.currentTarget);
+										} else if (
+											entry.kind === "builtin" &&
+											entry.view !== "recent"
+										) {
+											toggleHidden(entry.view);
+										}
+									}}
+								>
+									<NavEntryIcon entry={entry} />
+								</button>
 							}
 						/>
 						<TooltipContent side="right">{tip}</TooltipContent>
