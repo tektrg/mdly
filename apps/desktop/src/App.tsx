@@ -10,10 +10,10 @@ import {
 	useState,
 } from "react";
 import { toast } from "sonner";
-import MingcuteLoading3Line from "~icons/mingcute/loading-3-line";
 import MingcuteAiLine from "~icons/mingcute/ai-line";
 import MingcuteCloudLine from "~icons/mingcute/cloud-line";
 import MingcuteFolderLine from "~icons/mingcute/folder-line";
+import MingcuteLoading3Line from "~icons/mingcute/loading-3-line";
 import MingcutePaletteLine from "~icons/mingcute/palette-line";
 import MingcutePlugin2Line from "~icons/mingcute/plugin-2-line";
 import MingcuteRefresh2Line from "~icons/mingcute/refresh-2-line";

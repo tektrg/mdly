@@ -13,7 +13,6 @@ import {
 	useState,
 } from "react";
 import { desktopApi } from "../desktopApi";
-import { cn } from "../lib/utils";
 import type {
 	CloudSyncStatus,
 	CloudSyncWorkspaceState,
@@ -29,6 +28,7 @@ import {
 	THEME_PREFERENCES,
 	type ThemePreference,
 } from "../lib/theme";
+import { cn } from "../lib/utils";
 import {
 	setContrastPreference,
 	setEditorFontPreference,
@@ -199,7 +199,9 @@ export function SettingsSection({
 		<section className="flex flex-col gap-3" aria-label={title}>
 			{showTitle || description ? (
 				<div className="flex flex-col gap-1">
-					{showTitle ? <h3 className="text-sm font-semibold">{title}</h3> : null}
+					{showTitle ? (
+						<h3 className="text-sm font-semibold">{title}</h3>
+					) : null}
 					{description ? (
 						<p className="text-xs text-muted-foreground">{description}</p>
 					) : null}
