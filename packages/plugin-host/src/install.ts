@@ -4,9 +4,10 @@
  *
  * - `<bundle>/<id>` is copied into `<config>/plugins/<id>`, only files whose
  *   bytes differ; the person's `settings.json` / `state.json` are never touched.
- * - Enabled on first install; re-approved automatically when an app update
- *   changes the manifest (it was enabled for the old one); NEVER re-enabled
- *   once the person turned it off.
+ * - Enabled the first time THIS app offers it (a per-app ledger, so a folder
+ *   another app installed earlier still gets switched on); re-approved
+ *   automatically when an app update changes the manifest (it was enabled for
+ *   the old one); NEVER re-enabled once offered and then turned off.
  * - A first install that cannot be enabled is removed again, so the next
  *   launch retries instead of looking like "the person turned it off".
  */
@@ -15,6 +16,31 @@ import path from "node:path";
 import type { PluginHost } from "./host";
 
 const KEEP = new Set(["settings.json", "state.json"]);
+
+/** Ids this app already offered (enabled once). Per app: File Views keeps its own rule. */
+function ledgerPath(host: PluginHost): string {
+	return path.join(host.paths.root, "state", "mdly-first-party-offered.json");
+}
+
+async function readLedger(host: PluginHost): Promise<Set<string>> {
+	try {
+		const doc = JSON.parse(await fs.readFile(ledgerPath(host), "utf8"));
+		return new Set(Array.isArray(doc?.offered) ? doc.offered.map(String) : []);
+	} catch {
+		return new Set();
+	}
+}
+
+async function writeLedger(host: PluginHost, ids: Set<string>): Promise<void> {
+	const file = ledgerPath(host);
+	await fs.mkdir(path.dirname(file), { recursive: true });
+	const tmp = `${file}.${process.pid}.tmp`;
+	await fs.writeFile(
+		tmp,
+		JSON.stringify({ version: 1, offered: [...ids].sort() }, null, 2),
+	);
+	await fs.rename(tmp, file);
+}
 
 async function exists(p: string): Promise<boolean> {
 	try {
@@ -87,6 +113,8 @@ export async function installFirstPartyPlugins(
 	bundleDir: string,
 ): Promise<InstallReport> {
 	const report: InstallReport = { changed: [], leftOff: [], failed: [] };
+	const offered = await readLedger(host);
+	let ledgerChanged = false;
 	for (const id of await bundledPluginIds(bundleDir)) {
 		try {
 			const dst = path.join(host.paths.pluginsDir, id);
@@ -96,12 +124,16 @@ export async function installFirstPartyPlugins(
 			if (await copyIfDifferent(path.join(bundleDir, id), dst)) {
 				report.changed.push(id);
 			}
-			if (!(fresh || wasOn)) {
+			if (!(fresh || wasOn || !offered.has(id))) {
 				report.leftOff.push(id);
 				continue;
 			}
 			try {
 				await host.setEnabled(id, true);
+				if (!offered.has(id)) {
+					offered.add(id);
+					ledgerChanged = true;
+				}
 			} catch (error) {
 				if (fresh) {
 					await fs.rm(dst, { recursive: true, force: true });
@@ -117,6 +149,13 @@ export async function installFirstPartyPlugins(
 				id,
 				error: error instanceof Error ? error.message : String(error),
 			});
+		}
+	}
+	if (ledgerChanged) {
+		try {
+			await writeLedger(host, offered);
+		} catch {
+			// Not recorded: the next launch offers again, which only re-enables what is still unrecorded.
 		}
 	}
 	return report;

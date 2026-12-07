@@ -52,6 +52,23 @@ describe("first-party install", () => {
 		expect((await s.host.list())[0]).toMatchObject({ enabled: false });
 	});
 
+	it("enables a plugin whose folder another app installed earlier, once", async () => {
+		const s = sandbox();
+		const b = bundle("v1");
+		// Another app (File Views) left the folder, switched off, with no consent entry.
+		fs.cpSync(path.join(b, "fp"), path.join(s.pluginsDir, "fp"), {
+			recursive: true,
+		});
+		expect((await s.host.list())[0]).toMatchObject({ enabled: false });
+		await installFirstPartyPlugins(s.host, b);
+		expect((await s.host.list())[0]).toMatchObject({ enabled: true });
+		// The person turns it off: a later launch must leave it off.
+		await s.host.setEnabled("fp", false);
+		const again = await installFirstPartyPlugins(s.host, b);
+		expect(again.leftOff).toEqual(["fp"]);
+		expect((await s.host.list())[0]).toMatchObject({ enabled: false });
+	});
+
 	it("keeps the person's settings.json and state.json when updating", async () => {
 		const s = sandbox();
 		await installFirstPartyPlugins(s.host, bundle("v1"));
