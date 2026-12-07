@@ -1,6 +1,7 @@
 import type { InstalledPlugin } from "./discover";
 import type { PluginIconPair } from "./icon";
 import type { SidebarSpec } from "./manifest";
+import { resolveScreenView, type ScreenView } from "./screenView";
 
 /** One sidebar screen an enabled plugin contributes. */
 export interface ScreenEntry {
@@ -9,6 +10,8 @@ export interface ScreenEntry {
 	screen: SidebarSpec;
 	/** The screen's own icon, else the plugin's; null = show the generic plugin icon. Filled by `PluginHost.screens()`. */
 	icon?: PluginIconPair | null;
+	/** The screen's `view` cleaned against its columns (spec "Screen view"); default = plain table. */
+	view: ScreenView;
 }
 
 export type ScreenRow = { id: string; [key: string]: unknown };
@@ -32,6 +35,7 @@ export function screenEntries(plugins: InstalledPlugin[]): ScreenEntry[] {
 				pluginId: plugin.id,
 				pluginName: plugin.manifest.name ?? plugin.id,
 				screen,
+				view: resolveScreenView(screen.view, screen.list.columns),
 			});
 		}
 	}

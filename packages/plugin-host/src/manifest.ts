@@ -51,6 +51,8 @@ export interface SidebarSpec {
 	iconStyle?: IconStyle;
 	list: ListSpec;
 	open?: ListSpec;
+	/** Raw, uncleaned: hosts read it through `resolveScreenView()` (tolerant; the spec test is strict). */
+	view?: unknown;
 }
 
 export interface ToolSpec {
@@ -240,7 +242,7 @@ function sidebarItem(v: unknown, path: string): SidebarSpec {
 	const s = obj(v, path);
 	noExtra(
 		s,
-		["id", "title", "icon", "iconDark", "iconStyle", "list", "open"],
+		["id", "title", "icon", "iconDark", "iconStyle", "list", "open", "view"],
 		path,
 	);
 	matching(s.id, ENTRY_ID, `${path}.id`);

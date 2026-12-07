@@ -284,6 +284,7 @@ describe("screens", () => {
 			"scr/items",
 		]);
 		const list = await s.host.runScreen("scr", "items", "list");
+		expect(screens[0]?.view).toEqual({ type: "table" });
 		expect(list.ok && list.data.rows.map((r) => r.id)).toEqual(["1", "two"]);
 		const open = await s.host.runScreen("scr", "items", "open", "two");
 		expect(open.ok && open.data.title).toBe("T");

@@ -35,6 +35,13 @@ describe.skipIf(!haveSpec)("spec fixtures (IndieLibKit/spec/plugins)", () => {
 			const bytes = fs.readFileSync(
 				path.join(SPEC, "fixtures/manifests/invalid", name),
 			);
+			// A bad screen `view` is an author error for the spec test, but a host
+			// is tolerant: the plugin still loads and the bad key is dropped
+			// (screenView.test.ts proves the cleaning).
+			if (name.startsWith("view-")) {
+				expect(parseManifest(bytes).ok, name).toBe(true);
+				continue;
+			}
 			expect(parseManifest(bytes).ok, name).toBe(false);
 		}
 	});

@@ -9,4 +9,5 @@ export * from "./paths";
 export * from "./runLog";
 export * from "./runner";
 export * from "./screens";
+export * from "./screenView";
 export * from "./tools";
