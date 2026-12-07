@@ -933,7 +933,19 @@ function App() {
 				)}
 				<section className="flex min-h-0 flex-1 flex-col overflow-hidden">
 					{pluginScreenOpen ? (
-						<PluginScreen />
+						<PluginScreen
+							documentPane={{
+								hasWorkspaceSidecar,
+								notionDatabaseRefreshToken,
+								onScrollContainerChange: setScrollContainerEl,
+								historyOpen,
+								onHistoryOpenChange: setHistoryOpen,
+								commentsOpen,
+								onCommentsOpenChange: handleCommentsOpenChange,
+								viewingRevision,
+								onViewingRevisionChange: setViewingRevision,
+							}}
+						/>
 					) : (
 						<MainPanel
 							hasWorkspace={hasWorkspace}

@@ -1,5 +1,6 @@
 import { useShallow, useStoreValue } from "@simplestack/store/react";
 import {
+	type ComponentProps,
 	type CSSProperties,
 	useCallback,
 	useEffect,
@@ -326,7 +327,9 @@ export function MainPanel({
 // Shared document-pane body: loading/error/ready states shared by the
 // workspace peek-split branch and the strict single-file branch, so the two
 // layouts cannot drift apart.
-function DocumentPaneBody({
+export type DocumentPaneBodyProps = ComponentProps<typeof DocumentPaneBody>;
+
+export function DocumentPaneBody({
 	isSingleFile,
 	hasWorkspaceSidecar,
 	currentPath,

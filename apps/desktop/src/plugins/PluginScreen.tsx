@@ -1,10 +1,10 @@
-// biome-ignore-all lint/a11y: custom virtualized grid; one focus target (the container) drives keyboard selection, rows are mouse targets
+// biome-ignore-all lint/a11y: the screen root is the one focus target; it drives keyboard selection for the list/board, rows are mouse targets
 import { Button } from "@hubble.md/ui";
 import { Input } from "@mdly/workspace-kit";
 import { useStoreValue } from "@simplestack/store/react";
 import {
 	type KeyboardEvent,
-	memo,
+	type ReactNode,
 	useCallback,
 	useDeferredValue,
 	useEffect,
@@ -13,21 +13,50 @@ import {
 	useState,
 } from "react";
 import { toast } from "sonner";
-import MingcuteArrowDownLine from "~icons/mingcute/arrow-down-line";
 import MingcuteArrowLeftLine from "~icons/mingcute/arrow-left-line";
-import MingcuteArrowUpLine from "~icons/mingcute/arrow-up-line";
+import MingcuteLayoutGridLine from "~icons/mingcute/layout-grid-line";
 import MingcuteSearchLine from "~icons/mingcute/search-line";
 import { desktopApi } from "../desktopApi";
 import type { PluginScreenEntry, PluginScreenRow } from "../desktopApi/types";
-import { cn } from "../lib/utils";
-import { loadPath } from "../store/actions";
-import { PluginIcon } from "./PluginIcon";
+import { LIST_SHAPE_OPTIONS } from "../documentTable/ListShapeMenu";
 import {
-	cellText,
+	clampPeekListWidth,
+	type NavDensityMode,
+	resolveNavDensity,
+} from "../documentTable/navDensity";
+import { PeekListDivider } from "../documentTable/PeekListDivider";
+import { PEEK_LIST_DEFAULT_WIDTH } from "../documentTable/peekListWidth";
+import {
+	PropertyMenu,
+	PropertyMenuItem,
+	PropertyMenuLabel,
+} from "../documentTable/properties/PropertyMenu";
+import { useNavContainerWidth } from "../documentTable/useNavContainerWidth";
+import { PEEK_DOCUMENT_MIN_WIDTH } from "../lib/navLayout";
+import { loadPath } from "../store/actions";
+import { PluginBoard } from "./PluginBoard";
+import {
+	type PluginDocumentPaneProps,
+	PluginEditorPane,
+} from "./PluginEditorPane";
+import { PluginIcon } from "./PluginIcon";
+import { PluginList } from "./PluginList";
+import { PluginScreenDetail } from "./PluginScreenDetail";
+import {
 	type ScreenColumn,
 	ScreenTable,
 	type SortState,
 } from "./pluginScreenEngine";
+import {
+	boardMove,
+	buildBoardModel,
+	buildListModel,
+	initialSort,
+	lockedReason,
+	previewPlan,
+	reconcileSelection,
+	stepRow,
+} from "./pluginScreenModel";
 import {
 	activePluginScreenStore,
 	closePluginScreen,
@@ -36,11 +65,13 @@ import {
 import { usePluginScreenData } from "./usePluginScreenData";
 import { usePluginScreens } from "./usePluginScreens";
 
-const ROW_HEIGHT = 28;
-const OVERSCAN = 8;
-
 /** The main area while a plugin screen is open: finds the screen's manifest entry and shows the list or the drill-down. */
-export function PluginScreen() {
+export function PluginScreen({
+	documentPane,
+}: {
+	/** The document view's shared state (history/comments panels), so the editor beside the list is the real one. */
+	documentPane: PluginDocumentPaneProps;
+}) {
 	const target = useStoreValue(activePluginScreenStore);
 	const screens = usePluginScreens();
 	if (!target) return null;
@@ -68,11 +99,12 @@ export function PluginScreen() {
 			level={level}
 			drillRowId={target.drillRowId ?? null}
 			selectRowId={target.selectRowId ?? null}
+			documentPane={documentPane}
 		/>
 	);
 }
 
-function Notice({ text, action }: { text: string; action?: React.ReactNode }) {
+function Notice({ text, action }: { text: string; action?: ReactNode }) {
 	return (
 		<div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-sm text-muted-foreground">
 			<p>{text}</p>
@@ -81,11 +113,16 @@ function Notice({ text, action }: { text: string; action?: React.ReactNode }) {
 	);
 }
 
-function columnTrack(column: ScreenColumn, index: number): string {
-	if (column.type === "number" || column.type === "bytes") return "5.5rem";
-	if (column.type === "date") return "7.5rem";
-	if (column.type === "badge") return "6.5rem";
-	return index === 0 ? "minmax(10rem, 2fr)" : "minmax(7rem, 1fr)";
+/** Events from inside the editor (typing, its own shortcuts) or a text box never drive the list. */
+function isForeignKeyTarget(target: EventTarget | null): boolean {
+	const el = target as HTMLElement | null;
+	if (!el || typeof el.closest !== "function") return false;
+	return (
+		el.tagName === "INPUT" ||
+		el.tagName === "TEXTAREA" ||
+		el.isContentEditable ||
+		el.closest("[data-plugin-editor-pane]") !== null
+	);
 }
 
 function ScreenLevel({
@@ -93,15 +130,19 @@ function ScreenLevel({
 	level,
 	drillRowId,
 	selectRowId,
+	documentPane,
 }: {
 	entry: PluginScreenEntry;
 	level: "list" | "open";
 	drillRowId: string | null;
 	selectRowId: string | null;
+	documentPane: PluginDocumentPaneProps;
 }) {
 	const { pluginId, screen, icon } = entry;
 	const spec = level === "open" && screen.open ? screen.open : screen.list;
 	const columns = spec.columns as ScreenColumn[];
+	// `view` shapes the list level only; a drill-down is always the plain table.
+	const view = level === "list" ? entry.view : { type: "table" as const };
 	const { state, reload } = usePluginScreenData(
 		pluginId,
 		screen.id,
@@ -134,14 +175,45 @@ function ScreenLevel({
 
 	const [filter, setFilter] = useState("");
 	const deferredFilter = useDeferredValue(filter);
-	const [sort, setSort] = useState<SortState | null>(null);
+	const [sort, setSort] = useState<SortState | null>(() => initialSort(view));
 	// biome-ignore lint/correctness/useExhaustiveDependencies: indexedTable re-runs the query once indexing ends
 	const order = useMemo(
 		() => (table ? table.order(deferredFilter, sort) : new Uint32Array(0)),
 		[table, indexedTable, deferredFilter, sort],
 	);
 
+	const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+	const toggleGroup = useCallback(
+		(id: string) =>
+			setCollapsed((prev) => {
+				const next = new Set(prev);
+				if (!next.delete(id)) next.add(id);
+				return next;
+			}),
+		[],
+	);
+
+	const isBoard = view.type === "board" && view.boardBy !== undefined;
+	const listModel = useMemo(
+		() =>
+			table
+				? buildListModel(table.rows, columns, order, view.groupBy, collapsed)
+				: { items: [], visibleRows: [] },
+		[table, columns, order, view.groupBy, collapsed],
+	);
+	const lanes = useMemo(
+		() =>
+			table && isBoard && view.boardBy
+				? buildBoardModel(table.rows, columns, order, view.boardBy)
+				: [],
+		[table, columns, order, isBoard, view.boardBy],
+	);
+
 	const [selectedId, setSelectedId] = useState<string | null>(selectRowId);
+	// A reload that drops the selected row clears the selection (no ghost preview).
+	useEffect(() => {
+		setSelectedId((id) => reconcileSelection(id, rows));
+	}, [rows]);
 	const selectedRow = useMemo(
 		() =>
 			table && selectedId !== null
@@ -149,48 +221,84 @@ function ScreenLevel({
 				: null,
 		[table, selectedId],
 	);
+	const plan = previewPlan(level === "list" ? selectedRow : null);
+	const editorOpen = plan.kind === "editor";
+
+	// Shape: Auto follows the list's width beside an editor, else the full table.
+	const [shape, setShape] = useState<NavDensityMode>(
+		view.type === "list" ? "card" : "auto",
+	);
+	const splitRef = useRef<HTMLDivElement | null>(null);
+	const listColRef = useRef<HTMLDivElement | null>(null);
+	const { splitWidth, listWidth } = useNavContainerWidth(splitRef, listColRef);
+	const [desiredListWidth, setDesiredListWidth] = useState(
+		PEEK_LIST_DEFAULT_WIDTH,
+	);
+	const clamped = clampPeekListWidth({
+		availableWidth:
+			splitWidth > 0 ? splitWidth : desiredListWidth + PEEK_DOCUMENT_MIN_WIDTH,
+		desiredWidth: desiredListWidth,
+	}).listWidth;
+	const previousTier = useRef<
+		ReturnType<typeof resolveNavDensity>["tier"] | undefined
+	>(undefined);
+	const density = resolveNavDensity({
+		width: editorOpen && listWidth > 0 ? listWidth : -1,
+		previous: previousTier.current,
+		mode: shape === "auto" && !editorOpen ? "table" : shape,
+	});
+	if (!density.locked && editorOpen && listWidth > 0)
+		previousTier.current = density.tier;
 
 	const scrollRef = useRef<HTMLDivElement | null>(null);
-	const [viewport, setViewport] = useState({ top: 0, height: 480 });
-	useEffect(() => {
-		const el = scrollRef.current;
-		if (!el) return;
-		const measure = () =>
-			setViewport((v) => ({ ...v, height: el.clientHeight || v.height }));
-		measure();
-		const ro = new ResizeObserver(measure);
-		ro.observe(el);
-		return () => ro.disconnect();
-	}, []);
-
-	const scrollToIndex = useCallback((position: number) => {
-		const el = scrollRef.current;
-		if (!el) return;
-		const top = position * ROW_HEIGHT;
-		if (top < el.scrollTop) el.scrollTop = top;
-		else if (top + ROW_HEIGHT > el.scrollTop + el.clientHeight) {
-			el.scrollTop = top + ROW_HEIGHT - el.clientHeight;
-		}
-	}, []);
+	const scrollToItemRef = useRef<((itemIndex: number) => void) | null>(null);
+	const scrollToRow = useCallback(
+		(rowIndex: number) => {
+			const at = listModel.items.findIndex(
+				(i) => i.kind === "row" && i.rowIndex === rowIndex,
+			);
+			if (at >= 0) scrollToItemRef.current?.(at);
+		},
+		[listModel.items],
+	);
 
 	// Back from a drill-down / a row link: bring the wanted row into view once rows exist.
 	const scrolledTo = useRef<string | null>(null);
 	useEffect(() => {
 		if (!table || selectRowId === null || scrolledTo.current === selectRowId)
 			return;
-		const position = order.findIndex((i) => table.rows[i]?.id === selectRowId);
-		if (position >= 0) {
+		const rowIndex = table.rows.findIndex((r) => r.id === selectRowId);
+		if (rowIndex >= 0 && listModel.visibleRows.includes(rowIndex)) {
 			scrolledTo.current = selectRowId;
-			scrollToIndex(position);
+			scrollToRow(rowIndex);
 		}
-	}, [table, order, selectRowId, scrollToIndex]);
+	}, [table, listModel.visibleRows, selectRowId, scrollToRow]);
+
+	const select = useCallback(
+		(rowIndex: number | null) => {
+			if (!table || rowIndex === null) return;
+			const row = table.rows[rowIndex];
+			if (!row) return;
+			setSelectedId(row.id);
+			if (isBoard) {
+				requestAnimationFrame(() =>
+					document
+						.querySelector(
+							`[data-plugin-board] [data-row-id="${CSS.escape(row.id)}"]`,
+						)
+						?.scrollIntoView({ block: "nearest", inline: "nearest" }),
+				);
+			} else scrollToRow(rowIndex);
+		},
+		[table, isBoard, scrollToRow],
+	);
 
 	const openPath = useCallback(async (row: PluginScreenRow) => {
 		if (typeof row.path !== "string") return;
 		try {
 			const result = await desktopApi.openPluginPath(row.path);
 			if (result.opened === "editor") {
-				// loadPath leaves the plugin screen (it closes it), then opens the note.
+				// An explicit "open full size": loadPath leaves the plugin screen, then opens the note.
 				await loadPath(result.path);
 			} else if (result.opened === "none") {
 				toast.error("That file is no longer there");
@@ -213,10 +321,9 @@ function ScreenLevel({
 
 	const goToLink = useCallback(
 		(link: { id: string; screen?: string }) => {
-			const targetScreen = link.screen ?? screen.id;
 			openPluginScreen({
 				pluginId,
-				screenId: targetScreen,
+				screenId: link.screen ?? screen.id,
 				drillRowId: link.id,
 				selectRowId: link.id,
 			});
@@ -243,32 +350,35 @@ function ScreenLevel({
 		} else closePluginScreen();
 	}, [level, pluginId, screen.id, drillRowId]);
 
-	const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-		if (!table) return;
-		if ((event.target as HTMLElement).tagName === "INPUT") return;
-		const current = selectedId
-			? order.findIndex((i) => table.rows[i]?.id === selectedId)
+	const selectedRowIndex =
+		table && selectedId !== null
+			? table.rows.findIndex((r) => r.id === selectedId)
 			: -1;
-		const move = (next: number) => {
-			const clamped = Math.max(0, Math.min(order.length - 1, next));
-			const row = table.rows[order[clamped] as number];
-			if (!row) return;
+
+	const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+		if (!table || isForeignKeyTarget(event.target)) return;
+		const current = selectedRowIndex >= 0 ? selectedRowIndex : null;
+		const arrow = (next: number | null) => {
+			if (next === null) return;
 			event.preventDefault();
-			setSelectedId(row.id);
-			scrollToIndex(clamped);
+			select(next);
 		};
 		switch (event.key) {
 			case "ArrowDown":
-				move(current + 1);
-				break;
 			case "ArrowUp":
-				move(current < 0 ? 0 : current - 1);
+			case "ArrowLeft":
+			case "ArrowRight":
+				if (isBoard) arrow(boardMove(lanes, current, event.key));
+				else if (event.key === "ArrowDown")
+					arrow(stepRow(listModel.visibleRows, current, "down"));
+				else if (event.key === "ArrowUp")
+					arrow(stepRow(listModel.visibleRows, current, "up"));
 				break;
 			case "Home":
-				move(0);
+				if (!isBoard) arrow(stepRow(listModel.visibleRows, current, "first"));
 				break;
 			case "End":
-				move(order.length - 1);
+				if (!isBoard) arrow(stepRow(listModel.visibleRows, current, "last"));
 				break;
 			case "Enter":
 				if (selectedRow) {
@@ -292,21 +402,16 @@ function ScreenLevel({
 					: null,
 		);
 
-	const gridTemplate = columns.map(columnTrack).join(" ");
-	const first = Math.max(0, Math.floor(viewport.top / ROW_HEIGHT) - OVERSCAN);
-	const last = Math.min(
-		order.length,
-		Math.ceil((viewport.top + viewport.height) / ROW_HEIGHT) + OVERSCAN,
-	);
 	const title =
 		level === "open"
 			? ((state.status === "ready" ? state.title : undefined) ?? screen.title)
 			: screen.title;
 	const actions = spec.actions ?? [];
+	const locked = lockedReason(selectedRow);
 
 	const runAction = async (actionId: string) => {
 		const action = actions.find((a) => a.id === actionId);
-		if (!action || !selectedRow) return;
+		if (!action || !selectedRow || lockedReason(selectedRow)) return;
 		if (action.confirm && !window.confirm(action.confirm)) return;
 		const outcome = await desktopApi.runPluginAction({
 			pluginId,
@@ -321,6 +426,50 @@ function ScreenLevel({
 		}
 		reload();
 	};
+
+	const emptyText =
+		state.status === "ready" && order.length === 0
+			? filter && rows && rows.length > 0
+				? "No items match this filter."
+				: "Nothing here yet."
+			: null;
+
+	const listPane = isBoard ? (
+		emptyText ? (
+			<p className="m-0 p-4 text-sm text-muted-foreground">{emptyText}</p>
+		) : table ? (
+			<PluginBoard
+				rows={table.rows}
+				columns={columns}
+				lanes={lanes}
+				cardTitle={view.cardTitle}
+				cardFields={view.cardFields}
+				selectedId={selectedId}
+				onSelect={setSelectedId}
+				onActivate={activate}
+				onLink={goToLink}
+				compact={editorOpen}
+			/>
+		) : null
+	) : table ? (
+		<PluginList
+			rows={table.rows}
+			columns={columns}
+			items={listModel.items}
+			density={density}
+			cardTitle={view.cardTitle}
+			selectedId={selectedId}
+			sort={sort}
+			onToggleSort={toggleSort}
+			onToggleGroup={toggleGroup}
+			scrollRef={scrollRef}
+			scrollToRowRef={scrollToItemRef}
+			emptyText={emptyText}
+			onSelect={setSelectedId}
+			onActivate={activate}
+			onLink={goToLink}
+		/>
+	) : null;
 
 	return (
 		<div
@@ -378,12 +527,33 @@ function ScreenLevel({
 						className="h-7 w-full rounded-full bg-mdly-control ps-7 text-[length:var(--font-size-sidebar)]"
 					/>
 				</div>
+				{isBoard ? null : (
+					<PropertyMenu
+						trigger={
+							<MingcuteLayoutGridLine aria-hidden="true" className="size-3.5" />
+						}
+						triggerClassName="inline-flex size-6 shrink-0 items-center justify-center rounded-mdly-control text-muted-foreground outline-hidden hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20"
+						triggerLabel={`Shape: ${LIST_SHAPE_OPTIONS.find((o) => o.mode === shape)?.label ?? "Auto"}`}
+					>
+						<PropertyMenuLabel>Shape</PropertyMenuLabel>
+						{LIST_SHAPE_OPTIONS.map((option) => (
+							<PropertyMenuItem
+								key={option.mode}
+								checked={option.mode === shape}
+								onClick={() => setShape(option.mode)}
+							>
+								{option.label}
+							</PropertyMenuItem>
+						))}
+					</PropertyMenu>
+				)}
 				{actions.map((action) => (
 					<Button
 						key={action.id}
 						size="sm"
 						variant={action.destructive ? "destructive" : "outline"}
-						disabled={!selectedRow}
+						disabled={!selectedRow || locked !== null}
+						title={locked ? `Locked: ${locked}` : undefined}
 						onClick={() => void runAction(action.id)}
 					>
 						{action.title}
@@ -404,95 +574,46 @@ function ScreenLevel({
 					}
 				/>
 			) : (
-				<div className="flex min-h-0 flex-1">
-					<div className="flex min-h-0 min-w-0 flex-1 flex-col">
-						<div
-							role="row"
-							className="grid shrink-0 border-b border-border/60 text-[11px] font-medium text-muted-foreground [padding-inline:0.75rem]"
-							style={{ gridTemplateColumns: gridTemplate }}
-						>
-							{columns.map((column) => {
-								const active = sort?.key === column.key;
-								return (
-									<button
-										key={column.key}
-										type="button"
-										role="columnheader"
-										aria-sort={
-											active
-												? sort?.dir === "asc"
-													? "ascending"
-													: "descending"
-												: "none"
-										}
-										onClick={() => toggleSort(column.key)}
-										className={cn(
-											"flex h-7 min-w-0 items-center gap-1 text-start outline-hidden hover:text-foreground focus-visible:text-foreground",
-											(column.type === "number" || column.type === "bytes") &&
-												"justify-end",
-										)}
-									>
-										<span className="truncate">{column.title}</span>
-										{active ? (
-											sort?.dir === "asc" ? (
-												<MingcuteArrowUpLine className="size-3 shrink-0" />
-											) : (
-												<MingcuteArrowDownLine className="size-3 shrink-0" />
-											)
-										) : null}
-									</button>
-								);
-							})}
-						</div>
-						<div
-							ref={scrollRef}
-							className="min-h-0 flex-1 overflow-y-auto"
-							onScroll={(event) => {
-								const top = event.currentTarget.scrollTop;
-								setViewport((v) => (v.top === top ? v : { ...v, top }));
-							}}
-						>
-							{state.status === "ready" && order.length === 0 ? (
-								<p className="p-4 text-sm text-muted-foreground">
-									{filter && rows && rows.length > 0
-										? "No items match this filter."
-										: "Nothing here yet."}
-								</p>
-							) : (
-								<div
-									style={{
-										height: order.length * ROW_HEIGHT,
-										position: "relative",
-									}}
-								>
-									{table
-										? Array.from({ length: last - first }, (_, k) => {
-												const position = first + k;
-												const row = table.rows[order[position] as number];
-												if (!row) return null;
-												return (
-													<ScreenRowView
-														key={row.id}
-														row={row}
-														columns={columns}
-														gridTemplate={gridTemplate}
-														top={position * ROW_HEIGHT}
-														selected={row.id === selectedId}
-														onSelect={setSelectedId}
-														onActivate={activate}
-														onLink={goToLink}
-													/>
-												);
-											})
-										: null}
-								</div>
-							)}
-						</div>
+				<div
+					ref={splitRef}
+					data-peek-split={editorOpen ? "" : undefined}
+					className="flex min-h-0 flex-1 overflow-hidden"
+				>
+					<div
+						ref={listColRef}
+						className="flex min-h-0 min-w-0 flex-col"
+						style={
+							editorOpen
+								? { inlineSize: clamped, flex: "none" }
+								: { flex: "1 1 0%" }
+						}
+					>
+						{listPane}
 					</div>
-					{selectedRow ? (
-						<ScreenDetail
+					{plan.kind === "editor" && selectedRow ? (
+						<>
+							<PeekListDivider
+								splitRef={splitRef}
+								listWidth={clamped}
+								onResize={setDesiredListWidth}
+							/>
+							<PluginEditorPane
+								path={plan.path}
+								detail={
+									typeof selectedRow.detail === "string"
+										? selectedRow.detail
+										: undefined
+								}
+								pane={documentPane}
+							/>
+						</>
+					) : selectedRow ? (
+						<PluginScreenDetail
 							row={selectedRow}
 							columns={columns}
+							cardTitle={view.cardTitle}
+							locked={locked}
+							filePath={plan.kind === "file" ? plan.path : null}
 							onOpenPath={openPath}
 							canDrill={level === "list" && screen.open !== undefined}
 							onDrill={drillInto}
@@ -501,179 +622,5 @@ function ScreenLevel({
 				</div>
 			)}
 		</div>
-	);
-}
-
-const ScreenRowView = memo(function ScreenRowView({
-	row,
-	columns,
-	gridTemplate,
-	top,
-	selected,
-	onSelect,
-	onActivate,
-	onLink,
-}: {
-	row: PluginScreenRow;
-	columns: ScreenColumn[];
-	gridTemplate: string;
-	top: number;
-	selected: boolean;
-	onSelect: (id: string) => void;
-	onActivate: (row: PluginScreenRow, openFile: boolean) => void;
-	onLink: (link: { id: string; screen?: string }) => void;
-}) {
-	return (
-		<div
-			role="row"
-			aria-selected={selected}
-			data-row-id={row.id}
-			onClick={() => onSelect(row.id)}
-			onDoubleClick={() => onActivate(row, false)}
-			className={cn(
-				"absolute inset-x-0 grid items-center text-[length:var(--font-size-sidebar)] [padding-inline:0.75rem]",
-				selected
-					? "bg-selected text-selected-foreground"
-					: "text-foreground hover:bg-accent",
-			)}
-			style={{ top, height: ROW_HEIGHT, gridTemplateColumns: gridTemplate }}
-		>
-			{columns.map((column) => (
-				<ScreenCell
-					key={column.key}
-					column={column}
-					value={row[column.key]}
-					onLink={onLink}
-				/>
-			))}
-		</div>
-	);
-});
-
-type LinkValue = { label: string; id: string; screen?: string };
-
-function asLinks(value: unknown, type?: string): LinkValue[] {
-	const list = type === "links" && Array.isArray(value) ? value : [value];
-	return list.filter(
-		(v): v is LinkValue =>
-			typeof v === "object" &&
-			v !== null &&
-			typeof (v as LinkValue).label === "string" &&
-			typeof (v as LinkValue).id === "string",
-	);
-}
-
-function ScreenCell({
-	column,
-	value,
-	onLink,
-}: {
-	column: ScreenColumn;
-	value: unknown;
-	onLink: (link: { id: string; screen?: string }) => void;
-}) {
-	const numeric = column.type === "number" || column.type === "bytes";
-	if (column.type === "link" || column.type === "links") {
-		return (
-			<span className="flex min-w-0 gap-1 truncate pe-2">
-				{asLinks(value, column.type).map((link, i) => (
-					<button
-						key={`${link.id}-${i}`}
-						type="button"
-						className="truncate text-start text-primary underline-offset-2 hover:underline"
-						onClick={(event) => {
-							event.stopPropagation();
-							onLink(link);
-						}}
-						onDoubleClick={(event) => event.stopPropagation()}
-					>
-						{link.label}
-					</button>
-				))}
-			</span>
-		);
-	}
-	const text = cellText(value, column.type);
-	if (column.type === "badge") {
-		return text ? (
-			<span className="w-fit max-w-full truncate rounded-mdly-control bg-muted [padding-inline:0.375rem] text-[10px] text-muted-foreground">
-				{text}
-			</span>
-		) : (
-			<span />
-		);
-	}
-	return (
-		<span
-			className={cn(
-				"min-w-0 truncate pe-2",
-				numeric && "text-end tabular-nums",
-			)}
-			title={text || undefined}
-		>
-			{text}
-		</span>
-	);
-}
-
-function ScreenDetail({
-	row,
-	columns,
-	onOpenPath,
-	canDrill,
-	onDrill,
-}: {
-	row: PluginScreenRow;
-	columns: ScreenColumn[];
-	onOpenPath: (row: PluginScreenRow) => void;
-	canDrill: boolean;
-	onDrill: (id: string) => void;
-}) {
-	const headingColumn =
-		columns.find((c) => !c.type || c.type === "text") ??
-		(columns[0] as ScreenColumn);
-	const heading =
-		cellText(row[headingColumn.key], headingColumn.type) || row.id;
-	const hasPath = typeof row.path === "string";
-	return (
-		<aside
-			aria-label="Details"
-			className="flex w-72 shrink-0 flex-col gap-3 overflow-y-auto border-s border-border/60 [padding:0.75rem]"
-		>
-			<h3 className="break-words text-sm font-semibold">{heading}</h3>
-			<dl className="flex flex-col gap-1.5 text-[11px]">
-				{columns
-					.filter((c) => c.key !== headingColumn.key)
-					.map((column) => {
-						const text = cellText(row[column.key], column.type);
-						if (!text) return null;
-						return (
-							<div key={column.key} className="flex flex-col">
-								<dt className="text-muted-foreground">{column.title}</dt>
-								<dd className="break-words text-foreground">{text}</dd>
-							</div>
-						);
-					})}
-			</dl>
-			{typeof row.detail === "string" && row.detail ? (
-				<pre className="whitespace-pre-wrap break-words font-sans text-[11px] leading-4 text-foreground">
-					{row.detail}
-				</pre>
-			) : null}
-			<div className="flex flex-wrap gap-2">
-				{canDrill ? (
-					<Button size="sm" variant="outline" onClick={() => onDrill(row.id)}>
-						Open
-					</Button>
-				) : null}
-				{hasPath ? (
-					<Button size="sm" variant="outline" onClick={() => onOpenPath(row)}>
-						{/\.(md|markdown|mdown)$/i.test(row.path as string)
-							? "Open in editor"
-							: "Open file"}
-					</Button>
-				) : null}
-			</div>
-		</aside>
 	);
 }

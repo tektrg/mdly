@@ -5,18 +5,29 @@ import type { PluginScreenRow } from "../desktopApi/types";
 /** One status owner per load: exactly one of these at a time. */
 export type ScreenLoad =
 	| { status: "loading" }
-	| { status: "ready"; rows: PluginScreenRow[]; title?: string }
+	| {
+			status: "ready";
+			rows: PluginScreenRow[];
+			title?: string;
+			/** A reload is running: the old rows stay (selection, scroll and the open editor survive a refresh). */
+			refreshing?: boolean;
+	  }
 	| { status: "error"; error: string };
 
-type Event =
+export type ScreenLoadEvent =
 	| { type: "start" }
 	| { type: "done"; rows: PluginScreenRow[]; title?: string }
 	| { type: "fail"; error: string };
 
-function reduce(_state: ScreenLoad, event: Event): ScreenLoad {
+export function reduceScreenLoad(
+	state: ScreenLoad,
+	event: ScreenLoadEvent,
+): ScreenLoad {
 	switch (event.type) {
 		case "start":
-			return { status: "loading" };
+			return state.status === "ready"
+				? { ...state, refreshing: true }
+				: { status: "loading" };
 		case "done":
 			return { status: "ready", rows: event.rows, title: event.title };
 		case "fail":
@@ -35,7 +46,7 @@ export function usePluginScreenData(
 	level: "list" | "open",
 	rowId: string | null,
 ) {
-	const [state, dispatch] = useReducer(reduce, { status: "loading" });
+	const [state, dispatch] = useReducer(reduceScreenLoad, { status: "loading" });
 	const latest = useRef(0);
 
 	const load = useCallback(() => {

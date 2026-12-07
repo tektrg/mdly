@@ -1241,6 +1241,12 @@ export async function undoExternalChange() {
 
 export type LoadPathOptions = {
 	historyAction?: "push" | "replace" | "skip";
+	/**
+	 * A plugin screen's preview pane loads the file beside its list: the screen
+	 * stays open and the table->peek layout animation is skipped. Every other
+	 * open-door leaves the screen.
+	 */
+	keepPluginScreen?: boolean;
 };
 
 /**
@@ -1282,10 +1288,11 @@ export const loadPath = latest(
 		const claim = () => {
 			if (isStale()) return;
 			// Every open-door leaves a plugin screen (the main area shows documents again).
-			closePluginScreen();
+			if (!options?.keepPluginScreen) closePluginScreen();
 			viewerStore.set((state) => ({ ...state, requestedPath: path }));
 		};
 		const flipsLayout =
+			!options?.keepPluginScreen &&
 			viewerStore.get().requestedPath === null &&
 			workspaceStore.get().workspacePath !== null;
 		if (flipsLayout) void runLayoutTransition(claim, path);
