@@ -203,16 +203,23 @@ export async function resolveIconPair(
 	return { light, dark };
 }
 
-/** A screen's own icon wins; otherwise the plugin's. */
+/**
+ * A screen's own icon wins over the plugin's. One host-side refinement: this
+ * host draws no symbol names (it shows the generic icon for them), so a
+ * screen that only names a symbol yields to the plugin's image icon rather
+ * than hiding it behind the generic icon.
+ */
 export async function resolveScreenIcon(
 	plugin: InstalledPlugin,
 	screen: SidebarSpec,
 ): Promise<PluginIconPair | null> {
 	const own = await resolveIconPair(plugin.folder, screen);
-	if (own) return own;
-	return plugin.manifest
-		? resolveIconPair(plugin.folder, plugin.manifest)
+	if (own?.light.kind === "image") return own;
+	const inherited = plugin.manifest
+		? await resolveIconPair(plugin.folder, plugin.manifest)
 		: null;
+	if (inherited?.light.kind === "image") return inherited;
+	return own ?? inherited;
 }
 
 export function resolvePluginIcon(

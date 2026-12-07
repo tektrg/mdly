@@ -74,4 +74,29 @@ describe.skipIf(!present)("real skills plugin", () => {
 			else process.env.HOME = realHome;
 		}
 	}, 30_000);
+
+	it("ships a monochrome icon, and an install over the old manifest re-approves it", async () => {
+		const sb = sandbox();
+		// The previous release: same plugin without the icon keys, enabled.
+		const old = path.join(sb.pluginsDir, "skills");
+		fs.cpSync(path.join(bundle, "skills"), old, { recursive: true });
+		fs.rmSync(path.join(old, "icon.svg"));
+		const manifest = JSON.parse(
+			fs.readFileSync(path.join(old, "plugin.json"), "utf8"),
+		);
+		delete manifest.icon;
+		delete manifest.iconStyle;
+		fs.writeFileSync(path.join(old, "plugin.json"), JSON.stringify(manifest));
+		await sb.host.setEnabled("skills", true);
+
+		const report = await installFirstPartyPlugins(sb.host, bundle);
+		expect(report.failed).toEqual([]);
+		expect((await sb.host.get("skills"))?.enabled).toBe(true);
+		const [screen] = await sb.host.screens();
+		expect(screen.icon?.light).toMatchObject({
+			kind: "image",
+			mime: "image/svg+xml",
+			template: true,
+		});
+	});
 });

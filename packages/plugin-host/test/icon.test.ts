@@ -250,6 +250,35 @@ describe("manifest icon keys", () => {
 	});
 });
 
+describe("host.screens() symbol vs image", () => {
+	it("a symbol-only screen shows the plugin's image icon", async () => {
+		const sb = sandbox();
+		sb.install(
+			"q",
+			{
+				id: "q",
+				version: 1,
+				icon: "./i.svg",
+				iconStyle: "template",
+				contributes: {
+					sidebar: [
+						{
+							id: "s",
+							title: "S",
+							icon: "graduationcap",
+							list: { run: "x", columns: [{ key: "a", title: "A" }] },
+						},
+					],
+				},
+			},
+			{ "i.svg": GOOD_SVG },
+		);
+		await sb.host.setEnabled("q", true);
+		const [entry] = await sb.host.screens();
+		expect(entry.icon?.light).toMatchObject({ kind: "image", template: true });
+	});
+});
+
 describe("host.screens()", () => {
 	it("a screen icon wins over the plugin icon; falls back to it; null otherwise", async () => {
 		const sb = sandbox();
