@@ -146,7 +146,17 @@ export const BoardCard = memo(function BoardCard({
 			draggable={canDrag}
 			data-note-card={row.path}
 			data-board-card={row.path}
-			onDragStart={canDrag ? (event) => startNoteDrag(event, row) : undefined}
+			onDragStart={
+				canDrag
+					? (event) => {
+							startNoteDrag(event, row);
+							// Set after the browser grabs the drag image, so only the left-behind spot fades.
+							const card = event.currentTarget;
+							requestAnimationFrame(() => card.setAttribute("data-dragging", ""));
+						}
+					: undefined
+			}
+			onDragEnd={(event) => event.currentTarget.removeAttribute("data-dragging")}
 			aria-current={row.isActive ? "page" : undefined}
 			onClick={() => actions.onOpen(row)}
 			onContextMenu={(event) => {
@@ -158,7 +168,7 @@ export const BoardCard = memo(function BoardCard({
 				);
 			}}
 			className={cn(
-				"group flex w-full min-w-0 shrink-0 items-start gap-1 rounded-mdly-control bg-background px-2 py-1.5 text-sm outline-hidden transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20",
+				"group flex w-full min-w-0 shrink-0 items-start gap-1 rounded-mdly-control bg-background px-2 py-1.5 text-sm outline-hidden transition-[background-color,opacity,box-shadow] duration-150 ease-snappy hover:bg-accent data-dragging:opacity-40 data-dragging:ring-1 data-dragging:ring-border data-dragging:ring-inset motion-reduce:transition-none focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20",
 				canDrag && "cursor-grab",
 				row.isActive && "bg-mdly-selected",
 			)}

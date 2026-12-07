@@ -67,6 +67,7 @@ import {
 	shareBoardColumns,
 } from "./boardModel";
 import { ReadingPropertiesNotice, ViewFieldPicker } from "./NoteCard";
+import { playBoardFlip, snapshotBoardCards } from "./boardFlip";
 import { READ_ONLY_MOVE_TARGETS, useNoteDropTarget } from "./viewDrag";
 
 /** Drag payload for a column header (or a hidden-rail entry): its column key. */
@@ -151,7 +152,7 @@ const BoardColumnView = memo(function BoardColumnView({
 				// Beside an open note, columns keep ~80% of their width (w-52 vs w-64)
 				// and the board scrolls sideways instead of squashing cards.
 				compact ? "w-52" : "w-64",
-				" rounded-mdly-control bg-foreground/[0.04]",
+				" rounded-mdly-control bg-foreground/[0.04] transition-[background-color,box-shadow] duration-150 ease-snappy motion-reduce:transition-none",
 				isDropTarget && "ring-[3px] ring-mdly-ink/20",
 				isColumnDropTarget && "bg-mdly-selected",
 				column.kind === "unreadable" && "opacity-70",
@@ -527,6 +528,12 @@ export function DocumentBoard({
 	} | null>(null);
 	const focusAfterMove = useRef<string | null>(null);
 	const boardRef = useRef<HTMLDivElement | null>(null);
+	// Card positions just before a move; the next commit glides them into place.
+	const flipSnapshot = useRef<ReturnType<typeof snapshotBoardCards>>(null);
+	useLayoutEffect(() => {
+		if (playBoardFlip(boardRef.current, flipSnapshot.current))
+			flipSnapshot.current = null;
+	});
 	const headingByPath = useStoreValue(
 		propertyScanStore,
 		(scan) => scan.headingByPath ?? EMPTY_HEADINGS,
@@ -623,6 +630,7 @@ export function DocumentBoard({
 			value: null,
 		};
 		const next = movedBoardValue(row, current.field.id, from, target);
+		flipSnapshot.current = snapshotBoardCards(boardRef.current);
 		setPending((map) => new Map(map).set(row.path, next));
 		void moveBoardCard({
 			row,
