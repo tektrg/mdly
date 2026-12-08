@@ -9,7 +9,12 @@ export type FileRow = {
 	updatedAt: number;
 	deviceId: string;
 	deleted: number;
+	updatedBy?: string | null;
+	updatedByName?: string | null;
 };
+
+/** Who made a write, as stamped by the server from the authenticated user. */
+export type WriteAuthor = { userId: string; name: string };
 
 export type RemoteFileLike = {
 	_id: string;
@@ -19,6 +24,9 @@ export type RemoteFileLike = {
 	updatedAt: number;
 	deviceId: string;
 	deleted: boolean;
+	/** Last writer's user id / display name; absent on pre-identity rows. */
+	updatedBy?: string;
+	updatedByName?: string;
 };
 
 function toRemoteFile(row: FileRow): RemoteFileLike {
@@ -30,6 +38,9 @@ function toRemoteFile(row: FileRow): RemoteFileLike {
 		updatedAt: row.updatedAt,
 		deviceId: row.deviceId,
 		deleted: row.deleted === 1,
+		...(row.updatedBy
+			? { updatedBy: row.updatedBy, updatedByName: row.updatedByName ?? "" }
+			: {}),
 	};
 }
 
@@ -256,6 +267,7 @@ export function upsertFile(
 		contentHash: string;
 		content: string;
 		deviceId: string;
+		author?: WriteAuthor;
 	},
 ): void {
 	ensureBytesCounter(sql);
@@ -268,19 +280,23 @@ export function upsertFile(
 	const oldBytes = old && old.deleted === 0 ? old.len : 0;
 	const now = Date.now();
 	sql.exec(
-		`INSERT INTO files (path, contentHash, content, updatedAt, deviceId, deleted)
-		 VALUES (?, ?, ?, ?, ?, 0)
+		`INSERT INTO files (path, contentHash, content, updatedAt, deviceId, deleted, updatedBy, updatedByName)
+		 VALUES (?, ?, ?, ?, ?, 0, ?, ?)
 		 ON CONFLICT(path) DO UPDATE SET
 			contentHash = excluded.contentHash,
 			content = excluded.content,
 			updatedAt = excluded.updatedAt,
 			deviceId = excluded.deviceId,
-			deleted = 0`,
+			deleted = 0,
+			updatedBy = excluded.updatedBy,
+			updatedByName = excluded.updatedByName`,
 		args.path,
 		args.contentHash,
 		args.content,
 		now,
 		args.deviceId,
+		args.author?.userId ?? null,
+		args.author?.name ?? null,
 	);
 	const newBytes = sql
 		.exec<{ len: number }>(`SELECT LENGTH(?) AS len`, args.content)
@@ -290,7 +306,7 @@ export function upsertFile(
 
 export function softDeleteFile(
 	sql: SqlStorage,
-	args: { path: string; deviceId: string },
+	args: { path: string; deviceId: string; author?: WriteAuthor },
 ): void {
 	ensureBytesCounter(sql);
 	const old = sql
@@ -300,9 +316,11 @@ export function softDeleteFile(
 		)
 		.toArray()[0];
 	sql.exec(
-		`UPDATE files SET deleted = 1, updatedAt = ?, deviceId = ? WHERE path = ?`,
+		`UPDATE files SET deleted = 1, updatedAt = ?, deviceId = ?, updatedBy = ?, updatedByName = ? WHERE path = ?`,
 		Date.now(),
 		args.deviceId,
+		args.author?.userId ?? null,
+		args.author?.name ?? null,
 		args.path,
 	);
 	// Only a live row leaving the live set shrinks the total: deleting an

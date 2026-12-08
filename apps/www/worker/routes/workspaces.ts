@@ -1,4 +1,6 @@
+import type { Principal } from "../auth.js";
 import { deleteWorkspace } from "../deleteWorkspace.js";
+import { directoryStub } from "../identity/directory.js";
 import type { Env } from "../env.js";
 import { json, readJsonBody } from "../http.js";
 import {
@@ -9,12 +11,16 @@ import {
 	workspaceExists,
 } from "../workspaceRegistry.js";
 
-/** GET /api/workspaces — every workspace the shared password grants access to (R33, R38). */
+/** GET /api/workspaces — the workspaces the caller is a member of (the instance owner sees all). */
 export async function handleListWorkspaces(
 	_request: Request,
 	env: Env,
+	principal: Principal,
 ): Promise<Response> {
-	const names = await listWorkspaceNames(env);
+	const names = await directoryStub(env).accessibleWorkspaces(
+		principal.id,
+		await listWorkspaceNames(env),
+	);
 	return json({
 		workspaces: names.map((name) => ({ workspaceId: name, name })),
 	});
@@ -35,6 +41,7 @@ export async function handleGetWorkspace(
 export async function handleCreateWorkspace(
 	request: Request,
 	env: Env,
+	principal: Principal,
 ): Promise<Response> {
 	const body = await readJsonBody<{ name?: string }>(request);
 	if (!body?.name) return json({ error: "name is required" }, { status: 400 });
@@ -46,6 +53,8 @@ export async function handleCreateWorkspace(
 		}
 		throw error;
 	}
+	// The creator owns it (no-op for the instance owner, who owns everything).
+	await directoryStub(env).grantOwnership(body.name, principal.id);
 	return json({ workspaceId: body.name });
 }
 
@@ -59,10 +68,13 @@ export async function handleCreateWorkspace(
 export async function handleEnableWorkspace(
 	request: Request,
 	env: Env,
+	principal: Principal,
 ): Promise<Response> {
 	const body = await readJsonBody<{ name?: string }>(request);
 	if (!body?.name) return json({ error: "name is required" }, { status: 400 });
+	const existed = await workspaceExists(env, body.name);
 	await ensureWorkspaceRegistered(env, body.name);
+	if (!existed) await directoryStub(env).grantOwnership(body.name, principal.id);
 	return json({ workspaceId: body.name });
 }
 
@@ -81,5 +93,6 @@ export async function handleDeleteWorkspace(
 	const body = await readJsonBody<{ name?: string }>(request);
 	if (!body?.name) return json({ error: "name is required" }, { status: 400 });
 	await deleteWorkspace(env, body.name);
+	await directoryStub(env).forgetWorkspace(body.name);
 	return json({ ok: true });
 }

@@ -1,4 +1,15 @@
 import type { Env } from "./env.js";
+import { json } from "./http.js";
+import { directoryStub } from "./identity/directory.js";
+import type { DirectoryUser } from "./identity/directoryDurableObject.js";
+import {
+	DEVICE_TOKEN_PREFIX,
+	hashToken,
+	OWNER_USER_ID,
+	timingSafeEqual,
+	USER_SESSION_PREFIX,
+	type WorkspaceRole,
+} from "./identity/policy.js";
 import {
 	createConfirmedSession,
 	deleteSession,
@@ -12,66 +23,49 @@ import {
 } from "./session.js";
 
 /**
- * Auth middleware for every /api/* route (R40, R41, R43, R50).
+ * Auth middleware for every /api/* route.
  *
- * Two credential shapes, matching the plan's "Auth" locked decision:
- *  - Browser: session cookie, set only after a correct password POST to
- *    /api/login. Slides forward on every authenticated request (R43/D4).
- *  - Mac app + CLI: `Authorization: Bearer <shared password>`. Stage 1 does
- *    not mint a separate per-device token (that plumbing — Keychain storage,
- *    a dedicated token endpoint — is desktop-wiring scope, Stage 4); the
- *    bearer credential IS the shared password itself, presented as a header
- *    instead of a cookie. This keeps "single user, one shared password"
- *    (R38) literally true for both credential shapes and needs no new
- *    secret-issuance flow yet. Flagged in the delivery report as a
- *    deliberate simplification for Stage 3/4 to build on, not a shortcut
- *    that skipped a requirement.
+ * Credentials, newest first:
+ *  - Per-person cookie session (`u_…`, minted by magic link / invite accept),
+ *    stored hashed in the identity directory DO. Slides forward.
+ *  - Per-person device token (`Authorization: Bearer mdly_dt_…`) for the Mac
+ *    app, CLI and phone. Stored hashed; revocable.
+ *  - DEPRECATED shared password (cookie via POST /api/login, or
+ *    `Authorization: Bearer <password>`). Maps to the instance owner so the
+ *    pre-identity Mac and web clients keep working. Remove once every client
+ *    has moved to per-person sign-in.
  *
- * A request with neither a valid cookie nor a valid bearer header must be
- * rejected identically to a request with an outright WRONG credential in
- * either slot — same generic 401 body, no Set-Cookie, nothing that lets a
- * caller distinguish "absent" from "wrong" (R40, R41).
+ * Every failure is the same generic empty 401 (R40/R41): absent, wrong,
+ * expired and revoked credentials are indistinguishable to the caller.
  */
 
+export type Principal = DirectoryUser & {
+	via: "session" | "device-token" | "password-cookie" | "password-bearer";
+	/** True when authenticated by the deprecated shared password. */
+	legacy: boolean;
+};
+
 export type AuthResult =
-	| { ok: true; via: "cookie"; sessionId: string }
-	| { ok: true; via: "bearer" }
+	| { ok: true; principal: Principal; refreshCookie: string | null }
 	| { ok: false };
 
 const BEARER_PREFIX = "Bearer ";
 
-function timingSafeEqual(a: string, b: string): boolean {
-	const enc = new TextEncoder();
-	const aBytes = enc.encode(a);
-	const bBytes = enc.encode(b);
-	// Constant-time-ish compare: always walk the longer length so the
-	// password's actual length doesn't leak via early return timing.
-	const length = Math.max(aBytes.length, bBytes.length);
-	let diff = aBytes.length ^ bBytes.length;
-	for (let i = 0; i < length; i++) {
-		diff |= (aBytes[i] ?? 0) ^ (bBytes[i] ?? 0);
-	}
-	return diff === 0;
+/** The deprecated shared password's identity: the instance owner. */
+function ownerPrincipal(via: "password-cookie" | "password-bearer", env: Env): Principal {
+	return {
+		id: OWNER_USER_ID,
+		email: env.OWNER_EMAIL?.trim().toLowerCase() || null,
+		displayName: "Owner",
+		via,
+		legacy: true,
+	};
 }
 
 /**
- * Fail CLOSED when the shared password is not configured.
- *
- * Without this, an unset/empty `APP_PASSWORD` makes the Worker WIDE OPEN:
- * `timingSafeEqual` compares the presented bearer token against an empty
- * string, so a request carrying a literally empty credential
- * (`Authorization: Bearer `) matches and is authenticated. Verified against a
- * local Worker run with no secret bound -- `GET /api/workspaces` returned 200.
- *
- * That state is reachable in practice: a first deploy before
- * `wrangler secret put APP_PASSWORD`, a deleted or rotated-away secret, or a
- * new environment created without it. Ordering discipline in a checklist is
- * not a safety mechanism, so refuse everything -- cookie sessions included,
- * since removing the password must also revoke sessions minted under it.
- *
- * Rejection is the SAME generic 401 as a wrong credential (R40/R41): a
- * distinct "not configured" response would tell an anonymous caller about
- * the deployment's state.
+ * Fail CLOSED for the password path when the shared password is not
+ * configured (an empty secret would otherwise match an empty bearer). Per-
+ * person credentials don't depend on it.
  */
 function passwordConfigured(env: Env): boolean {
 	return typeof env.APP_PASSWORD === "string" && env.APP_PASSWORD.length > 0;
@@ -83,26 +77,42 @@ function bearerToken(request: Request): string | null {
 	return header.slice(BEARER_PREFIX.length).trim();
 }
 
-export async function authenticate(
-	request: Request,
-	env: Env,
-): Promise<AuthResult> {
-	if (!passwordConfigured(env)) return { ok: false };
-
+export async function authenticate(request: Request, env: Env): Promise<AuthResult> {
 	const token = bearerToken(request);
 	if (token !== null) {
-		if (timingSafeEqual(token, env.APP_PASSWORD)) {
-			return { ok: true, via: "bearer" };
+		if (token.startsWith(DEVICE_TOKEN_PREFIX)) {
+			const resolved = await directoryStub(env).resolveSession(await hashToken(token), "device");
+			if (!resolved) return { ok: false };
+			return {
+				ok: true,
+				principal: { ...resolved.user, via: "device-token", legacy: false },
+				refreshCookie: null,
+			};
+		}
+		// DEPRECATED: shared password as bearer.
+		if (passwordConfigured(env) && timingSafeEqual(token, env.APP_PASSWORD)) {
+			return { ok: true, principal: ownerPrincipal("password-bearer", env), refreshCookie: null };
 		}
 		return { ok: false };
 	}
 
 	const sessionId = sessionCookieValue(request);
-	const session = await loadSession(env, sessionId);
-	if (session && sessionId) {
-		return { ok: true, via: "cookie", sessionId };
+	if (!sessionId) return { ok: false };
+	if (sessionId.startsWith(USER_SESSION_PREFIX)) {
+		const resolved = await directoryStub(env).resolveSession(await hashToken(sessionId), "cookie");
+		if (!resolved) return { ok: false };
+		return {
+			ok: true,
+			principal: { ...resolved.user, via: "session", legacy: false },
+			refreshCookie: sessionId,
+		};
 	}
-	return { ok: false };
+	// DEPRECATED: KV session minted by the shared-password login.
+	if (!passwordConfigured(env)) return { ok: false };
+	const session = await loadSession(env, sessionId);
+	if (!session) return { ok: false };
+	await refreshSession(env, sessionId);
+	return { ok: true, principal: ownerPrincipal("password-cookie", env), refreshCookie: sessionId };
 }
 
 /** Generic, indistinguishable rejection body for R40/R41. */
@@ -110,51 +120,92 @@ export function unauthenticatedResponse(): Response {
 	return new Response(null, { status: 401 });
 }
 
+export function forbiddenResponse(): Response {
+	return json({ error: "You don't have access to this workspace.", code: "FORBIDDEN" }, { status: 403 });
+}
+
+function withCookie(response: Response, setCookie: string): Response {
+	const headers = new Headers(response.headers);
+	headers.append("Set-Cookie", setCookie);
+	return new Response(response.body, {
+		status: response.status,
+		statusText: response.statusText,
+		headers,
+		// Preserve a WebSocket upgrade's socket, if any.
+		...(response.webSocket ? { webSocket: response.webSocket } : {}),
+	});
+}
+
 /**
  * Wraps an authenticated handler: rejects with the generic 401 up front, and
- * on success refreshes the sliding cookie (R43) before returning the
- * handler's response untouched otherwise.
+ * on success re-issues the sliding cookie (R43).
  */
 export async function withAuth(
 	request: Request,
 	env: Env,
-	handler: (auth: AuthResult) => Promise<Response>,
+	handler: (principal: Principal) => Promise<Response>,
 ): Promise<Response> {
 	const auth = await authenticate(request, env);
 	if (!auth.ok) return unauthenticatedResponse();
-
-	const response = await handler(auth);
-
-	if (auth.via === "cookie") {
-		await refreshSession(env, auth.sessionId);
-		const headers = new Headers(response.headers);
-		headers.append(
-			"Set-Cookie",
-			sessionSetCookie(auth.sessionId, isSecureRequest(request)),
-		);
-		return new Response(response.body, {
-			status: response.status,
-			statusText: response.statusText,
-			headers,
-		});
+	const response = await handler(auth.principal);
+	if (auth.refreshCookie && response.status !== 101) {
+		return withCookie(response, sessionSetCookie(auth.refreshCookie, isSecureRequest(request)));
 	}
 	return response;
 }
 
-export async function handleLogin(
+/**
+ * Where a workspace-scoped route names its workspace: `workspaceId` or
+ * `name`, in the query string or (POST) the JSON body. Reads a clone so the
+ * handler can still read the body.
+ */
+export async function workspaceIdOf(request: Request, url: URL): Promise<string | null> {
+	const fromQuery = url.searchParams.get("workspaceId") ?? url.searchParams.get("name");
+	if (fromQuery) return fromQuery;
+	if (request.method !== "POST") return null;
+	const body = (await request.clone().json().catch(() => null)) as {
+		workspaceId?: unknown;
+		name?: unknown;
+	} | null;
+	const id = body?.workspaceId ?? body?.name;
+	return typeof id === "string" && id ? id : null;
+}
+
+/** The caller's effective role in a workspace (instance owner = owner everywhere). */
+export async function roleOf(env: Env, principal: Principal, workspaceId: string): Promise<WorkspaceRole | null> {
+	if (principal.id === OWNER_USER_ID) return "owner";
+	return directoryStub(env).roleIn(principal.id, workspaceId);
+}
+
+/**
+ * Authenticated AND authorized for one workspace. Membership is read from
+ * the directory DO on every request, so a removed member is refused on
+ * their very next call. A missing workspace id falls through to the
+ * handler (which answers its own 400).
+ */
+export async function withWorkspace(
 	request: Request,
 	env: Env,
+	url: URL,
+	need: WorkspaceRole,
+	handler: (principal: Principal, workspaceId: string | null) => Promise<Response>,
+	workspaceIdOverride?: string,
 ): Promise<Response> {
-	const body = (await request.json().catch(() => null)) as {
-		password?: string;
-	} | null;
+	return withAuth(request, env, async (principal) => {
+		const workspaceId = workspaceIdOverride ?? (await workspaceIdOf(request, url));
+		if (workspaceId === null) return handler(principal, null);
+		const role = await roleOf(env, principal, workspaceId);
+		if (role === null || (need === "owner" && role !== "owner")) return forbiddenResponse();
+		return handler(principal, workspaceId);
+	});
+}
+
+/** DEPRECATED shared-password login (kept for pre-identity clients). */
+export async function handleLogin(request: Request, env: Env): Promise<Response> {
+	const body = (await request.json().catch(() => null)) as { password?: string } | null;
 	const password = body?.password ?? "";
 
-	if (
-		!passwordConfigured(env) ||
-		!password ||
-		!timingSafeEqual(password, env.APP_PASSWORD)
-	) {
+	if (!passwordConfigured(env) || !password || !timingSafeEqual(password, env.APP_PASSWORD)) {
 		// No Set-Cookie, no distinguishing detail (R41).
 		return new Response(null, { status: 401 });
 	}
@@ -171,12 +222,13 @@ export async function handleLogin(
 	});
 }
 
-export async function handleLogout(
-	request: Request,
-	env: Env,
-): Promise<Response> {
+export async function handleLogout(request: Request, env: Env): Promise<Response> {
 	const sessionId = sessionCookieValue(request);
-	await deleteSession(env, sessionId);
+	if (sessionId?.startsWith(USER_SESSION_PREFIX)) {
+		await directoryStub(env).deleteSessionByHash(await hashToken(sessionId));
+	} else {
+		await deleteSession(env, sessionId);
+	}
 	return new Response(JSON.stringify({ ok: true }), {
 		status: 200,
 		headers: {

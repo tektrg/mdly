@@ -36,9 +36,18 @@ export function broadcastVersion(
 export function acceptHibernatingWebSocket(
 	ctx: DurableObjectState,
 	pair: InstanceType<typeof WebSocketPair>,
+	tags: string[] = [],
 ): Response {
 	const client = pair[0];
 	const server = pair[1];
-	ctx.acceptWebSocket(server);
+	ctx.acceptWebSocket(server, tags);
 	return new Response(null, { status: 101, webSocket: client });
 }
+
+/** Tag that marks a socket as opened by one user (lets a member removal close it). */
+export function userSocketTag(userId: string): string {
+	return `user:${userId}`;
+}
+
+/** Internal header the Worker sets on the socket upgrade it forwards to the DO. */
+export const SOCKET_USER_HEADER = "X-Mdly-Socket-User";

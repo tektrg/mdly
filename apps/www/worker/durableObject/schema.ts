@@ -16,6 +16,21 @@ export function ensureSchema(sql: SqlStorage): void {
 		)
 	`);
 	sql.exec(`CREATE INDEX IF NOT EXISTS files_updatedAt ON files (updatedAt)`);
+	// Author of the last write (per-person identity, 2026-12-08). Stamped by
+	// the server from the signed-in user, never from the request body. NULL
+	// on rows written before identity existed.
+	const fileColumns = new Set(
+		sql
+			.exec<{ name: string }>(`PRAGMA table_info(files)`)
+			.toArray()
+			.map((c) => c.name),
+	);
+	if (!fileColumns.has("updatedBy")) {
+		sql.exec(`ALTER TABLE files ADD COLUMN updatedBy TEXT`);
+	}
+	if (!fileColumns.has("updatedByName")) {
+		sql.exec(`ALTER TABLE files ADD COLUMN updatedByName TEXT`);
+	}
 
 	sql.exec(`
 		CREATE TABLE IF NOT EXISTS assets (

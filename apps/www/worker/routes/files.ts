@@ -10,6 +10,7 @@ import {
 	MAX_PUSH_BATCH_FILES,
 	MAX_PUSH_FILE_BYTES,
 } from "../durableObject/workspaceDurableObject.js";
+import type { WriteAuthor } from "../durableObject/files.js";
 import type { Env } from "../env.js";
 import {
 	forbiddenDeviceIdResponse,
@@ -121,6 +122,7 @@ export async function handleGetFiles(
 export async function handlePushFile(
 	request: Request,
 	env: Env,
+	author?: WriteAuthor,
 ): Promise<Response> {
 	const body = await readJsonBody<{
 		workspaceId?: string;
@@ -184,6 +186,7 @@ export async function handlePushFile(
 		content,
 		deviceId,
 		...(expectedContentHash !== undefined ? { expectedContentHash } : {}),
+		...(author ? { author } : {}),
 	});
 	if (!result.ok) {
 		// Narrowed on the conflict-only field, not on `code`: "WRITE_CONFLICT"
@@ -212,6 +215,7 @@ export async function handlePushFile(
 export async function handleSoftDeleteFile(
 	request: Request,
 	env: Env,
+	author?: WriteAuthor,
 ): Promise<Response> {
 	const body = await readJsonBody<{
 		workspaceId?: string;
@@ -242,6 +246,7 @@ export async function handleSoftDeleteFile(
 	const result = await workspaceStub(env, workspaceId).deleteFile({
 		path,
 		deviceId,
+		...(author ? { author } : {}),
 	});
 	if (!result.ok) {
 		return json(
@@ -263,6 +268,7 @@ export async function handleSoftDeleteFile(
 export async function handlePushFilesBatch(
 	request: Request,
 	env: Env,
+	author?: WriteAuthor,
 ): Promise<Response> {
 	const body = await readJsonBody<{
 		workspaceId?: string;
@@ -347,6 +353,7 @@ export async function handlePushFilesBatch(
 			content: file.content ?? "",
 			deviceId: file.deviceId ?? "",
 		})),
+		...(author ? { author } : {}),
 	});
 
 	if (!result.ok) {

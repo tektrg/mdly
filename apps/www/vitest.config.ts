@@ -22,6 +22,8 @@ export default defineConfig({
 				bindings: {
 					APP_PASSWORD: "correct-horse-battery-staple",
 					WORKSPACE_STORAGE_CAP_BYTES: "2000000",
+					OWNER_EMAIL: "Owner@Example.com",
+					MAIL_TRANSPORT: "outbox",
 				},
 			},
 		}),

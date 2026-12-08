@@ -1,4 +1,29 @@
-import { handleLogin, handleLogout, withAuth } from "./auth.js";
+import {
+	handleLogin,
+	handleLogout,
+	type Principal,
+	roleOf,
+	forbiddenResponse,
+	withAuth,
+	withWorkspace,
+	workspaceIdOf,
+} from "./auth.js";
+import { SOCKET_USER_HEADER } from "./durableObject/broadcast.js";
+import type { WriteAuthor } from "./durableObject/files.js";
+import {
+	handleAcceptInvite,
+	handleCreateDeviceToken,
+	handleInvite,
+	handleListDeviceTokens,
+	handleListMembers,
+	handleMe,
+	handleRemoveMember,
+	handleRevokeDeviceToken,
+	handleRevokeInvite,
+	handleStartEmailLogin,
+	handleVerifyEmailLogin,
+} from "./identity/routes.js";
+import { workspaceExists } from "./workspaceRegistry.js";
 import { runOrphanAssetCleanup } from "./cron.js";
 import { errorToResponseBody } from "./durableObject/errors.js";
 import type { Env } from "./env.js";
@@ -30,6 +55,39 @@ import {
 } from "./routes/workspaces.js";
 
 export { WorkspaceDurableObject } from "./durableObject/workspaceDurableObject.js";
+export { DirectoryDurableObject } from "./identity/directoryDurableObject.js";
+
+/** Server-stamped authorship: always the authenticated user, never a body field. */
+function authorOf(principal: Principal): WriteAuthor {
+	return {
+		userId: principal.id,
+		name: principal.displayName || principal.email || principal.id,
+	};
+}
+
+function workspaceIdRequired(): Response {
+	return json({ error: "workspaceId is required" }, { status: 400 });
+}
+
+/** Auth + "workspace is unregistered, or the caller is a member of it". */
+function withNewOrMember(
+	request: Request,
+	env: Env,
+	url: URL,
+	handler: (principal: Principal) => Promise<Response>,
+): Promise<Response> {
+	return withAuth(request, env, async (principal) => {
+		const id = await workspaceIdOf(request, url);
+		if (
+			id &&
+			(await workspaceExists(env, id)) &&
+			(await roleOf(env, principal, id)) === null
+		) {
+			return forbiddenResponse();
+		}
+		return handler(principal);
+	});
+}
 
 /**
  * Fallback for anything thrown out of the API router. Typed DO/Worker errors
@@ -65,57 +123,144 @@ async function handleApi(
 	if (path === "/api/logout" && method === "POST")
 		return handleLogout(request, env);
 
+	// Per-person identity: public entry points (each proves itself with a
+	// single-use emailed token, or sends one).
+	if (path === "/api/auth/email/start" && method === "POST")
+		return handleStartEmailLogin(request, env);
+	if (path === "/api/auth/email/verify" && method === "POST")
+		return handleVerifyEmailLogin(request, env);
+	if (path === "/api/invite/accept" && method === "POST")
+		return handleAcceptInvite(request, env);
+
 	// Every other /api/* route, including the WebSocket upgrade, is gated
 	// (R40) — nothing below this line is reachable without a valid cookie or
-	// bearer token.
+	// bearer token, and workspace-scoped routes also require membership of
+	// the workspace they touch (checked live, so removal is immediate).
 	const socketMatch = WORKSPACE_SOCKET_PATTERN.exec(path);
 	if (socketMatch) {
 		const workspaceId = decodeURIComponent(socketMatch[1] ?? "");
-		return withAuth(request, env, async () =>
-			workspaceStub(env, workspaceId).fetch(request),
+		return withWorkspace(
+			request,
+			env,
+			url,
+			"member",
+			async (principal) => {
+				// Tag the socket with the authenticated user (never a
+				// client-supplied header) so a removal can close it.
+				const headers = new Headers(request.headers);
+				headers.set(SOCKET_USER_HEADER, principal.id);
+				return workspaceStub(env, workspaceId).fetch(
+					new Request(request, { headers }),
+				);
+			},
+			workspaceId,
+		);
+	}
+
+	if (path === "/api/me" && method === "GET") {
+		return withAuth(request, env, (principal) => handleMe(principal));
+	}
+	if (path === "/api/auth/tokens" && method === "GET") {
+		return withAuth(request, env, (p) => handleListDeviceTokens(env, p));
+	}
+	if (path === "/api/auth/tokens" && method === "POST") {
+		return withAuth(request, env, (p) =>
+			handleCreateDeviceToken(request, env, p),
+		);
+	}
+	if (path === "/api/auth/tokens/revoke" && method === "POST") {
+		return withAuth(request, env, (p) =>
+			handleRevokeDeviceToken(request, env, p),
+		);
+	}
+	if (path === "/api/workspace/members" && method === "GET") {
+		return withWorkspace(request, env, url, "member", async (_p, id) =>
+			id ? handleListMembers(env, id) : workspaceIdRequired(),
+		);
+	}
+	if (path === "/api/workspace/invite" && method === "POST") {
+		return withWorkspace(request, env, url, "owner", async (p, id) =>
+			id ? handleInvite(request, env, p, id) : workspaceIdRequired(),
+		);
+	}
+	if (path === "/api/workspace/invite/revoke" && method === "POST") {
+		return withWorkspace(request, env, url, "owner", async (_p, id) =>
+			id ? handleRevokeInvite(request, env, id) : workspaceIdRequired(),
+		);
+	}
+	if (path === "/api/workspace/members/remove" && method === "POST") {
+		return withWorkspace(request, env, url, "owner", async (p, id) =>
+			id ? handleRemoveMember(request, env, p, id) : workspaceIdRequired(),
 		);
 	}
 
 	if (path === "/api/workspaces" && method === "GET") {
-		return withAuth(request, env, () => handleListWorkspaces(request, env));
+		return withAuth(request, env, (p) => handleListWorkspaces(request, env, p));
 	}
+	// get / create / enable: a name nobody has registered yet is open to any
+	// signed-in user (the creator becomes its owner); an existing one needs
+	// membership, so a workspace can't be probed or claimed by outsiders.
 	if (path === "/api/workspace" && method === "GET") {
-		return withAuth(request, env, () => handleGetWorkspace(request, env));
+		return withNewOrMember(request, env, url, () =>
+			handleGetWorkspace(request, env),
+		);
 	}
 	if (path === "/api/workspace" && method === "POST") {
-		return withAuth(request, env, () => handleCreateWorkspace(request, env));
+		return withAuth(request, env, (p) =>
+			handleCreateWorkspace(request, env, p),
+		);
 	}
 	if (path === "/api/workspace/enable" && method === "POST") {
-		return withAuth(request, env, () => handleEnableWorkspace(request, env));
+		return withNewOrMember(request, env, url, (p) =>
+			handleEnableWorkspace(request, env, p),
+		);
 	}
 	if (path === "/api/workspace/delete" && method === "POST") {
-		return withAuth(request, env, () => handleDeleteWorkspace(request, env));
+		return withWorkspace(request, env, url, "owner", () =>
+			handleDeleteWorkspace(request, env),
+		);
 	}
 
 	if (path === "/api/files" && method === "GET") {
-		return withAuth(request, env, () => handleGetFiles(request, env));
+		return withWorkspace(request, env, url, "member", () =>
+			handleGetFiles(request, env),
+		);
 	}
 	if (path === "/api/files" && method === "POST") {
-		return withAuth(request, env, () => handlePushFile(request, env));
+		return withWorkspace(request, env, url, "member", (p) =>
+			handlePushFile(request, env, authorOf(p)),
+		);
 	}
 	if (path === "/api/files/batch" && method === "POST") {
-		return withAuth(request, env, () => handlePushFilesBatch(request, env));
+		return withWorkspace(request, env, url, "member", (p) =>
+			handlePushFilesBatch(request, env, authorOf(p)),
+		);
 	}
 	if (path === "/api/version" && method === "GET") {
-		return withAuth(request, env, () => handleGetVersion(request, env));
+		return withWorkspace(request, env, url, "member", () =>
+			handleGetVersion(request, env),
+		);
 	}
 	if (path === "/api/files/delete" && method === "POST") {
-		return withAuth(request, env, () => handleSoftDeleteFile(request, env));
+		return withWorkspace(request, env, url, "member", (p) =>
+			handleSoftDeleteFile(request, env, authorOf(p)),
+		);
 	}
 
 	if (path === "/api/assets" && method === "GET") {
-		return withAuth(request, env, () => handleGetAssets(request, env));
+		return withWorkspace(request, env, url, "member", () =>
+			handleGetAssets(request, env),
+		);
 	}
 	if (path === "/api/assets" && method === "POST") {
-		return withAuth(request, env, () => handlePushAsset(request, env));
+		return withWorkspace(request, env, url, "member", () =>
+			handlePushAsset(request, env),
+		);
 	}
 	if (path === "/api/assets/delete" && method === "POST") {
-		return withAuth(request, env, () => handleSoftDeleteAsset(request, env));
+		return withWorkspace(request, env, url, "member", () =>
+			handleSoftDeleteAsset(request, env),
+		);
 	}
 
 	if (path === "/api/asset/upload-url" && method === "GET") {
@@ -138,7 +283,9 @@ async function handleApi(
 	}
 
 	if (path === "/api/device/register" && method === "POST") {
-		return withAuth(request, env, () => handleRegisterDevice(request, env));
+		return withWorkspace(request, env, url, "member", () =>
+			handleRegisterDevice(request, env),
+		);
 	}
 
 	return json({ error: "Not found" }, { status: 404 });

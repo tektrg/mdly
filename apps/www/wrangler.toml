@@ -38,9 +38,28 @@ bucket_name = "mdly-garden-assets"
 name = "WORKSPACE_DO"
 class_name = "WorkspaceDurableObject"
 
+# Identity directory (users, memberships, invites, sessions) — one instance.
+[[durable_objects.bindings]]
+name = "DIRECTORY_DO"
+class_name = "DirectoryDurableObject"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["WorkspaceDurableObject"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["DirectoryDurableObject"]
+
+# Per-person sign-in (magic link) + invites. Set OWNER_EMAIL to the address the
+# owner signs in with (maps to the same user as the deprecated APP_PASSWORD).
+# Email sending: onboard the sender domain to Cloudflare Email Sending, then
+# uncomment the binding and set MAIL_FROM to an address on that domain.
+# [vars]
+# OWNER_EMAIL = "you@example.com"
+# MAIL_FROM = "noreply@theindie.app"
+# [[send_email]]
+# name = "EMAIL"
 
 # Nightly orphan-asset GC (R5) — same time-of-day as the old Convex cron.
 #

@@ -17,7 +17,12 @@ import {
 	softDeleteAsset,
 	upsertAsset,
 } from "./assets.js";
-import { acceptHibernatingWebSocket, broadcastVersion } from "./broadcast.js";
+import {
+	acceptHibernatingWebSocket,
+	broadcastVersion,
+	SOCKET_USER_HEADER,
+	userSocketTag,
+} from "./broadcast.js";
 import { type DeviceRow, registerDevice } from "./devices.js";
 import {
 	BatchByteLimitError,
@@ -36,6 +41,7 @@ import {
 	listFilesPage,
 	softDeleteFile,
 	upsertFile,
+	type WriteAuthor,
 } from "./files.js";
 import {
 	approximateWorkspaceBytes,
@@ -123,7 +129,27 @@ export class WorkspaceDurableObject extends DurableObject<Env> {
 			return new Response("Expected WebSocket upgrade", { status: 426 });
 		}
 		const pair = new WebSocketPair();
-		return acceptHibernatingWebSocket(this.ctx, pair);
+		// Set by the Worker router from the authenticated principal (any
+		// client-sent copy is stripped there), never trusted from a client.
+		const userId = request.headers.get(SOCKET_USER_HEADER);
+		return acceptHibernatingWebSocket(
+			this.ctx,
+			pair,
+			userId ? [userSocketTag(userId)] : [],
+		);
+	}
+
+	/** Closes every live-update socket a (just removed) user holds on this workspace. */
+	closeSocketsForUser(userId: string): number {
+		const sockets = this.ctx.getWebSockets(userSocketTag(userId));
+		for (const socket of sockets) {
+			try {
+				socket.close(4003, "access revoked");
+			} catch {
+				// already closed
+			}
+		}
+		return sockets.length;
 	}
 
 	async webSocketMessage(
@@ -181,6 +207,7 @@ export class WorkspaceDurableObject extends DurableObject<Env> {
 		content: string;
 		deviceId: string;
 		expectedContentHash?: string;
+		author?: WriteAuthor;
 	}): PushResult {
 		try {
 			const path = canonicalFilePath(args.path);
@@ -246,7 +273,11 @@ export class WorkspaceDurableObject extends DurableObject<Env> {
 		}
 	}
 
-	deleteFile(args: { path: string; deviceId: string }): PushResult {
+	deleteFile(args: {
+		path: string;
+		deviceId: string;
+		author?: WriteAuthor;
+	}): PushResult {
 		try {
 			const raw = args.path;
 			const path = canonicalFilePath(raw);
@@ -259,7 +290,11 @@ export class WorkspaceDurableObject extends DurableObject<Env> {
 			// exact match wins instead of stranding the legacy row.
 			const storedPath =
 				raw !== path && this.liveFileRowExists(raw) ? raw : path;
-			softDeleteFile(this.sql, { path: storedPath, deviceId: args.deviceId });
+			softDeleteFile(this.sql, {
+				path: storedPath,
+				deviceId: args.deviceId,
+				author: args.author,
+			});
 		} catch (error) {
 			return toRpcError(error);
 		}
@@ -347,12 +382,14 @@ export class WorkspaceDurableObject extends DurableObject<Env> {
 			content: string;
 			deviceId: string;
 		}[];
+		author?: WriteAuthor;
 	}): PushResult {
 		let canonical: {
 			path: string;
 			contentHash: string;
 			content: string;
 			deviceId: string;
+			author?: WriteAuthor;
 		}[];
 		try {
 			if (args.files.length > MAX_PUSH_BATCH_FILES) {
@@ -361,9 +398,14 @@ export class WorkspaceDurableObject extends DurableObject<Env> {
 			if (args.files.length === 0) {
 				throw new BatchEmptyError();
 			}
+			// Author comes from the RPC's own argument (the server-stamped
+			// principal), never from a per-file field a client could set.
 			canonical = args.files.map((file) => ({
-				...file,
 				path: canonicalFilePath(file.path),
+				contentHash: file.contentHash,
+				content: file.content,
+				deviceId: file.deviceId,
+				author: args.author,
 			}));
 			const batchBytes = canonical.reduce(
 				(sum, file) => sum + file.content.length,
