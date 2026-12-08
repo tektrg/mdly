@@ -45,9 +45,11 @@ function readSelection(container: HTMLElement | null): string | null {
 	return container.contains(anchor) ? selection.toString() : null;
 }
 
-function savedLayout(view: unknown): string | undefined {
-	const layout = (view as { layout?: unknown }).layout;
-	return typeof layout === "string" ? layout : undefined;
+/** The view's display type ("table", "board"...); `layout` itself is an object of column settings. */
+function viewTypeOf(view: unknown): string | undefined {
+	const v = view as { viewType?: unknown; layout?: { viewType?: unknown } };
+	const type = v?.viewType ?? v?.layout?.viewType;
+	return typeof type === "string" ? type : undefined;
 }
 
 function snapshotNow(container: HTMLElement | null): ScreenSnapshot {
@@ -64,9 +66,9 @@ function snapshotNow(container: HTMLElement | null): ScreenSnapshot {
 		notePath: viewerStore.get().requestedPath,
 		plugin,
 		savedView: saved
-			? { id: saved.id, name: saved.name, layout: savedLayout(saved) }
+			? { id: saved.id, name: saved.name, layout: viewTypeOf(saved) }
 			: null,
-		unsavedLayout: String(tableView.layout),
+		unsavedLayout: viewTypeOf(tableView),
 		filter: tableView.filter,
 		selectionText: readSelection(container),
 		scroll: readScroll(container),
