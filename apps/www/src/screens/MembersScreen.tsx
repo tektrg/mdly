@@ -1,5 +1,6 @@
 import {
 	CloudflareResponseError,
+	createDeviceToken,
 	getMe,
 	inviteMember,
 	listMembers,
@@ -39,6 +40,7 @@ export function MembersScreen({ workspaceId, onBack, onUnauthorized }: Props) {
 	const [email, setEmail] = useState("");
 	// Per-action pending key (not one shared busy flag): "invite" or a row id.
 	const [pending, setPending] = useState<string | null>(null);
+	const [deviceToken, setDeviceToken] = useState<string | null>(null);
 
 	const fail = useCallback(
 		(err: unknown) => {
@@ -195,6 +197,32 @@ export function MembersScreen({ workspaceId, onBack, onUnauthorized }: Props) {
 						</button>
 					</form>
 				)}
+
+				<section className="flex flex-col gap-2 border-t border-border pt-4">
+					<h2 className="m-0 text-sm font-semibold">Connect the Mac app or CLI</h2>
+					<p className="m-0 text-xs text-muted-foreground">
+						Creates a personal sign-in token for you. Paste it into the Mac
+						app's Cloud Sync password field; it's shown only once.
+					</p>
+					{deviceToken ? (
+						<code className="break-all rounded-sm bg-muted px-2.5 py-1.5 text-xs">
+							{deviceToken}
+						</code>
+					) : (
+						<button
+							type="button"
+							disabled={pending !== null}
+							onClick={() =>
+								run("device-token", async () => {
+									setDeviceToken(await createDeviceToken(BASE, "Mac app"));
+								})
+							}
+							className="self-start rounded-sm border border-border px-3 py-1.5 text-sm disabled:opacity-50"
+						>
+							{pending === "device-token" ? "Creating…" : "Create device token"}
+						</button>
+					)}
+				</section>
 			</div>
 		</main>
 	);

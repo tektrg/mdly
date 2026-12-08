@@ -148,3 +148,18 @@ export async function removeMember(base: Base, workspaceId: string, userId: stri
 		"removeMember",
 	);
 }
+
+/**
+ * POST /api/auth/tokens — mints a per-person device token for the signed-in
+ * user. Shown once. The Mac app / CLI use it exactly where they used the
+ * shared password (it travels as `Authorization: Bearer <token>`).
+ */
+export async function createDeviceToken(base: Base, label: string): Promise<string> {
+	const data = await requestJson(
+		buildUrl(base.baseUrl, "/api/auth/tokens"),
+		post(base, { label }),
+		z.object({ deviceToken: z.string() }),
+		"createDeviceToken",
+	);
+	return data.deviceToken;
+}

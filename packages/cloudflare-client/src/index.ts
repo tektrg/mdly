@@ -23,6 +23,7 @@ export {
 } from "./versionLedger.js";
 export {
 	acceptInvite,
+	createDeviceToken,
 	getMe,
 	type IdentityUser,
 	inviteMember,

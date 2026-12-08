@@ -152,9 +152,6 @@ function HomeRoute({
 			onSelected={onSelected}
 			onUnauthorized={markUnauthenticated}
 			onLogout={onLogout}
-			onOpenMembers={() =>
-				navigate(`${workspaceRoute(workspaceId)}/members`)
-			}
 		/>
 	);
 }
@@ -186,6 +183,9 @@ function WorkspaceRoute({
 			onSwitch={onSwitch}
 			onUnauthorized={markUnauthenticated}
 			onLogout={onLogout}
+			onOpenMembers={() =>
+				navigate(`${workspaceRoute(workspaceId)}/members`)
+			}
 		/>
 	);
 }
