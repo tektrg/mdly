@@ -222,6 +222,8 @@ const desktopApi = {
 		}),
 	runPluginAction: (request) =>
 		ipcRenderer.invoke("desktop:plugin-action-run", request),
+	grantPluginPreview: (path) =>
+		ipcRenderer.invoke("desktop:plugin-grant-preview", { path }),
 	openPluginPath: (path) =>
 		ipcRenderer.invoke("desktop:plugin-open-path", { path }),
 	onPluginsChanged: (callback) =>

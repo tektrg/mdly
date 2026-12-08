@@ -4,6 +4,7 @@ import {
 	DocumentPaneBody,
 	type DocumentPaneBodyProps,
 } from "../components/MainPanel";
+import { desktopApi } from "../desktopApi";
 import { flushOutgoingEdits, loadPath } from "../store/actions";
 import { viewerStore } from "../store/state";
 
@@ -46,10 +47,18 @@ export function PluginEditorPane({
 		}
 		const wait = warm.current ? EDITOR_SELECT_DELAY_MS : 0;
 		warm.current = true;
+		let cancelled = false;
 		const timer = window.setTimeout(() => {
-			void loadPath(path, { keepPluginScreen: true, historyAction: "skip" });
+			void (async () => {
+				await desktopApi.grantPluginPreview(path);
+				if (cancelled) return;
+				await loadPath(path, { keepPluginScreen: true, historyAction: "skip" });
+			})();
 		}, wait);
-		return () => window.clearTimeout(timer);
+		return () => {
+			cancelled = true;
+			window.clearTimeout(timer);
+		};
 	}, [path]);
 
 	// Leaving the pane (row deselected, screen closed) never drops an unsaved edit.

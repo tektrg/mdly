@@ -12,6 +12,8 @@ const actions = vi.hoisted(() => ({
 	flushOutgoingEdits: vi.fn(async () => {}),
 }));
 vi.mock("../store/actions", () => actions);
+const grant = vi.hoisted(() => vi.fn(async () => ({ granted: true })));
+vi.mock("../desktopApi", () => ({ desktopApi: { grantPluginPreview: grant } }));
 vi.mock("../components/MainPanel", () => ({
 	DocumentPaneBody: (p: {
 		status: string;
@@ -55,6 +57,7 @@ describe("PluginEditorPane", () => {
 		await act(async () => {
 			await vi.advanceTimersByTimeAsync(0);
 		});
+		expect(grant).toHaveBeenCalledWith("/a.md");
 		expect(actions.loadPath).toHaveBeenCalledWith("/a.md", {
 			keepPluginScreen: true,
 			historyAction: "skip",

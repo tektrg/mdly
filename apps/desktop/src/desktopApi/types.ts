@@ -729,6 +729,8 @@ export type DesktopApi = {
 		rowId?: string,
 	): Promise<PluginScreenOutcome>;
 	runPluginAction(request: PluginActionRequest): Promise<PluginActionOutcome>;
+	/** Lets the editor pane read one markdown file a plugin row points at, for this session only. */
+	grantPluginPreview(path: string): Promise<{ granted: boolean }>;
 	openPluginPath(path: string): Promise<PluginOpenPathResult>;
 	onPluginsChanged(callback: () => void): () => void;
 	/** Tells the main process which note is open, so an agent tool can default its `path` to it and every read can report where the user's attention is. */

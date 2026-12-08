@@ -332,6 +332,8 @@ let updateState: DesktopUpdateState = {
 const watchers = new Map<string, FSWatcher>();
 const cloudSyncStatusUnsubscribers = new Map<string, () => void>();
 const grantedFiles = new Set<string>();
+/** Files a plugin screen previews in its editor pane: readable this session only, never persisted to grants.json. */
+const previewGrantedFiles = new Set<string>();
 const grantedRoots = new Set<string>();
 let grantsLoaded = false;
 const historyEchoTracker = createSelfWriteEchoTracker();
@@ -770,7 +772,8 @@ async function rulesForDir(dir: string, inherited: IgnoreRule[]) {
 
 function assertGranted(input: string): string {
 	const resolved = resolvePath(input);
-	if (grantedFiles.has(resolved)) return resolved;
+	if (grantedFiles.has(resolved) || previewGrantedFiles.has(resolved))
+		return resolved;
 	for (const root of grantedRoots) {
 		if (isWithin(root, resolved)) return resolved;
 	}
@@ -2594,6 +2597,23 @@ function registerIpc() {
 	// A row's `path` (spec "Row links"): Markdown opens in mdly's editor, anything else
 	// in its default app. Only an existing absolute file, and only because the person
 	// clicked: the single file is granted, never its folder.
+	ipcMain.handle(
+		"desktop:plugin-grant-preview",
+		async (_event, { path: p }) => {
+			const target = String(p ?? "");
+			if (!path.isAbsolute(target) || !/\.(md|markdown|mdown)$/i.test(target)) {
+				return { granted: false };
+			}
+			try {
+				if (!fsSync.statSync(target).isFile()) return { granted: false };
+			} catch {
+				return { granted: false };
+			}
+			previewGrantedFiles.add(resolvePath(target));
+			return { granted: true };
+		},
+	);
+
 	ipcMain.handle("desktop:plugin-open-path", async (_event, { path: p }) => {
 		const target = String(p ?? "");
 		if (!path.isAbsolute(target)) return { opened: "none" as const };
