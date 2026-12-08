@@ -171,7 +171,7 @@ export function AgentHookBar({
 	return (
 		<div
 			ref={rootRef}
-			className="fixed z-40 flex flex-col items-end gap-1.5 transition-[inset-inline-end] duration-300 ease-snappy motion-reduce:transition-none"
+			className="fixed z-(--z-overlay) flex flex-col items-end gap-1.5 transition-[inset-inline-end] duration-300 ease-snappy motion-reduce:transition-none"
 			style={{
 				insetBlockEnd: 12,
 				insetInlineEnd: sidePanelOpen ? SIDE_PANEL_INLINE_END : 12,
