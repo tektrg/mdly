@@ -181,7 +181,8 @@ type Persisted = {
 		editorFontPreference?: unknown;
 		headingFontPreference?: unknown;
 		showIgnoredWorkspaceFiles?: boolean;
-		showViewBar?: boolean;
+		/** Set only when the user turned the left view bar off (it is on by default). The old `showViewBar` key, saved as false for everyone, is ignored. */
+		viewBarHidden?: boolean;
 		sourceRetentionPreference?: unknown;
 	};
 };
@@ -378,7 +379,7 @@ function hydrateUi(ui: Persisted["ui"]): UiState {
 			? ui.headingFontPreference
 			: DEFAULT_HEADING_FONT_PREFERENCE,
 		showIgnoredWorkspaceFiles: ui?.showIgnoredWorkspaceFiles === true,
-		showViewBar: ui?.showViewBar === true,
+		showViewBar: ui?.viewBarHidden !== true,
 		sourceRetentionPreference: isSourceRetentionPreference(
 			ui?.sourceRetentionPreference,
 		)
@@ -428,7 +429,7 @@ function serializeUi(ui: UiState): NonNullable<Persisted["ui"]> {
 		editorFontPreference: ui.editorFontPreference,
 		headingFontPreference: ui.headingFontPreference,
 		showIgnoredWorkspaceFiles: ui.showIgnoredWorkspaceFiles,
-		showViewBar: ui.showViewBar,
+		viewBarHidden: !ui.showViewBar,
 		sourceRetentionPreference: ui.sourceRetentionPreference,
 	};
 }
