@@ -13,9 +13,11 @@ import {
 	listAssetsPage,
 	markAssetDeletedByGc,
 	markAssetOrphaned,
+	recordAssetUpload,
 	referencedHashesInWorkspace,
 	softDeleteAsset,
 	upsertAsset,
+	workspaceHasAssetHash,
 } from "./assets.js";
 import {
 	acceptHibernatingWebSocket,
@@ -528,6 +530,16 @@ export class WorkspaceDurableObject extends DurableObject<Env> {
 		const version = bumpVersion(this.sql);
 		broadcastVersion(this.ctx, version);
 		return { ok: true, version };
+	}
+
+	/** Upload grant: a member of this workspace uploaded these bytes. */
+	recordAssetUpload(hash: string): void {
+		recordAssetUpload(this.sql, hash);
+	}
+
+	/** May this workspace serve or claim `hash`? (asset authorization) */
+	hasAssetHash(hash: string): boolean {
+		return workspaceHasAssetHash(this.sql, hash);
 	}
 
 	deleteAsset(args: { path: string; deviceId: string }): PushResult {

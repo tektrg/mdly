@@ -208,9 +208,9 @@ export function createCloudflareBackend(
 		// (the browser) get no extra headers — a same-origin `fetch`/`<img>`
 		// already carries the session cookie automatically, and a browser
 		// can't attach a custom header to an `<img src>` request anyway.
-		async generateAssetUploadUrl(): Promise<AuthorizedUrl> {
+		async generateAssetUploadUrl(workspaceId): Promise<AuthorizedUrl> {
 			const data = await requestJson(
-				buildUrl(baseUrl, "/api/asset/upload-url"),
+				buildUrl(baseUrl, "/api/asset/upload-url", { workspaceId }),
 				{ headers: headers(), ...init() },
 				UploadUrlResponseSchema,
 				"generateAssetUploadUrl",
@@ -218,9 +218,15 @@ export function createCloudflareBackend(
 			return { url: data.uploadUrl, headers: headers() };
 		},
 
-		async getAssetDownloadUrl(storageId): Promise<AuthorizedUrl | null> {
+		async getAssetDownloadUrl(
+			storageId,
+			workspaceId,
+		): Promise<AuthorizedUrl | null> {
 			const data = await requestJson(
-				buildUrl(baseUrl, "/api/asset/download-url", { storageId }),
+				buildUrl(baseUrl, "/api/asset/download-url", {
+					storageId,
+					workspaceId,
+				}),
 				{ headers: headers(), ...init() },
 				DownloadUrlResponseSchema,
 				"getAssetDownloadUrl",

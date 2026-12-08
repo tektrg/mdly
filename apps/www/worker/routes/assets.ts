@@ -82,28 +82,43 @@ export async function handleGetAssets(
 }
 
 /**
- * POST /api/asset/upload — the target of SyncBackend.generateAssetUploadUrl.
- * Raw bytes in, `{ storageId }` (the content's sha256) out. Writes to R2
- * BEFORE returning, so any subsequent `pushAsset` call naming this
- * `storageId` is guaranteed the object already exists (R6 — see
- * handlePushAsset's existence check below for the other half of that
- * guarantee).
+ * POST /api/asset/upload?workspaceId= — the target of
+ * SyncBackend.generateAssetUploadUrl. Raw bytes in, `{ storageId }` (the
+ * content's sha256) out. Writes to R2 BEFORE returning, so any subsequent
+ * `pushAsset` naming this `storageId` is guaranteed the object exists (R6).
+ *
+ * R2 is content-addressed and shared across workspaces, so the upload also
+ * records a grant in the workspace: "a member here really had these
+ * bytes". pushAsset and downloads only accept hashes the workspace
+ * references or was granted — knowing a hash is not enough. The route
+ * has already checked membership; `workspaceId` is null only for the
+ * instance owner's pre-identity clients (allowed: the owner sees all).
  */
 export async function handleAssetUpload(
 	request: Request,
 	env: Env,
+	workspaceId: string | null,
 ): Promise<Response> {
 	const bytes = await request.arrayBuffer();
 	const hash = await sha256Hex(bytes);
 	await env.ASSET_BUCKET.put(assetR2Key(hash), bytes);
+	if (workspaceId)
+		await workspaceStub(env, workspaceId).recordAssetUpload(hash);
 	return json({ storageId: hash });
 }
 
-/** GET /api/asset/:hash — the target of SyncBackend.getAssetDownloadUrl. */
+/**
+ * GET /api/asset/:hash?workspaceId= — the target of
+ * SyncBackend.getAssetDownloadUrl. `allowed` is decided by the router
+ * (membership + "this workspace references the hash"); a refusal is a
+ * plain 404 so a caller can't tell "exists elsewhere" from "never existed".
+ */
 export async function handleAssetDownload(
 	hash: string,
 	env: Env,
+	allowed: boolean,
 ): Promise<Response> {
+	if (!allowed) return new Response(null, { status: 404 });
 	const object = await env.ASSET_BUCKET.get(assetR2Key(hash));
 	if (!object) return new Response(null, { status: 404 });
 	return new Response(object.body, {
@@ -111,19 +126,33 @@ export async function handleAssetDownload(
 	});
 }
 
-/** SyncBackend.generateAssetUploadUrl / getAssetDownloadUrl — both are plain same-origin Worker routes gated by the same auth middleware as everything else under /api/* (R40). */
-export function handleGenerateAssetUploadUrl(request: Request): Response {
-	const origin = new URL(request.url).origin;
-	return json({ uploadUrl: `${origin}/api/asset/upload` });
+/**
+ * SyncBackend.generateAssetUploadUrl / getAssetDownloadUrl — plain
+ * same-origin Worker routes gated by the same auth middleware as everything
+ * else under /api/* (R40). The workspace rides along in the URL so the
+ * upload/download is authorized against it.
+ */
+export function handleGenerateAssetUploadUrl(
+	request: Request,
+	workspaceId: string | null,
+): Response {
+	const url = new URL("/api/asset/upload", new URL(request.url).origin);
+	if (workspaceId) url.searchParams.set("workspaceId", workspaceId);
+	return json({ uploadUrl: url.toString() });
 }
 
 export function handleGetAssetDownloadUrl(
 	request: Request,
 	hash: string | null,
+	workspaceId: string | null,
 ): Response {
 	if (!hash) return json({ url: null });
-	const origin = new URL(request.url).origin;
-	return json({ url: `${origin}/api/asset/${hash}` });
+	const url = new URL(
+		`/api/asset/${encodeURIComponent(hash)}`,
+		new URL(request.url).origin,
+	);
+	if (workspaceId) url.searchParams.set("workspaceId", workspaceId);
+	return json({ url: url.toString() });
 }
 
 /**
@@ -134,6 +163,8 @@ export function handleGetAssetDownloadUrl(
 export async function handlePushAsset(
 	request: Request,
 	env: Env,
+	/** False only for the instance owner, who may reference any stored hash. */
+	requireGrant = true,
 ): Promise<Response> {
 	const body = await readJsonBody<{
 		workspaceId?: string;
@@ -182,7 +213,20 @@ export async function handlePushAsset(
 		);
 	}
 
-	const result = await workspaceStub(env, workspaceId).pushAsset({
+	// Claim-by-hash guard: a member may only point a row at bytes this
+	// workspace already references or that were uploaded into it.
+	const stub = workspaceStub(env, workspaceId);
+	if (requireGrant && !(await stub.hasAssetHash(storageId))) {
+		return json(
+			{
+				error: `storageId "${storageId}" was not uploaded to this workspace — upload before pushAsset.`,
+				code: "ASSET_REFERENCE_ERROR",
+			},
+			{ status: 409 },
+		);
+	}
+
+	const result = await stub.pushAsset({
 		path,
 		hash: storageId,
 		deviceId,

@@ -389,7 +389,7 @@ export async function resolveAssetDownloadUrl(
 	notePath: string,
 	path: string,
 ): Promise<string | null> {
-	const { backend } = requireCtx();
+	const { backend, workspaceId } = requireCtx();
 	const assetPath = resolveMarkdownAssetPath(notePath, path);
 	const asset = workspaceStore
 		.get()
@@ -399,7 +399,10 @@ export async function resolveAssetDownloadUrl(
 	if (cached?.storageId === asset.storageId) return cached.url;
 	// The browser is cookie-authenticated (same-origin), so the bare URL
 	// works directly as an <img src> — no headers to attach on this side.
-	const download = await backend.getAssetDownloadUrl(asset.storageId);
+	const download = await backend.getAssetDownloadUrl(
+		asset.storageId,
+		workspaceId,
+	);
 	const url = download?.url ?? null;
 	assetDownloadUrlCache.set(assetPath, { storageId: asset.storageId, url });
 	return url;
@@ -413,7 +416,7 @@ export async function uploadAssetFile(args: {
 	const bytes = await args.file.arrayBuffer();
 	const contentHash = await computeBytesHash(bytes);
 	const paths = assetPathsForNote(args.path, contentHash, args.file);
-	const upload = await backend.generateAssetUploadUrl();
+	const upload = await backend.generateAssetUploadUrl(workspaceId);
 	const uploadResponse = await fetch(upload.url, {
 		method: "POST",
 		headers: {

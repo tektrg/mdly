@@ -70,6 +70,14 @@ export interface SyncBackend {
 		deviceId: string;
 	}): Promise<void>;
 
-	generateAssetUploadUrl(): Promise<AuthorizedUrl>;
-	getAssetDownloadUrl(storageId: string): Promise<AuthorizedUrl | null>;
+	/**
+	 * Asset bytes are content-addressed and shared server-side, so both URLs
+	 * are scoped to the workspace the caller is reading/writing: the server
+	 * only serves (or accepts a claim on) a hash that workspace references.
+	 */
+	generateAssetUploadUrl(workspaceId?: string): Promise<AuthorizedUrl>;
+	getAssetDownloadUrl(
+		storageId: string,
+		workspaceId?: string,
+	): Promise<AuthorizedUrl | null>;
 }

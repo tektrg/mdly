@@ -280,3 +280,42 @@ export function referencedHashesInWorkspace(sql: SqlStorage): Set<string> {
 	}
 	return hashes;
 }
+
+/** Upload grants older than this are pruned: a client pushes right after uploading. */
+export const ASSET_UPLOAD_GRANT_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Records that a member of this workspace uploaded the bytes for `hash`. */
+export function recordAssetUpload(sql: SqlStorage, hash: string): void {
+	const now = Date.now();
+	sql.exec(
+		`DELETE FROM asset_uploads WHERE uploadedAt < ?`,
+		now - ASSET_UPLOAD_GRANT_MS,
+	);
+	sql.exec(
+		`INSERT INTO asset_uploads (hash, uploadedAt) VALUES (?, ?)
+		 ON CONFLICT(hash) DO UPDATE SET uploadedAt = excluded.uploadedAt`,
+		hash,
+		now,
+	);
+}
+
+/**
+ * True when this workspace may serve/claim `hash`: a live asset row or a
+ * version references it, or a member uploaded it here (unexpired grant).
+ */
+export function workspaceHasAssetHash(sql: SqlStorage, hash: string): boolean {
+	const row = sql
+		.exec<{ found: number }>(
+			`SELECT
+				EXISTS (SELECT 1 FROM assets WHERE hash = ? AND deleted = 0)
+				OR EXISTS (SELECT 1 FROM versions WHERE hash = ?)
+				OR EXISTS (SELECT 1 FROM asset_uploads WHERE hash = ? AND uploadedAt >= ?)
+			AS found`,
+			hash,
+			hash,
+			hash,
+			Date.now() - ASSET_UPLOAD_GRANT_MS,
+		)
+		.one();
+	return row.found === 1;
+}

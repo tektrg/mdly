@@ -1008,7 +1008,7 @@ export async function execute(
 		mtime?: number,
 		size?: number,
 	) {
-		const upload = await backend.generateAssetUploadUrl();
+		const upload = await backend.generateAssetUploadUrl(workspaceId);
 		const data = await fs.readBinaryFile(`${workspacePath}/${path}`);
 		const res = await fetch(upload.url, {
 			method: "POST",
@@ -1031,7 +1031,10 @@ export async function execute(
 	}
 
 	async function pullAsset(remote: RemoteAsset) {
-		const download = await backend.getAssetDownloadUrl(remote.storageId);
+		const download = await backend.getAssetDownloadUrl(
+			remote.storageId,
+			workspaceId,
+		);
 		if (!download) return;
 		const res = await fetch(download.url, { headers: download.headers });
 		const buf = new Uint8Array(await res.arrayBuffer());

@@ -14,6 +14,8 @@ import { errorToResponseBody } from "./durableObject/errors.js";
 import type { WriteAuthor } from "./durableObject/files.js";
 import type { Env } from "./env.js";
 import { json } from "./http.js";
+import { directoryStub } from "./identity/directory.js";
+import { OWNER_USER_ID } from "./identity/policy.js";
 import {
 	handleAcceptInvite,
 	handleCreateDeviceToken,
@@ -52,7 +54,7 @@ import {
 	handleGetWorkspace,
 	handleListWorkspaces,
 } from "./routes/workspaces.js";
-import { workspaceExists } from "./workspaceRegistry.js";
+import { listWorkspaceNames, workspaceExists } from "./workspaceRegistry.js";
 
 export { WorkspaceDurableObject } from "./durableObject/workspaceDurableObject.js";
 export { DirectoryDurableObject } from "./identity/directoryDurableObject.js";
@@ -63,6 +65,37 @@ function authorOf(principal: Principal): WriteAuthor {
 		userId: principal.id,
 		name: principal.displayName || principal.email || principal.id,
 	};
+}
+
+function isInstanceOwner(principal: Principal): boolean {
+	return principal.id === OWNER_USER_ID;
+}
+
+/**
+ * Asset read authorization: the caller must be a member of a workspace that
+ * references `hash` (or had it uploaded). With `workspaceId` only that one
+ * workspace is checked; without it (older clients) every workspace the
+ * caller belongs to is tried. The instance owner sees every workspace.
+ */
+async function canReadAsset(
+	env: Env,
+	principal: Principal,
+	hash: string,
+	workspaceId: string | null,
+): Promise<boolean> {
+	if (isInstanceOwner(principal)) return true;
+	if (workspaceId) {
+		if ((await roleOf(env, principal, workspaceId)) === null) return false;
+		return workspaceStub(env, workspaceId).hasAssetHash(hash);
+	}
+	const mine = await directoryStub(env).accessibleWorkspaces(
+		principal.id,
+		await listWorkspaceNames(env),
+	);
+	for (const name of mine) {
+		if (await workspaceStub(env, name).hasAssetHash(hash)) return true;
+	}
+	return false;
 }
 
 function workspaceIdRequired(): Response {
@@ -253,8 +286,8 @@ async function handleApi(
 		);
 	}
 	if (path === "/api/assets" && method === "POST") {
-		return withWorkspace(request, env, url, "member", () =>
-			handlePushAsset(request, env),
+		return withWorkspace(request, env, url, "member", (p) =>
+			handlePushAsset(request, env, !isInstanceOwner(p)),
 		);
 	}
 	if (path === "/api/assets/delete" && method === "POST") {
@@ -263,23 +296,41 @@ async function handleApi(
 		);
 	}
 
+	// Asset bytes. R2 is content-addressed and shared, so every route here
+	// is scoped to a workspace the caller belongs to (`?workspaceId=`); a
+	// missing id is only accepted from the instance owner (pre-identity
+	// clients), who can see every workspace anyway.
 	if (path === "/api/asset/upload-url" && method === "GET") {
-		return withAuth(request, env, async () =>
-			handleGenerateAssetUploadUrl(request),
+		return withWorkspace(request, env, url, "member", async (_p, id) =>
+			handleGenerateAssetUploadUrl(request, id),
 		);
 	}
 	if (path === "/api/asset/download-url" && method === "GET") {
-		return withAuth(request, env, async () =>
-			handleGetAssetDownloadUrl(request, url.searchParams.get("storageId")),
+		return withWorkspace(request, env, url, "member", async (_p, id) =>
+			handleGetAssetDownloadUrl(request, url.searchParams.get("storageId"), id),
 		);
 	}
 	if (path === "/api/asset/upload" && method === "POST") {
-		return withAuth(request, env, () => handleAssetUpload(request, env));
+		return withWorkspace(request, env, url, "member", async (p, id) => {
+			if (!id && !isInstanceOwner(p)) return workspaceIdRequired();
+			return handleAssetUpload(request, env, id);
+		});
 	}
 	const assetMatch = ASSET_DOWNLOAD_PATTERN.exec(path);
 	if (assetMatch && method === "GET") {
 		const hash = decodeURIComponent(assetMatch[1] ?? "");
-		return withAuth(request, env, () => handleAssetDownload(hash, env));
+		return withAuth(request, env, async (principal) =>
+			handleAssetDownload(
+				hash,
+				env,
+				await canReadAsset(
+					env,
+					principal,
+					hash,
+					url.searchParams.get("workspaceId"),
+				),
+			),
+		);
 	}
 
 	if (path === "/api/device/register" && method === "POST") {

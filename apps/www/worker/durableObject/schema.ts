@@ -44,6 +44,18 @@ export function ensureSchema(sql: SqlStorage): void {
 	`);
 	sql.exec(`CREATE INDEX IF NOT EXISTS assets_updatedAt ON assets (updatedAt)`);
 
+	// Proof that someone in THIS workspace uploaded the bytes for `hash`.
+	// R2 objects are content-addressed and shared across workspaces, so a
+	// hash alone is not a capability: pushAsset/download only accept a hash
+	// this workspace references or uploaded. Not counted by GC (see
+	// referencedHashesInWorkspace) — a grant never keeps bytes alive.
+	sql.exec(`
+		CREATE TABLE IF NOT EXISTS asset_uploads (
+			hash TEXT PRIMARY KEY,
+			uploadedAt INTEGER NOT NULL
+		)
+	`);
+
 	sql.exec(`
 		CREATE TABLE IF NOT EXISTS versions (
 			path TEXT NOT NULL,
