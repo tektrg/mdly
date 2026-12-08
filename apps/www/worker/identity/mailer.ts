@@ -14,11 +14,20 @@ import { directoryStub } from "./directory.js";
  *    That is the ONLY place a token may ever be logged.
  */
 
-export type MailMessage = { to: string; subject: string; text: string; html: string };
+export type MailMessage = {
+	to: string;
+	subject: string;
+	text: string;
+	html: string;
+};
 
 export type MailResult =
 	| { ok: true }
-	| { ok: false; code: "EMAIL_NOT_CONFIGURED" | "EMAIL_SEND_FAILED"; message: string };
+	| {
+			ok: false;
+			code: "EMAIL_NOT_CONFIGURED" | "EMAIL_SEND_FAILED";
+			message: string;
+	  };
 
 /** Minimal shape of the `send_email` binding's structured send. */
 export type EmailSendingBinding = {
@@ -35,7 +44,10 @@ export function mailConfigured(env: Env): boolean {
 	return Boolean(env.EMAIL && env.MAIL_FROM) || env.MAIL_TRANSPORT === "outbox";
 }
 
-export async function sendMail(env: Env, message: MailMessage): Promise<MailResult> {
+export async function sendMail(
+	env: Env,
+	message: MailMessage,
+): Promise<MailResult> {
 	if (env.EMAIL && env.MAIL_FROM) {
 		try {
 			await env.EMAIL.send({
@@ -48,16 +60,29 @@ export async function sendMail(env: Env, message: MailMessage): Promise<MailResu
 			return { ok: true };
 		} catch (error) {
 			// Log the failure class only — never the message body (it holds the token).
-			console.error("email send failed", error instanceof Error ? error.name : "unknown");
-			return { ok: false, code: "EMAIL_SEND_FAILED", message: "Couldn't send the email. Try again shortly." };
+			console.error(
+				"email send failed",
+				error instanceof Error ? error.name : "unknown",
+			);
+			return {
+				ok: false,
+				code: "EMAIL_SEND_FAILED",
+				message: "Couldn't send the email. Try again shortly.",
+			};
 		}
 	}
 	if (env.MAIL_TRANSPORT === "outbox") {
-		await directoryStub(env).recordOutbox({ to: message.to, subject: message.subject, text: message.text });
+		await directoryStub(env).recordOutbox({
+			to: message.to,
+			subject: message.subject,
+			text: message.text,
+		});
 		return { ok: true };
 	}
 	if (env.MAIL_DEV_LOG === "1") {
-		console.log(`[dev mail, not sent] to=${message.to} subject=${message.subject}\n${message.text}`);
+		console.log(
+			`[dev mail, not sent] to=${message.to} subject=${message.subject}\n${message.text}`,
+		);
 	}
 	return {
 		ok: false,

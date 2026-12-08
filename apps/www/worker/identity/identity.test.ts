@@ -14,10 +14,18 @@ function freshIp(): string {
 	return `10.0.${Math.floor(ipCounter / 250)}.${ipCounter % 250}`;
 }
 
-async function post(path: string, body: unknown, headers: Record<string, string> = {}) {
+async function post(
+	path: string,
+	body: unknown,
+	headers: Record<string, string> = {},
+) {
 	return SELF.fetch(`${ORIGIN}${path}`, {
 		method: "POST",
-		headers: { "Content-Type": "application/json", "CF-Connecting-IP": freshIp(), ...headers },
+		headers: {
+			"Content-Type": "application/json",
+			"CF-Connecting-IP": freshIp(),
+			...headers,
+		},
 		body: JSON.stringify(body),
 	});
 }
@@ -40,7 +48,10 @@ function tokenIn(text: string, kind: "login" | "invite"): string {
 }
 
 async function ownerCreatesWorkspace(name: string) {
-	const res = await fetchWithBearer("/api/workspace", { method: "POST", ...jsonBody({ name }) });
+	const res = await fetchWithBearer("/api/workspace", {
+		method: "POST",
+		...jsonBody({ name }),
+	});
 	expect([200, 409]).toContain(res.status);
 }
 
@@ -48,7 +59,10 @@ async function ownerCreatesWorkspace(name: string) {
 async function invite(workspaceId: string, email: string): Promise<string> {
 	const res = await fetchWithBearer("/api/workspace/invite", {
 		method: "POST",
-		headers: { "Content-Type": "application/json", "CF-Connecting-IP": freshIp() },
+		headers: {
+			"Content-Type": "application/json",
+			"CF-Connecting-IP": freshIp(),
+		},
 		body: JSON.stringify({ workspaceId, email }),
 	});
 	expect(res.status).toBe(200);
@@ -58,8 +72,16 @@ async function invite(workspaceId: string, email: string): Promise<string> {
 }
 
 async function acceptAsDevice(token: string) {
-	const res = await post("/api/invite/accept", { token, mode: "device", label: "test phone" });
-	const body = (await res.json()) as { deviceToken?: string; user?: { id: string }; code?: string };
+	const res = await post("/api/invite/accept", {
+		token,
+		mode: "device",
+		label: "test phone",
+	});
+	const body = (await res.json()) as {
+		deviceToken?: string;
+		user?: { id: string };
+		code?: string;
+	};
 	return { status: res.status, body };
 }
 
@@ -70,14 +92,19 @@ function asDevice(token: string, path: string, init: RequestInit = {}) {
 }
 
 async function expireAll(table: "invites" | "login_tokens") {
-	await runInDurableObject(directoryStub(env), async (_instance: DirectoryDurableObject, state) => {
-		state.storage.sql.exec(`UPDATE ${table} SET expiresAt = 1`);
-	});
+	await runInDurableObject(
+		directoryStub(env),
+		async (_instance: DirectoryDurableObject, state) => {
+			state.storage.sql.exec(`UPDATE ${table} SET expiresAt = 1`);
+		},
+	);
 }
 
 describe("magic-link sign-in", () => {
 	it("owner email (any casing) gets a single-use link that signs in as the owner", async () => {
-		const start = await post("/api/auth/email/start", { email: "  OWNER@example.com " });
+		const start = await post("/api/auth/email/start", {
+			email: "  OWNER@example.com ",
+		});
 		expect(start.status).toBe(200);
 		const mail = await lastMailTo("owner@example.com");
 		expect(mail).not.toBeNull();
@@ -86,38 +113,60 @@ describe("magic-link sign-in", () => {
 		const verify = await post("/api/auth/email/verify", { token });
 		expect(verify.status).toBe(200);
 		const cookie = cookieOf(verify);
-		const me = await SELF.fetch(`${ORIGIN}/api/me`, { headers: { Cookie: cookie } });
+		const me = await SELF.fetch(`${ORIGIN}/api/me`, {
+			headers: { Cookie: cookie },
+		});
 		expect(me.status).toBe(200);
-		expect(await me.json()).toMatchObject({ user: { id: "owner", email: "owner@example.com" }, legacyPassword: false });
+		expect(await me.json()).toMatchObject({
+			user: { id: "owner", email: "owner@example.com" },
+			legacyPassword: false,
+		});
 
 		const reuse = await post("/api/auth/email/verify", { token });
 		expect(reuse.status).toBe(410);
 		expect(await reuse.json()).toMatchObject({ code: "LOGIN_INVALID" });
 
-		const logout = await SELF.fetch(`${ORIGIN}/api/logout`, { method: "POST", headers: { Cookie: cookie } });
+		const logout = await SELF.fetch(`${ORIGIN}/api/logout`, {
+			method: "POST",
+			headers: { Cookie: cookie },
+		});
 		expect(logout.status).toBe(200);
-		const after = await SELF.fetch(`${ORIGIN}/api/me`, { headers: { Cookie: cookie } });
+		const after = await SELF.fetch(`${ORIGIN}/api/me`, {
+			headers: { Cookie: cookie },
+		});
 		expect(after.status).toBe(401);
 	});
 
 	it("an expired link is refused", async () => {
 		await post("/api/auth/email/start", { email: "owner@example.com" });
-		const token = tokenIn((await lastMailTo("owner@example.com"))?.text ?? "", "login");
+		const token = tokenIn(
+			(await lastMailTo("owner@example.com"))?.text ?? "",
+			"login",
+		);
 		await expireAll("login_tokens");
 		const verify = await post("/api/auth/email/verify", { token });
 		expect(verify.status).toBe(410);
-		expect(((await verify.json()) as { error: string }).error).toContain("expired");
+		expect(((await verify.json()) as { error: string }).error).toContain(
+			"expired",
+		);
 	});
 
 	it("unknown email: same 200, but nothing is sent (no account discovery)", async () => {
-		const res = await post("/api/auth/email/start", { email: "stranger@example.com" });
+		const res = await post("/api/auth/email/start", {
+			email: "stranger@example.com",
+		});
 		expect(res.status).toBe(200);
 		expect(await lastMailTo("stranger@example.com")).toBeNull();
 	});
 
 	it("garbage and hostile-looking input is rejected cleanly", async () => {
-		expect((await post("/api/auth/email/start", { email: "$(echo INJECTED)@x.com" })).status).toBe(400);
-		const bad = await post("/api/auth/email/verify", { token: "INJECTED' OR '1'='1" });
+		expect(
+			(await post("/api/auth/email/start", { email: "$(echo INJECTED)@x.com" }))
+				.status,
+		).toBe(400);
+		const bad = await post("/api/auth/email/verify", {
+			token: "INJECTED' OR '1'='1",
+		});
 		expect(bad.status).toBe(410);
 		expect(JSON.stringify(await bad.json())).not.toContain("INJECTED");
 	});
@@ -126,7 +175,11 @@ describe("magic-link sign-in", () => {
 		const ip = "203.0.113.7";
 		const statuses: number[] = [];
 		for (let i = 0; i < 6; i++) {
-			const res = await post("/api/auth/email/start", { email: "ratelimit-owner@example.com" }, { "CF-Connecting-IP": ip });
+			const res = await post(
+				"/api/auth/email/start",
+				{ email: "ratelimit-owner@example.com" },
+				{ "CF-Connecting-IP": ip },
+			);
 			statuses.push(res.status);
 		}
 		expect(statuses.slice(0, 5).every((s) => s === 200)).toBe(true);
@@ -137,7 +190,13 @@ describe("magic-link sign-in", () => {
 		const ip = "203.0.113.8";
 		let last = 0;
 		for (let i = 0; i < 21; i++) {
-			last = (await post("/api/auth/email/start", { email: `ip${i}@example.com` }, { "CF-Connecting-IP": ip })).status;
+			last = (
+				await post(
+					"/api/auth/email/start",
+					{ email: `ip${i}@example.com` },
+					{ "CF-Connecting-IP": ip },
+				)
+			).status;
 		}
 		expect(last).toBe(429);
 	});
@@ -148,7 +207,11 @@ describe("magic-link sign-in", () => {
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify({ email: "owner@example.com" }),
 		});
-		const res = await handleStartEmailLogin(request, { ...env, MAIL_TRANSPORT: undefined, EMAIL: undefined });
+		const res = await handleStartEmailLogin(request, {
+			...env,
+			MAIL_TRANSPORT: undefined,
+			EMAIL: undefined,
+		});
 		expect(res.status).toBe(503);
 		expect(await res.json()).toMatchObject({ code: "EMAIL_NOT_CONFIGURED" });
 	});
@@ -164,10 +227,16 @@ describe("invites + membership", () => {
 		const device = accepted.body.deviceToken ?? "";
 		expect(device.startsWith("mdly_dt_")).toBe(true);
 
-		const list = (await (await asDevice(device, "/api/workspaces")).json()) as { workspaces: { name: string }[] };
+		const list = (await (await asDevice(device, "/api/workspaces")).json()) as {
+			workspaces: { name: string }[];
+		};
 		expect(list.workspaces.map((w) => w.name)).toEqual(["team-a"]);
-		expect((await asDevice(device, "/api/files?workspaceId=private-b")).status).toBe(403);
-		expect((await asDevice(device, "/api/files?workspaceId=team-a")).status).toBe(200);
+		expect(
+			(await asDevice(device, "/api/files?workspaceId=private-b")).status,
+		).toBe(403);
+		expect(
+			(await asDevice(device, "/api/files?workspaceId=team-a")).status,
+		).toBe(200);
 
 		const push = await asDevice(device, "/api/files", {
 			method: "POST",
@@ -183,7 +252,9 @@ describe("invites + membership", () => {
 			}),
 		});
 		expect(push.status).toBe(200);
-		const files = (await (await fetchWithBearer("/api/files?workspaceId=team-a")).json()) as {
+		const files = (await (
+			await fetchWithBearer("/api/files?workspaceId=team-a")
+		).json()) as {
 			files: { path: string; updatedBy?: string; updatedByName?: string }[];
 		};
 		const note = files.files.find((f) => f.path === "note.md");
@@ -196,7 +267,10 @@ describe("invites + membership", () => {
 			...jsonBody({ workspaceId: "team-a", email: "x@example.com" }),
 		});
 		expect(memberInvite.status).toBe(403);
-		const memberDelete = await asDevice(device, "/api/workspace/delete", { method: "POST", ...jsonBody({ name: "team-a" }) });
+		const memberDelete = await asDevice(device, "/api/workspace/delete", {
+			method: "POST",
+			...jsonBody({ name: "team-a" }),
+		});
 		expect(memberDelete.status).toBe(403);
 	});
 
@@ -216,19 +290,30 @@ describe("invites + membership", () => {
 	it("two concurrent accepts of one invite: exactly one wins", async () => {
 		await ownerCreatesWorkspace("team-race");
 		const token = await invite("team-race", "race@example.com");
-		const results = await Promise.all([acceptAsDevice(token), acceptAsDevice(token)]);
+		const results = await Promise.all([
+			acceptAsDevice(token),
+			acceptAsDevice(token),
+		]);
 		expect(results.map((r) => r.status).sort()).toEqual([200, 410]);
-		const { members } = (await (await fetchWithBearer("/api/workspace/members?workspaceId=team-race")).json()) as {
+		const { members } = (await (
+			await fetchWithBearer("/api/workspace/members?workspaceId=team-race")
+		).json()) as {
 			members: { email: string }[];
 		};
-		expect(members.filter((m) => m.email === "race@example.com")).toHaveLength(1);
+		expect(members.filter((m) => m.email === "race@example.com")).toHaveLength(
+			1,
+		);
 	});
 
 	it("invite to an existing user reuses the same account; already-member (any casing) is a 409", async () => {
 		await ownerCreatesWorkspace("team-x");
 		await ownerCreatesWorkspace("team-y");
-		const first = await acceptAsDevice(await invite("team-x", "both@example.com"));
-		const second = await acceptAsDevice(await invite("team-y", "BOTH@example.com"));
+		const first = await acceptAsDevice(
+			await invite("team-x", "both@example.com"),
+		);
+		const second = await acceptAsDevice(
+			await invite("team-y", "BOTH@example.com"),
+		);
 		expect(second.status).toBe(200);
 		expect(second.body.user?.id).toBe(first.body.user?.id);
 
@@ -246,17 +331,25 @@ describe("invites + membership", () => {
 
 	it("a removed member loses access on the very next request, even holding a session", async () => {
 		await ownerCreatesWorkspace("team-rm");
-		const accepted = await acceptAsDevice(await invite("team-rm", "gone@example.com"));
+		const accepted = await acceptAsDevice(
+			await invite("team-rm", "gone@example.com"),
+		);
 		const device = accepted.body.deviceToken ?? "";
-		expect((await asDevice(device, "/api/version?workspaceId=team-rm")).status).toBe(200);
+		expect(
+			(await asDevice(device, "/api/version?workspaceId=team-rm")).status,
+		).toBe(200);
 
 		const remove = await fetchWithBearer("/api/workspace/members/remove", {
 			method: "POST",
 			...jsonBody({ workspaceId: "team-rm", userId: accepted.body.user?.id }),
 		});
 		expect(remove.status).toBe(200);
-		expect((await asDevice(device, "/api/version?workspaceId=team-rm")).status).toBe(403);
-		const list = (await (await asDevice(device, "/api/workspaces")).json()) as { workspaces: unknown[] };
+		expect(
+			(await asDevice(device, "/api/version?workspaceId=team-rm")).status,
+		).toBe(403);
+		const list = (await (await asDevice(device, "/api/workspaces")).json()) as {
+			workspaces: unknown[];
+		};
 		expect(list.workspaces).toEqual([]);
 	});
 
@@ -273,7 +366,9 @@ describe("invites + membership", () => {
 	it("members list shows the owner and pending invites; a revoked invite stops working", async () => {
 		await ownerCreatesWorkspace("team-list");
 		const token = await invite("team-list", "pending@example.com");
-		const body = (await (await fetchWithBearer("/api/workspace/members?workspaceId=team-list")).json()) as {
+		const body = (await (
+			await fetchWithBearer("/api/workspace/members?workspaceId=team-list")
+		).json()) as {
 			members: { userId: string; implicit: boolean }[];
 			invites: { id: string; email: string }[];
 		};
@@ -290,32 +385,62 @@ describe("invites + membership", () => {
 
 	it("a revoked device token stops working", async () => {
 		const created = (await (
-			await fetchWithBearer("/api/auth/tokens", { method: "POST", ...jsonBody({ label: "CLI" }) })
+			await fetchWithBearer("/api/auth/tokens", {
+				method: "POST",
+				...jsonBody({ label: "CLI" }),
+			})
 		).json()) as { deviceToken: string; token: { id: string } };
 		expect((await asDevice(created.deviceToken, "/api/me")).status).toBe(200);
-		const revoke = await fetchWithBearer("/api/auth/tokens/revoke", { method: "POST", ...jsonBody({ id: created.token.id }) });
+		const revoke = await fetchWithBearer("/api/auth/tokens/revoke", {
+			method: "POST",
+			...jsonBody({ id: created.token.id }),
+		});
 		expect(revoke.status).toBe(200);
 		expect((await asDevice(created.deviceToken, "/api/me")).status).toBe(401);
 	});
 
 	it("the deprecated shared password still maps to the owner", async () => {
-		const me = (await (await fetchWithBearer("/api/me")).json()) as { user: { id: string }; legacyPassword: boolean };
+		const me = (await (await fetchWithBearer("/api/me")).json()) as {
+			user: { id: string };
+			legacyPassword: boolean;
+		};
 		expect(me).toMatchObject({ user: { id: "owner" }, legacyPassword: true });
 	});
 
 	it("outsiders can't claim or probe an existing workspace", async () => {
 		await ownerCreatesWorkspace("owned-ws");
 		await ownerCreatesWorkspace("team-a");
-		const accepted = await acceptAsDevice(await invite("team-a", "probe@example.com"));
+		const accepted = await acceptAsDevice(
+			await invite("team-a", "probe@example.com"),
+		);
 		const device = accepted.body.deviceToken ?? "";
-		expect((await asDevice(device, "/api/workspace?name=owned-ws")).status).toBe(403);
-		expect((await asDevice(device, "/api/workspace/enable", { method: "POST", ...jsonBody({ name: "owned-ws" }) })).status).toBe(403);
+		expect(
+			(await asDevice(device, "/api/workspace?name=owned-ws")).status,
+		).toBe(403);
+		expect(
+			(
+				await asDevice(device, "/api/workspace/enable", {
+					method: "POST",
+					...jsonBody({ name: "owned-ws" }),
+				})
+			).status,
+		).toBe(403);
 		// A brand-new name is theirs.
-		const created = await asDevice(device, "/api/workspace", { method: "POST", ...jsonBody({ name: "probe-own" }) });
+		const created = await asDevice(device, "/api/workspace", {
+			method: "POST",
+			...jsonBody({ name: "probe-own" }),
+		});
 		expect(created.status).toBe(200);
-		const members = (await (await asDevice(device, "/api/workspace/members?workspaceId=probe-own")).json()) as {
+		const members = (await (
+			await asDevice(device, "/api/workspace/members?workspaceId=probe-own")
+		).json()) as {
 			members: { userId: string; role: string }[];
 		};
-		expect(members.members).toContainEqual(expect.objectContaining({ userId: accepted.body.user?.id, role: "owner" }));
+		expect(members.members).toContainEqual(
+			expect.objectContaining({
+				userId: accepted.body.user?.id,
+				role: "owner",
+			}),
+		);
 	});
 });

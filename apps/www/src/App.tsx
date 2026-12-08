@@ -183,9 +183,7 @@ function WorkspaceRoute({
 			onSwitch={onSwitch}
 			onUnauthorized={markUnauthenticated}
 			onLogout={onLogout}
-			onOpenMembers={() =>
-				navigate(`${workspaceRoute(workspaceId)}/members`)
-			}
+			onOpenMembers={() => navigate(`${workspaceRoute(workspaceId)}/members`)}
 		/>
 	);
 }

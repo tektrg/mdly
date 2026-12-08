@@ -1,15 +1,19 @@
 import {
+	forbiddenResponse,
 	handleLogin,
 	handleLogout,
 	type Principal,
 	roleOf,
-	forbiddenResponse,
 	withAuth,
 	withWorkspace,
 	workspaceIdOf,
 } from "./auth.js";
+import { runOrphanAssetCleanup } from "./cron.js";
 import { SOCKET_USER_HEADER } from "./durableObject/broadcast.js";
+import { errorToResponseBody } from "./durableObject/errors.js";
 import type { WriteAuthor } from "./durableObject/files.js";
+import type { Env } from "./env.js";
+import { json } from "./http.js";
 import {
 	handleAcceptInvite,
 	handleCreateDeviceToken,
@@ -23,11 +27,6 @@ import {
 	handleStartEmailLogin,
 	handleVerifyEmailLogin,
 } from "./identity/routes.js";
-import { workspaceExists } from "./workspaceRegistry.js";
-import { runOrphanAssetCleanup } from "./cron.js";
-import { errorToResponseBody } from "./durableObject/errors.js";
-import type { Env } from "./env.js";
-import { json } from "./http.js";
 import {
 	handleAssetDownload,
 	handleAssetUpload,
@@ -53,6 +52,7 @@ import {
 	handleGetWorkspace,
 	handleListWorkspaces,
 } from "./routes/workspaces.js";
+import { workspaceExists } from "./workspaceRegistry.js";
 
 export { WorkspaceDurableObject } from "./durableObject/workspaceDurableObject.js";
 export { DirectoryDurableObject } from "./identity/directoryDurableObject.js";

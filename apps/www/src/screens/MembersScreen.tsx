@@ -22,7 +22,10 @@ type Props = {
 const BASE = { baseUrl: WORKER_BASE_URL, auth: { kind: "cookie" as const } };
 
 function describe(err: unknown): string {
-	if (err instanceof CloudflareResponseError && err.code === "EMAIL_NOT_CONFIGURED")
+	if (
+		err instanceof CloudflareResponseError &&
+		err.code === "EMAIL_NOT_CONFIGURED"
+	)
 		return "Email sending isn't set up on the server yet, so invites can't be sent.";
 	if (err instanceof CloudflareResponseError && err.code === "RATE_LIMITED")
 		return "Too many invites sent. Try again later.";
@@ -199,7 +202,9 @@ export function MembersScreen({ workspaceId, onBack, onUnauthorized }: Props) {
 				)}
 
 				<section className="flex flex-col gap-2 border-t border-border pt-4">
-					<h2 className="m-0 text-sm font-semibold">Connect the Mac app or CLI</h2>
+					<h2 className="m-0 text-sm font-semibold">
+						Connect the Mac app or CLI
+					</h2>
 					<p className="m-0 text-xs text-muted-foreground">
 						Creates a personal sign-in token for you. Paste it into the Mac
 						app's Cloud Sync password field; it's shown only once.

@@ -65,7 +65,10 @@ function post(base: Base, body: unknown): RequestInit {
 }
 
 /** POST /api/auth/email/start — emails a sign-in link (same answer whether or not the address has an account). */
-export async function requestEmailSignInLink(baseUrl: string, email: string): Promise<void> {
+export async function requestEmailSignInLink(
+	baseUrl: string,
+	email: string,
+): Promise<void> {
 	await requestJson(
 		buildUrl(baseUrl, "/api/auth/email/start"),
 		post({ baseUrl, auth: { kind: "cookie" } }, { email }),
@@ -113,16 +116,26 @@ export async function getMe(base: Base): Promise<Me> {
 	);
 }
 
-export async function listMembers(base: Base, workspaceId: string): Promise<WorkspaceMembers> {
+export async function listMembers(
+	base: Base,
+	workspaceId: string,
+): Promise<WorkspaceMembers> {
 	return requestJson(
-		buildUrl(base.baseUrl, `/api/workspace/members?workspaceId=${encodeURIComponent(workspaceId)}`),
+		buildUrl(
+			base.baseUrl,
+			`/api/workspace/members?workspaceId=${encodeURIComponent(workspaceId)}`,
+		),
 		{ headers: authHeaders(base.auth), ...authFetchInit(base.auth) },
 		MembersSchema,
 		"listMembers",
 	);
 }
 
-export async function inviteMember(base: Base, workspaceId: string, email: string): Promise<void> {
+export async function inviteMember(
+	base: Base,
+	workspaceId: string,
+	email: string,
+): Promise<void> {
 	await requestJson(
 		buildUrl(base.baseUrl, "/api/workspace/invite"),
 		post(base, { workspaceId, email }),
@@ -131,7 +144,11 @@ export async function inviteMember(base: Base, workspaceId: string, email: strin
 	);
 }
 
-export async function revokeInvite(base: Base, workspaceId: string, inviteId: string): Promise<void> {
+export async function revokeInvite(
+	base: Base,
+	workspaceId: string,
+	inviteId: string,
+): Promise<void> {
 	await requestJson(
 		buildUrl(base.baseUrl, "/api/workspace/invite/revoke"),
 		post(base, { workspaceId, inviteId }),
@@ -140,7 +157,11 @@ export async function revokeInvite(base: Base, workspaceId: string, inviteId: st
 	);
 }
 
-export async function removeMember(base: Base, workspaceId: string, userId: string): Promise<void> {
+export async function removeMember(
+	base: Base,
+	workspaceId: string,
+	userId: string,
+): Promise<void> {
 	await requestJson(
 		buildUrl(base.baseUrl, "/api/workspace/members/remove"),
 		post(base, { workspaceId, userId }),
@@ -154,7 +175,10 @@ export async function removeMember(base: Base, workspaceId: string, userId: stri
  * user. Shown once. The Mac app / CLI use it exactly where they used the
  * shared password (it travels as `Authorization: Bearer <token>`).
  */
-export async function createDeviceToken(base: Base, label: string): Promise<string> {
+export async function createDeviceToken(
+	base: Base,
+	label: string,
+): Promise<string> {
 	const data = await requestJson(
 		buildUrl(base.baseUrl, "/api/auth/tokens"),
 		post(base, { label }),

@@ -1,8 +1,8 @@
 import type { Principal } from "../auth.js";
 import { deleteWorkspace } from "../deleteWorkspace.js";
-import { directoryStub } from "../identity/directory.js";
 import type { Env } from "../env.js";
 import { json, readJsonBody } from "../http.js";
+import { directoryStub } from "../identity/directory.js";
 import {
 	ensureWorkspaceRegistered,
 	listWorkspaceNames,
@@ -74,7 +74,8 @@ export async function handleEnableWorkspace(
 	if (!body?.name) return json({ error: "name is required" }, { status: 400 });
 	const existed = await workspaceExists(env, body.name);
 	await ensureWorkspaceRegistered(env, body.name);
-	if (!existed) await directoryStub(env).grantOwnership(body.name, principal.id);
+	if (!existed)
+		await directoryStub(env).grantOwnership(body.name, principal.id);
 	return json({ workspaceId: body.name });
 }
 

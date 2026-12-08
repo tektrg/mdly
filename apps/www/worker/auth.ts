@@ -52,7 +52,10 @@ export type AuthResult =
 const BEARER_PREFIX = "Bearer ";
 
 /** The deprecated shared password's identity: the instance owner. */
-function ownerPrincipal(via: "password-cookie" | "password-bearer", env: Env): Principal {
+function ownerPrincipal(
+	via: "password-cookie" | "password-bearer",
+	env: Env,
+): Principal {
 	return {
 		id: OWNER_USER_ID,
 		email: env.OWNER_EMAIL?.trim().toLowerCase() || null,
@@ -77,11 +80,17 @@ function bearerToken(request: Request): string | null {
 	return header.slice(BEARER_PREFIX.length).trim();
 }
 
-export async function authenticate(request: Request, env: Env): Promise<AuthResult> {
+export async function authenticate(
+	request: Request,
+	env: Env,
+): Promise<AuthResult> {
 	const token = bearerToken(request);
 	if (token !== null) {
 		if (token.startsWith(DEVICE_TOKEN_PREFIX)) {
-			const resolved = await directoryStub(env).resolveSession(await hashToken(token), "device");
+			const resolved = await directoryStub(env).resolveSession(
+				await hashToken(token),
+				"device",
+			);
 			if (!resolved) return { ok: false };
 			return {
 				ok: true,
@@ -91,7 +100,11 @@ export async function authenticate(request: Request, env: Env): Promise<AuthResu
 		}
 		// DEPRECATED: shared password as bearer.
 		if (passwordConfigured(env) && timingSafeEqual(token, env.APP_PASSWORD)) {
-			return { ok: true, principal: ownerPrincipal("password-bearer", env), refreshCookie: null };
+			return {
+				ok: true,
+				principal: ownerPrincipal("password-bearer", env),
+				refreshCookie: null,
+			};
 		}
 		return { ok: false };
 	}
@@ -99,7 +112,10 @@ export async function authenticate(request: Request, env: Env): Promise<AuthResu
 	const sessionId = sessionCookieValue(request);
 	if (!sessionId) return { ok: false };
 	if (sessionId.startsWith(USER_SESSION_PREFIX)) {
-		const resolved = await directoryStub(env).resolveSession(await hashToken(sessionId), "cookie");
+		const resolved = await directoryStub(env).resolveSession(
+			await hashToken(sessionId),
+			"cookie",
+		);
 		if (!resolved) return { ok: false };
 		return {
 			ok: true,
@@ -112,7 +128,11 @@ export async function authenticate(request: Request, env: Env): Promise<AuthResu
 	const session = await loadSession(env, sessionId);
 	if (!session) return { ok: false };
 	await refreshSession(env, sessionId);
-	return { ok: true, principal: ownerPrincipal("password-cookie", env), refreshCookie: sessionId };
+	return {
+		ok: true,
+		principal: ownerPrincipal("password-cookie", env),
+		refreshCookie: sessionId,
+	};
 }
 
 /** Generic, indistinguishable rejection body for R40/R41. */
@@ -121,7 +141,10 @@ export function unauthenticatedResponse(): Response {
 }
 
 export function forbiddenResponse(): Response {
-	return json({ error: "You don't have access to this workspace.", code: "FORBIDDEN" }, { status: 403 });
+	return json(
+		{ error: "You don't have access to this workspace.", code: "FORBIDDEN" },
+		{ status: 403 },
+	);
 }
 
 function withCookie(response: Response, setCookie: string): Response {
@@ -149,7 +172,10 @@ export async function withAuth(
 	if (!auth.ok) return unauthenticatedResponse();
 	const response = await handler(auth.principal);
 	if (auth.refreshCookie && response.status !== 101) {
-		return withCookie(response, sessionSetCookie(auth.refreshCookie, isSecureRequest(request)));
+		return withCookie(
+			response,
+			sessionSetCookie(auth.refreshCookie, isSecureRequest(request)),
+		);
 	}
 	return response;
 }
@@ -159,11 +185,18 @@ export async function withAuth(
  * `name`, in the query string or (POST) the JSON body. Reads a clone so the
  * handler can still read the body.
  */
-export async function workspaceIdOf(request: Request, url: URL): Promise<string | null> {
-	const fromQuery = url.searchParams.get("workspaceId") ?? url.searchParams.get("name");
+export async function workspaceIdOf(
+	request: Request,
+	url: URL,
+): Promise<string | null> {
+	const fromQuery =
+		url.searchParams.get("workspaceId") ?? url.searchParams.get("name");
 	if (fromQuery) return fromQuery;
 	if (request.method !== "POST") return null;
-	const body = (await request.clone().json().catch(() => null)) as {
+	const body = (await request
+		.clone()
+		.json()
+		.catch(() => null)) as {
 		workspaceId?: unknown;
 		name?: unknown;
 	} | null;
@@ -172,7 +205,11 @@ export async function workspaceIdOf(request: Request, url: URL): Promise<string 
 }
 
 /** The caller's effective role in a workspace (instance owner = owner everywhere). */
-export async function roleOf(env: Env, principal: Principal, workspaceId: string): Promise<WorkspaceRole | null> {
+export async function roleOf(
+	env: Env,
+	principal: Principal,
+	workspaceId: string,
+): Promise<WorkspaceRole | null> {
 	if (principal.id === OWNER_USER_ID) return "owner";
 	return directoryStub(env).roleIn(principal.id, workspaceId);
 }
@@ -188,24 +225,38 @@ export async function withWorkspace(
 	env: Env,
 	url: URL,
 	need: WorkspaceRole,
-	handler: (principal: Principal, workspaceId: string | null) => Promise<Response>,
+	handler: (
+		principal: Principal,
+		workspaceId: string | null,
+	) => Promise<Response>,
 	workspaceIdOverride?: string,
 ): Promise<Response> {
 	return withAuth(request, env, async (principal) => {
-		const workspaceId = workspaceIdOverride ?? (await workspaceIdOf(request, url));
+		const workspaceId =
+			workspaceIdOverride ?? (await workspaceIdOf(request, url));
 		if (workspaceId === null) return handler(principal, null);
 		const role = await roleOf(env, principal, workspaceId);
-		if (role === null || (need === "owner" && role !== "owner")) return forbiddenResponse();
+		if (role === null || (need === "owner" && role !== "owner"))
+			return forbiddenResponse();
 		return handler(principal, workspaceId);
 	});
 }
 
 /** DEPRECATED shared-password login (kept for pre-identity clients). */
-export async function handleLogin(request: Request, env: Env): Promise<Response> {
-	const body = (await request.json().catch(() => null)) as { password?: string } | null;
+export async function handleLogin(
+	request: Request,
+	env: Env,
+): Promise<Response> {
+	const body = (await request.json().catch(() => null)) as {
+		password?: string;
+	} | null;
 	const password = body?.password ?? "";
 
-	if (!passwordConfigured(env) || !password || !timingSafeEqual(password, env.APP_PASSWORD)) {
+	if (
+		!passwordConfigured(env) ||
+		!password ||
+		!timingSafeEqual(password, env.APP_PASSWORD)
+	) {
 		// No Set-Cookie, no distinguishing detail (R41).
 		return new Response(null, { status: 401 });
 	}
@@ -222,7 +273,10 @@ export async function handleLogin(request: Request, env: Env): Promise<Response>
 	});
 }
 
-export async function handleLogout(request: Request, env: Env): Promise<Response> {
+export async function handleLogout(
+	request: Request,
+	env: Env,
+): Promise<Response> {
 	const sessionId = sessionCookieValue(request);
 	if (sessionId?.startsWith(USER_SESSION_PREFIX)) {
 		await directoryStub(env).deleteSessionByHash(await hashToken(sessionId));

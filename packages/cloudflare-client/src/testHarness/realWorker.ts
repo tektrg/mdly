@@ -69,6 +69,7 @@ export async function startRealWorker(opts?: {
 		r2Buckets: ["ASSET_BUCKET"],
 		durableObjects: {
 			WORKSPACE_DO: { className: "WorkspaceDurableObject", useSQLite: true },
+			DIRECTORY_DO: { className: "DirectoryDurableObject", useSQLite: true },
 		},
 	});
 	const url = await mf.ready;

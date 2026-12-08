@@ -190,7 +190,8 @@ export class DirectoryDurableObject extends DurableObject<Env> {
 		if (!row) {
 			// An existing non-owner user with this email would collide on the
 			// UNIQUE column; the owner wins the address.
-			if (email) this.sql.exec(`UPDATE users SET email = NULL WHERE email = ?`, email);
+			if (email)
+				this.sql.exec(`UPDATE users SET email = NULL WHERE email = ?`, email);
 			this.sql.exec(
 				`INSERT INTO users (id, email, displayName, createdAt) VALUES (?, ?, ?, ?)`,
 				OWNER_USER_ID,
@@ -199,8 +200,17 @@ export class DirectoryDurableObject extends DurableObject<Env> {
 				Date.now(),
 			);
 		} else if (row.email !== email) {
-			if (email) this.sql.exec(`UPDATE users SET email = NULL WHERE email = ? AND id != ?`, email, OWNER_USER_ID);
-			this.sql.exec(`UPDATE users SET email = ? WHERE id = ?`, email, OWNER_USER_ID);
+			if (email)
+				this.sql.exec(
+					`UPDATE users SET email = NULL WHERE email = ? AND id != ?`,
+					email,
+					OWNER_USER_ID,
+				);
+			this.sql.exec(
+				`UPDATE users SET email = ? WHERE id = ?`,
+				email,
+				OWNER_USER_ID,
+			);
 		}
 	}
 
@@ -330,7 +340,10 @@ export class DirectoryDurableObject extends DurableObject<Env> {
 
 	// --- membership ----------------------------------------------------
 
-	private membershipRole(workspaceId: string, userId: string): WorkspaceRole | null {
+	private membershipRole(
+		workspaceId: string,
+		userId: string,
+	): WorkspaceRole | null {
 		const row = this.sql
 			.exec<{ role: WorkspaceRole }>(
 				`SELECT role FROM memberships WHERE workspaceId = ? AND userId = ?`,
@@ -378,11 +391,19 @@ export class DirectoryDurableObject extends DurableObject<Env> {
 		this.sql.exec(`DELETE FROM invites WHERE workspaceId = ?`, workspaceId);
 	}
 
-	listMembers(workspaceId: string): { members: MemberView[]; invites: InviteView[] } {
+	listMembers(workspaceId: string): {
+		members: MemberView[];
+		invites: InviteView[];
+	} {
 		this.syncOwner();
 		const owner = this.userById(OWNER_USER_ID);
 		const explicit = this.sql
-			.exec<{ userId: string; email: string | null; displayName: string; role: WorkspaceRole }>(
+			.exec<{
+				userId: string;
+				email: string | null;
+				displayName: string;
+				role: WorkspaceRole;
+			}>(
 				`SELECT m.userId, u.email, u.displayName, m.role FROM memberships m
 				 JOIN users u ON u.id = m.userId
 				 WHERE m.workspaceId = ? AND m.userId != ?
@@ -461,13 +482,26 @@ export class DirectoryDurableObject extends DurableObject<Env> {
 	}): { ok: true; invite: InviteView } | DirectoryFailure {
 		this.syncOwner();
 		const email = normalizeEmail(args.email);
-		if (!email) return { ok: false, code: "BAD_EMAIL", message: "Enter a valid email address." };
+		if (!email)
+			return {
+				ok: false,
+				code: "BAD_EMAIL",
+				message: "Enter a valid email address.",
+			};
 		if (this.roleIn(args.invitedBy, args.workspaceId) !== "owner") {
-			return { ok: false, code: "NOT_OWNER", message: "Only a workspace owner can invite." };
+			return {
+				ok: false,
+				code: "NOT_OWNER",
+				message: "Only a workspace owner can invite.",
+			};
 		}
 		const existing = this.userByEmail(email);
 		if (existing && this.roleIn(existing.id, args.workspaceId) !== null) {
-			return { ok: false, code: "ALREADY_MEMBER", message: `${email} is already a member.` };
+			return {
+				ok: false,
+				code: "ALREADY_MEMBER",
+				message: `${email} is already a member.`,
+			};
 		}
 		const now = Date.now();
 		// One live invite per (workspace, email): a re-invite replaces the old link.
@@ -522,7 +556,9 @@ export class DirectoryDurableObject extends DurableObject<Env> {
 		sessionHash: string;
 		kind: SessionKind;
 		label: string;
-	}): { ok: true; user: DirectoryUser; workspaceId: string } | DirectoryFailure {
+	}):
+		| { ok: true; user: DirectoryUser; workspaceId: string }
+		| DirectoryFailure {
 		this.syncOwner();
 		return this.ctx.storage.transactionSync(() => {
 			const now = Date.now();
@@ -541,11 +577,16 @@ export class DirectoryDurableObject extends DurableObject<Env> {
 				)
 				.toArray()[0];
 			const state = tokenState(row ?? null, now);
-			if (state !== "valid" || !row) return tokenFailure("INVITE_INVALID", state);
+			if (state !== "valid" || !row)
+				return tokenFailure("INVITE_INVALID", state);
 
 			let user = this.userByEmail(row.email);
 			if (!user) {
-				user = { id: newId(), email: row.email, displayName: defaultDisplayName(row.email) };
+				user = {
+					id: newId(),
+					email: row.email,
+					displayName: defaultDisplayName(row.email),
+				};
 				this.sql.exec(
 					`INSERT INTO users (id, email, displayName, createdAt) VALUES (?, ?, ?, ?)`,
 					user.id,
@@ -624,13 +665,21 @@ export class DirectoryDurableObject extends DurableObject<Env> {
 				)
 				.toArray()[0];
 			const state = tokenState(row ?? null, now);
-			if (state !== "valid" || !row) return tokenFailure("LOGIN_INVALID", state);
+			if (state !== "valid" || !row)
+				return tokenFailure("LOGIN_INVALID", state);
 			const user = this.userById(row.userId);
 			if (!user) return tokenFailure("LOGIN_INVALID", "missing");
-			this.sql.exec(`UPDATE login_tokens SET usedAt = ? WHERE tokenHash = ?`, now, args.tokenHash);
+			this.sql.exec(
+				`UPDATE login_tokens SET usedAt = ? WHERE tokenHash = ?`,
+				now,
+				args.tokenHash,
+			);
 			this.createSession(user.id, args.sessionHash, args.kind, args.label, now);
 			// Housekeeping: old tokens are useless after expiry.
-			this.sql.exec(`DELETE FROM login_tokens WHERE expiresAt < ?`, now - 24 * 60 * 60 * 1000);
+			this.sql.exec(
+				`DELETE FROM login_tokens WHERE expiresAt < ?`,
+				now - 24 * 60 * 60 * 1000,
+			);
 			return { ok: true as const, user };
 		});
 	}
@@ -661,9 +710,16 @@ export class DirectoryDurableObject extends DurableObject<Env> {
 		}
 		if (worst > 0) return { allowed: false, retryAfterMs: worst };
 		for (const { key } of checks) {
-			this.sql.exec(`INSERT INTO rate_events (key, at) VALUES (?, ?)`, key, now);
+			this.sql.exec(
+				`INSERT INTO rate_events (key, at) VALUES (?, ?)`,
+				key,
+				now,
+			);
 		}
-		this.sql.exec(`DELETE FROM rate_events WHERE at < ?`, now - 24 * 60 * 60 * 1000);
+		this.sql.exec(
+			`DELETE FROM rate_events WHERE at < ?`,
+			now - 24 * 60 * 60 * 1000,
+		);
 		return { allowed: true };
 	}
 

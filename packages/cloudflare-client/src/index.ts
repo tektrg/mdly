@@ -10,18 +10,6 @@ export {
 	CloudflareValidationError,
 } from "./errors.js";
 export {
-	type CreateCloudflareSubscriberOptions,
-	createCloudflareSubscriber,
-	type Subscriber,
-	type WebSocketFactory,
-	type WebSocketLike,
-} from "./subscriber.js";
-export {
-	createVersionLedger,
-	DEFAULT_LEDGER_CAP,
-	type VersionLedger,
-} from "./versionLedger.js";
-export {
 	acceptInvite,
 	createDeviceToken,
 	getMe,
@@ -36,6 +24,18 @@ export {
 	verifyEmailSignIn,
 	type WorkspaceMembers,
 } from "./identity.js";
+export {
+	type CreateCloudflareSubscriberOptions,
+	createCloudflareSubscriber,
+	type Subscriber,
+	type WebSocketFactory,
+	type WebSocketLike,
+} from "./subscriber.js";
+export {
+	createVersionLedger,
+	DEFAULT_LEDGER_CAP,
+	type VersionLedger,
+} from "./versionLedger.js";
 export {
 	type DeleteWorkspaceOptions,
 	deleteWorkspace,

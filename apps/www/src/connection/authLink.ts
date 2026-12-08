@@ -24,7 +24,10 @@ export function parseAuthLink(search: string): AuthLink | null {
  */
 const inFlight = new Map<string, Promise<unknown>>();
 
-export function redeemOnce<T>(token: string, redeem: () => Promise<T>): Promise<T> {
+export function redeemOnce<T>(
+	token: string,
+	redeem: () => Promise<T>,
+): Promise<T> {
 	const existing = inFlight.get(token);
 	if (existing) return existing as Promise<T>;
 	const promise = redeem();

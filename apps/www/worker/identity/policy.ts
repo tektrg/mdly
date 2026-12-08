@@ -52,7 +52,10 @@ export function roleRank(role: WorkspaceRole | null): number {
 }
 
 /** True when `have` is at least `need`. `null` = no access at all. */
-export function hasRole(have: WorkspaceRole | null, need: WorkspaceRole): boolean {
+export function hasRole(
+	have: WorkspaceRole | null,
+	need: WorkspaceRole,
+): boolean {
 	return roleRank(have) >= roleRank(need);
 }
 
@@ -123,12 +126,7 @@ export function decideRemoveMember(args: {
 	return { ok: true };
 }
 
-export type TokenState =
-	| "valid"
-	| "missing"
-	| "expired"
-	| "used"
-	| "revoked";
+export type TokenState = "valid" | "missing" | "expired" | "used" | "revoked";
 
 /** Single-use, expiring token state (invites and magic links share it). */
 export function tokenState(

@@ -1,12 +1,20 @@
 import type { Principal } from "../auth.js";
 import type { Env } from "../env.js";
 import { json, readJsonBody } from "../http.js";
-import { isSecureRequest, sessionSetCookie } from "../session.js";
 import { workspaceStub } from "../routes/workspaceStub.js";
+import { isSecureRequest, sessionSetCookie } from "../session.js";
 import { workspaceExists } from "../workspaceRegistry.js";
 import { directoryStub } from "./directory.js";
-import type { DirectoryFailure, SessionKind } from "./directoryDurableObject.js";
-import { inviteMessage, magicLinkMessage, mailConfigured, sendMail } from "./mailer.js";
+import type {
+	DirectoryFailure,
+	SessionKind,
+} from "./directoryDurableObject.js";
+import {
+	inviteMessage,
+	magicLinkMessage,
+	mailConfigured,
+	sendMail,
+} from "./mailer.js";
 import {
 	DEVICE_TOKEN_PREFIX,
 	hashToken,
@@ -35,7 +43,10 @@ const FAILURE_STATUS: Record<DirectoryFailure["code"], number> = {
 };
 
 function failure(result: DirectoryFailure): Response {
-	return json({ error: result.message, code: result.code }, { status: FAILURE_STATUS[result.code] });
+	return json(
+		{ error: result.message, code: result.code },
+		{ status: FAILURE_STATUS[result.code] },
+	);
 }
 
 function clientIp(request: Request): string {
@@ -49,7 +60,10 @@ function publicOrigin(request: Request, env: Env): string {
 function rateLimited(retryAfterMs: number): Response {
 	return json(
 		{ error: "Too many emails sent. Try again later.", code: "RATE_LIMITED" },
-		{ status: 429, headers: { "Retry-After": String(Math.ceil(retryAfterMs / 1000)) } },
+		{
+			status: 429,
+			headers: { "Retry-After": String(Math.ceil(retryAfterMs / 1000)) },
+		},
 	);
 }
 
@@ -78,20 +92,27 @@ function keepForDevLog(env: Env, code: string): boolean {
 function devLogged(): Response {
 	return json(
 		{
-			error: "Email sending isn't set up. Dev mode: the link was printed to the server log instead.",
+			error:
+				"Email sending isn't set up. Dev mode: the link was printed to the server log instead.",
 			code: "EMAIL_NOT_CONFIGURED",
 		},
 		{ status: 503 },
 	);
 }
 
-function publicUser(user: { id: string; email: string | null; displayName: string }) {
+function publicUser(user: {
+	id: string;
+	email: string | null;
+	displayName: string;
+}) {
 	return { id: user.id, email: user.email, displayName: user.displayName };
 }
 
 type SessionMode = { kind: SessionKind; label: string };
 
-function sessionMode(body: { mode?: unknown; label?: unknown } | null): SessionMode {
+function sessionMode(
+	body: { mode?: unknown; label?: unknown } | null,
+): SessionMode {
 	const kind: SessionKind = body?.mode === "device" ? "device" : "cookie";
 	const label =
 		typeof body?.label === "string" && body.label.trim()
@@ -111,19 +132,30 @@ function sessionResponse(
 ): Response {
 	if (mode.kind === "device") return json({ ...payload, deviceToken: secret });
 	return json(payload, {
-		headers: { "Set-Cookie": sessionSetCookie(secret, isSecureRequest(request)) },
+		headers: {
+			"Set-Cookie": sessionSetCookie(secret, isSecureRequest(request)),
+		},
 	});
 }
 
 function newSessionSecret(kind: SessionKind): string {
-	return randomToken(kind === "device" ? DEVICE_TOKEN_PREFIX : USER_SESSION_PREFIX);
+	return randomToken(
+		kind === "device" ? DEVICE_TOKEN_PREFIX : USER_SESSION_PREFIX,
+	);
 }
 
 /** POST /api/auth/email/start {email} — public. Same 200 whether or not the email has an account. */
-export async function handleStartEmailLogin(request: Request, env: Env): Promise<Response> {
+export async function handleStartEmailLogin(
+	request: Request,
+	env: Env,
+): Promise<Response> {
 	const body = await readJsonBody<{ email?: unknown }>(request);
 	const email = normalizeEmail(body?.email);
-	if (!email) return json({ error: "Enter a valid email address.", code: "BAD_EMAIL" }, { status: 400 });
+	if (!email)
+		return json(
+			{ error: "Enter a valid email address.", code: "BAD_EMAIL" },
+			{ status: 400 },
+		);
 	if (!mailConfigured(env) && !devLogEnabled(env)) return mailNotConfigured();
 	const directory = directoryStub(env);
 	const rate = await directory.consumeRate([
@@ -151,8 +183,15 @@ export async function handleStartEmailLogin(request: Request, env: Env): Promise
 }
 
 /** POST /api/auth/email/verify {token, mode?: "cookie"|"device", label?} — public. */
-export async function handleVerifyEmailLogin(request: Request, env: Env): Promise<Response> {
-	const body = await readJsonBody<{ token?: unknown; mode?: unknown; label?: unknown }>(request);
+export async function handleVerifyEmailLogin(
+	request: Request,
+	env: Env,
+): Promise<Response> {
+	const body = await readJsonBody<{
+		token?: unknown;
+		mode?: unknown;
+		label?: unknown;
+	}>(request);
 	if (typeof body?.token !== "string" || !body.token) {
 		return json({ error: "token is required" }, { status: 400 });
 	}
@@ -165,12 +204,21 @@ export async function handleVerifyEmailLogin(request: Request, env: Env): Promis
 		label: mode.label,
 	});
 	if (!result.ok) return failure(result);
-	return sessionResponse(request, mode, secret, { user: publicUser(result.user) });
+	return sessionResponse(request, mode, secret, {
+		user: publicUser(result.user),
+	});
 }
 
 /** POST /api/invite/accept {token, mode?, label?} — public: the emailed link proves the address. */
-export async function handleAcceptInvite(request: Request, env: Env): Promise<Response> {
-	const body = await readJsonBody<{ token?: unknown; mode?: unknown; label?: unknown }>(request);
+export async function handleAcceptInvite(
+	request: Request,
+	env: Env,
+): Promise<Response> {
+	const body = await readJsonBody<{
+		token?: unknown;
+		mode?: unknown;
+		label?: unknown;
+	}>(request);
 	if (typeof body?.token !== "string" || !body.token) {
 		return json({ error: "token is required" }, { status: 400 });
 	}
@@ -199,7 +247,10 @@ export async function handleMe(principal: Principal): Promise<Response> {
 }
 
 /** GET /api/workspace/members?workspaceId= — any member may see who's in the workspace. */
-export async function handleListMembers(env: Env, workspaceId: string): Promise<Response> {
+export async function handleListMembers(
+	env: Env,
+	workspaceId: string,
+): Promise<Response> {
 	return json(await directoryStub(env).listMembers(workspaceId));
 }
 
@@ -212,10 +263,17 @@ export async function handleInvite(
 ): Promise<Response> {
 	const body = await readJsonBody<{ email?: unknown; role?: unknown }>(request);
 	const email = normalizeEmail(body?.email);
-	if (!email) return json({ error: "Enter a valid email address.", code: "BAD_EMAIL" }, { status: 400 });
+	if (!email)
+		return json(
+			{ error: "Enter a valid email address.", code: "BAD_EMAIL" },
+			{ status: 400 },
+		);
 	const role: WorkspaceRole = body?.role === "owner" ? "owner" : "member";
 	if (!(await workspaceExists(env, workspaceId))) {
-		return json({ error: "Workspace not found", code: "NOT_FOUND" }, { status: 404 });
+		return json(
+			{ error: "Workspace not found", code: "NOT_FOUND" },
+			{ status: 404 },
+		);
 	}
 	if (!mailConfigured(env) && !devLogEnabled(env)) return mailNotConfigured();
 	const directory = directoryStub(env);
@@ -238,7 +296,12 @@ export async function handleInvite(
 	const link = `${publicOrigin(request, env)}/?invite=${token}`;
 	const sent = await sendMail(
 		env,
-		inviteMessage({ to: email, link, workspace: workspaceId, inviter: principal.displayName }),
+		inviteMessage({
+			to: email,
+			link,
+			workspace: workspaceId,
+			inviter: principal.displayName,
+		}),
 	);
 	if (!sent.ok) {
 		if (keepForDevLog(env, sent.code)) return devLogged();
@@ -249,11 +312,21 @@ export async function handleInvite(
 }
 
 /** POST /api/workspace/invite/revoke {workspaceId, inviteId} — owners only. */
-export async function handleRevokeInvite(request: Request, env: Env, workspaceId: string): Promise<Response> {
+export async function handleRevokeInvite(
+	request: Request,
+	env: Env,
+	workspaceId: string,
+): Promise<Response> {
 	const body = await readJsonBody<{ inviteId?: unknown }>(request);
-	if (typeof body?.inviteId !== "string") return json({ error: "inviteId is required" }, { status: 400 });
-	const revoked = await directoryStub(env).revokeInvite(workspaceId, body.inviteId);
-	return revoked ? json({ ok: true }) : json({ error: "Invite not found", code: "NOT_FOUND" }, { status: 404 });
+	if (typeof body?.inviteId !== "string")
+		return json({ error: "inviteId is required" }, { status: 400 });
+	const revoked = await directoryStub(env).revokeInvite(
+		workspaceId,
+		body.inviteId,
+	);
+	return revoked
+		? json({ ok: true })
+		: json({ error: "Invite not found", code: "NOT_FOUND" }, { status: 404 });
 }
 
 /**
@@ -268,7 +341,8 @@ export async function handleRemoveMember(
 	workspaceId: string,
 ): Promise<Response> {
 	const body = await readJsonBody<{ userId?: unknown }>(request);
-	if (typeof body?.userId !== "string") return json({ error: "userId is required" }, { status: 400 });
+	if (typeof body?.userId !== "string")
+		return json({ error: "userId is required" }, { status: 400 });
 	const result = await directoryStub(env).removeMember({
 		actorId: principal.id,
 		workspaceId,
@@ -280,23 +354,46 @@ export async function handleRemoveMember(
 }
 
 /** GET /api/auth/tokens — the caller's device tokens (ids + labels only). */
-export async function handleListDeviceTokens(env: Env, principal: Principal): Promise<Response> {
-	return json({ tokens: await directoryStub(env).listDeviceTokens(principal.id) });
+export async function handleListDeviceTokens(
+	env: Env,
+	principal: Principal,
+): Promise<Response> {
+	return json({
+		tokens: await directoryStub(env).listDeviceTokens(principal.id),
+	});
 }
 
 /** POST /api/auth/tokens {label} — mints a device token for the signed-in user; shown once. */
-export async function handleCreateDeviceToken(request: Request, env: Env, principal: Principal): Promise<Response> {
+export async function handleCreateDeviceToken(
+	request: Request,
+	env: Env,
+	principal: Principal,
+): Promise<Response> {
 	const body = await readJsonBody<{ label?: unknown }>(request);
-	const label = typeof body?.label === "string" && body.label.trim() ? body.label.trim() : "Device";
+	const label =
+		typeof body?.label === "string" && body.label.trim()
+			? body.label.trim()
+			: "Device";
 	const secret = newSessionSecret("device");
-	const view = await directoryStub(env).createDeviceToken(principal.id, await hashToken(secret), label);
+	const view = await directoryStub(env).createDeviceToken(
+		principal.id,
+		await hashToken(secret),
+		label,
+	);
 	return json({ token: view, deviceToken: secret });
 }
 
 /** POST /api/auth/tokens/revoke {id} */
-export async function handleRevokeDeviceToken(request: Request, env: Env, principal: Principal): Promise<Response> {
+export async function handleRevokeDeviceToken(
+	request: Request,
+	env: Env,
+	principal: Principal,
+): Promise<Response> {
 	const body = await readJsonBody<{ id?: unknown }>(request);
-	if (typeof body?.id !== "string") return json({ error: "id is required" }, { status: 400 });
+	if (typeof body?.id !== "string")
+		return json({ error: "id is required" }, { status: 400 });
 	const ok = await directoryStub(env).revokeDeviceToken(principal.id, body.id);
-	return ok ? json({ ok: true }) : json({ error: "Token not found", code: "NOT_FOUND" }, { status: 404 });
+	return ok
+		? json({ ok: true })
+		: json({ error: "Token not found", code: "NOT_FOUND" }, { status: 404 });
 }

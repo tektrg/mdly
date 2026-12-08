@@ -45,19 +45,34 @@ describe("decideRemoveMember", () => {
 		{ userId: "o1", role: "owner" as const },
 	];
 	it("owner removes a member", () => {
-		expect(decideRemoveMember({ actorId: OWNER_USER_ID, targetId: "m1", members }).ok).toBe(true);
+		expect(
+			decideRemoveMember({ actorId: OWNER_USER_ID, targetId: "m1", members })
+				.ok,
+		).toBe(true);
 	});
 	it("member can't remove anyone", () => {
-		expect(decideRemoveMember({ actorId: "m1", targetId: "o1", members })).toMatchObject({ ok: false, code: "NOT_OWNER" });
+		expect(
+			decideRemoveMember({ actorId: "m1", targetId: "o1", members }),
+		).toMatchObject({ ok: false, code: "NOT_OWNER" });
 	});
 	it("instance owner can't remove self (last, implicit owner)", () => {
-		expect(decideRemoveMember({ actorId: OWNER_USER_ID, targetId: OWNER_USER_ID, members })).toMatchObject({ ok: false, code: "LAST_OWNER" });
+		expect(
+			decideRemoveMember({
+				actorId: OWNER_USER_ID,
+				targetId: OWNER_USER_ID,
+				members,
+			}),
+		).toMatchObject({ ok: false, code: "LAST_OWNER" });
 	});
 	it("an explicit owner may leave: the instance owner still owns it", () => {
-		expect(decideRemoveMember({ actorId: "o1", targetId: "o1", members }).ok).toBe(true);
+		expect(
+			decideRemoveMember({ actorId: "o1", targetId: "o1", members }).ok,
+		).toBe(true);
 	});
 	it("non-member target", () => {
-		expect(decideRemoveMember({ actorId: "o1", targetId: "ghost", members })).toMatchObject({ ok: false, code: "NOT_MEMBER" });
+		expect(
+			decideRemoveMember({ actorId: "o1", targetId: "ghost", members }),
+		).toMatchObject({ ok: false, code: "NOT_MEMBER" });
 	});
 });
 
@@ -81,7 +96,10 @@ describe("rateLimitDecision", () => {
 		expect(rateLimitDecision([150], limit, 200)).toEqual({ allowed: true });
 	});
 	it("refuses at the limit with a retry time", () => {
-		expect(rateLimitDecision([150, 160], limit, 200)).toEqual({ allowed: false, retryAfterMs: 50 });
+		expect(rateLimitDecision([150, 160], limit, 200)).toEqual({
+			allowed: false,
+			retryAfterMs: 50,
+		});
 	});
 });
 

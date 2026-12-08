@@ -19,7 +19,10 @@ describe("parseAuthLink", () => {
 describe("redeemOnce", () => {
 	it("runs the redemption once per token", async () => {
 		const redeem = vi.fn(async () => "ok");
-		const [a, b] = await Promise.all([redeemOnce("t1", redeem), redeemOnce("t1", redeem)]);
+		const [a, b] = await Promise.all([
+			redeemOnce("t1", redeem),
+			redeemOnce("t1", redeem),
+		]);
 		expect([a, b]).toEqual(["ok", "ok"]);
 		expect(redeem).toHaveBeenCalledTimes(1);
 	});
