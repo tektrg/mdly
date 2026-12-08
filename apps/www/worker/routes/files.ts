@@ -112,10 +112,34 @@ export async function handleGetFiles(
 		since,
 		includeDeleted: url.searchParams.get("includeDeleted") === "true",
 		cursor,
+		// `content=sidecars`: metadata listing — note bodies left out
+		// (`contentOmitted`), fetched one at a time via GET /api/file.
+		content:
+			url.searchParams.get("content") === "sidecars"
+				? ("sidecars" as const)
+				: ("all" as const),
 	};
 
 	const page = await workspaceStub(env, workspaceId).listFiles(opts);
 	return json({ files: page.files, nextCursor: page.nextCursor });
+}
+
+/** GET /api/file?workspaceId=&path= — one live file with its body, or 404. */
+export async function handleGetFile(
+	request: Request,
+	env: Env,
+): Promise<Response> {
+	const url = new URL(request.url);
+	const workspaceId = url.searchParams.get("workspaceId");
+	const path = url.searchParams.get("path");
+	if (!workspaceId || !path)
+		return json(
+			{ error: "workspaceId and path are required" },
+			{ status: 400 },
+		);
+	const file = await workspaceStub(env, workspaceId).getFile(path);
+	if (!file) return json({ error: "Not found" }, { status: 404 });
+	return json({ file });
 }
 
 /** POST /api/files — SyncBackend.pushFile. */

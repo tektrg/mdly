@@ -40,7 +40,10 @@ import {
 	assertCommentLogSlotInvariant,
 	type FileCursor,
 	type FilePage,
+	getFileRow,
+	type ListContentMode,
 	listFilesPage,
+	type RemoteFileLike,
 	softDeleteFile,
 	upsertFile,
 	type WriteAuthor,
@@ -199,8 +202,14 @@ export class WorkspaceDurableObject extends DurableObject<Env> {
 		includeDeleted?: boolean;
 		cursor?: FileCursor | null;
 		maxBytes?: number;
+		content?: ListContentMode;
 	}): FilePage {
 		return listFilesPage(this.sql, opts);
+	}
+
+	/** One live file with its body (fetch-on-open for metadata listings). */
+	getFile(path: string): RemoteFileLike | null {
+		return getFileRow(this.sql, canonicalFilePath(path));
 	}
 
 	pushFile(args: {

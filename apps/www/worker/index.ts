@@ -40,6 +40,7 @@ import {
 } from "./routes/assets.js";
 import { handleRegisterDevice } from "./routes/devices.js";
 import {
+	handleGetFile,
 	handleGetFiles,
 	handleGetVersion,
 	handlePushFile,
@@ -257,6 +258,11 @@ async function handleApi(
 	if (path === "/api/files" && method === "GET") {
 		return withWorkspace(request, env, url, "member", () =>
 			handleGetFiles(request, env),
+		);
+	}
+	if (path === "/api/file" && method === "GET") {
+		return withWorkspace(request, env, url, "member", () =>
+			handleGetFile(request, env),
 		);
 	}
 	if (path === "/api/files" && method === "POST") {

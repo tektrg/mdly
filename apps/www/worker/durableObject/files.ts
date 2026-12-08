@@ -27,9 +27,32 @@ export type RemoteFileLike = {
 	/** Last writer's user id / display name; absent on pre-identity rows. */
 	updatedBy?: string;
 	updatedByName?: string;
+	/**
+	 * Set only by a metadata listing (`content: "sidecars"`): the body was
+	 * left out (`content` is ""), fetch it with `GET /api/file`. `size` is
+	 * the body's UTF-8 byte length.
+	 */
+	contentOmitted?: true;
+	size?: number;
 };
 
-function toRemoteFile(row: FileRow): RemoteFileLike {
+/**
+ * Which rows of a listing carry their body. "sidecars" = metadata listing
+ * for clients that fetch notes on open (the phone): only `.mdly/` rows
+ * (comment logs, history index — small, needed for the Inbox) keep content.
+ */
+export type ListContentMode = "all" | "sidecars";
+
+/** SQL for a row's body under `mode` (sidecar fence = `.mdly/` prefix). */
+function contentExpr(mode: ListContentMode): string {
+	return mode === "all"
+		? "content"
+		: "(CASE WHEN path = '.mdly' OR substr(path, 1, 6) = '.mdly/' THEN content ELSE '' END)";
+}
+
+function toRemoteFile(
+	row: FileRow & { omitted?: number; size?: number },
+): RemoteFileLike {
 	return {
 		_id: row.path,
 		path: row.path,
@@ -41,7 +64,21 @@ function toRemoteFile(row: FileRow): RemoteFileLike {
 		...(row.updatedBy
 			? { updatedBy: row.updatedBy, updatedByName: row.updatedByName ?? "" }
 			: {}),
+		...(row.omitted === 1
+			? { contentOmitted: true as const, size: row.size ?? 0 }
+			: {}),
 	};
+}
+
+/** One live row by exact path (the phone's fetch-on-open), or null. */
+export function getFileRow(
+	sql: SqlStorage,
+	path: string,
+): RemoteFileLike | null {
+	const row = sql
+		.exec<FileRow>(`SELECT * FROM files WHERE path = ? AND deleted = 0`, path)
+		.toArray()[0];
+	return row ? toRemoteFile(row) : null;
 }
 
 export type FileCursor = { updatedAt: number; path: string };
@@ -115,8 +152,11 @@ export function listFilesPage(
 		includeDeleted?: boolean;
 		cursor?: FileCursor | null;
 		maxBytes?: number;
+		content?: ListContentMode;
 	},
 ): FilePage {
+	const mode: ListContentMode = opts?.content ?? "all";
+	const body = contentExpr(mode);
 	const budget =
 		opts?.maxBytes && opts.maxBytes > 0 ? opts.maxBytes : MAX_LIST_PAGE_BYTES;
 	const cursor = opts?.cursor ?? null;
@@ -126,7 +166,7 @@ export function listFilesPage(
 	const meta = sql
 		.exec<FileMetaRow>(
 			`SELECT updatedAt, path, deleted,
-				${escapedBytes("content")} AS contentEsc,
+				${escapedBytes(body)} AS contentEsc,
 				${escapedBytes("path")} AS pathBytes,
 				${escapedBytes("contentHash")} AS hashBytes,
 				${escapedBytes("deviceId")} AS deviceBytes
@@ -177,7 +217,14 @@ export function listFilesPage(
 		: [];
 	const rows = sql
 		.exec<FileRow>(
-			`SELECT * FROM files
+			`SELECT ${
+				mode === "all"
+					? "*"
+					: `path, contentHash, updatedAt, deviceId, deleted, updatedBy, updatedByName,
+						${body} AS content,
+						(${body} = '' AND content <> '') AS omitted,
+						LENGTH(CAST(content AS BLOB)) AS size`
+			} FROM files
 			 WHERE updatedAt > ?
 			 ${includeDeleted ? "" : "AND deleted = 0"}
 			 AND ((updatedAt > ?) OR (updatedAt = ? AND path > ?))
