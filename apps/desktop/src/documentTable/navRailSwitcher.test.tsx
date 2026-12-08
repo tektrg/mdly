@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getInitialState, serialize } from "../store/persistence";
-import { appStore, workspaceStore } from "../store/state";
+import { appStore, showViewBarStore, workspaceStore } from "../store/state";
 import { STORAGE_KEY } from "../store/storage";
 import { DocumentNarrowList } from "./DocumentNarrowList";
 import { DocumentTable } from "./DocumentTable";
@@ -36,6 +36,8 @@ describe("rail view switcher (A12)", () => {
 	let root: Root;
 
 	beforeEach(() => {
+		// These cover the header switcher, which shows only with the left bar off.
+		showViewBarStore.set(false);
 		container = document.createElement("div");
 		document.body.append(container);
 		root = createRoot(container);

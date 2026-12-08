@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { workspaceStore } from "../store/state";
+import { showViewBarStore, workspaceStore } from "../store/state";
 import { DocumentNarrowList } from "./DocumentNarrowList";
 import { DocumentTable } from "./DocumentTable";
 import type { DocumentListingState } from "./documentListingState";
@@ -25,6 +25,8 @@ describe("nav view swipe over the list", () => {
 	let now: number;
 
 	beforeEach(() => {
+		// These cover the header switcher, which shows only with the left bar off.
+		showViewBarStore.set(false);
 		container = document.createElement("div");
 		document.body.append(container);
 		root = createRoot(container);

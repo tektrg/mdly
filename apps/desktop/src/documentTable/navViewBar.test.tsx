@@ -70,6 +70,7 @@ describe("left view bar", () => {
 	let root: Root;
 
 	beforeEach(async () => {
+		showViewBarStore.set(false);
 		const map = new Map<string, string>();
 		setViewStoreFactoryForTest((ws) =>
 			createLocalStorageViewStore(

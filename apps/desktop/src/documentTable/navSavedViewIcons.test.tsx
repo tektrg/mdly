@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { workspaceStore } from "../store/state";
+import { showViewBarStore, workspaceStore } from "../store/state";
 import { DocumentNarrowList } from "./DocumentNarrowList";
 import { DocumentTable } from "./DocumentTable";
 import type { DocumentListingState } from "./documentListingState";
@@ -38,6 +38,8 @@ describe("saved views in the view switcher", () => {
 	let now: number;
 
 	beforeEach(async () => {
+		// These cover the header switcher, which shows only with the left bar off.
+		showViewBarStore.set(false);
 		const map = new Map<string, string>();
 		setViewStoreFactoryForTest((ws) =>
 			createLocalStorageViewStore(
