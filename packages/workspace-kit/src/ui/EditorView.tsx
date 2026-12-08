@@ -721,6 +721,29 @@ export function EditorView({
 		[editor],
 	);
 
+	// Host-driven focus (the Inbox opening a note at one thread): runs once per
+	// request nonce, as soon as that thread is among the loaded threads.
+	const focusThreadRequest = commentOptions?.focusThreadRequest ?? null;
+	const handledFocusNonceRef = useRef<number | null>(null);
+	useEffect(() => {
+		if (!focusThreadRequest || !editor) return;
+		if (handledFocusNonceRef.current === focusThreadRequest.nonce) return;
+		const { threadId } = focusThreadRequest;
+		if (!resolvedThreads.some((thread) => thread.id === threadId)) return;
+		handledFocusNonceRef.current = focusThreadRequest.nonce;
+		handleSelectThread(threadId);
+		// After the panel/decoration render, so the quote's span exists. Not
+		// cancelled on re-render: selecting opens the panel, which re-renders
+		// at once and would otherwise cancel the jump.
+		requestAnimationFrame(() => handleJumpToThread(threadId));
+	}, [
+		focusThreadRequest,
+		editor,
+		resolvedThreads,
+		handleSelectThread,
+		handleJumpToThread,
+	]);
+
 	const onEditorReadyRef = useRef(onEditorReady);
 	onEditorReadyRef.current = onEditorReady;
 	useEffect(() => {

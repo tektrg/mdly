@@ -167,6 +167,10 @@ const desktopApi = {
 		ipcRenderer.invoke("desktop:read-revision-content", { path, revisionId }),
 	listCommentThreads: (path) =>
 		ipcRenderer.invoke("desktop:comment-list-threads", { path }),
+	listCommentInbox: (workspacePath) =>
+		ipcRenderer.invoke("desktop:comment-inbox-list", { workspacePath }),
+	getCommentInboxDocument: (path) =>
+		ipcRenderer.invoke("desktop:comment-inbox-document", { path }),
 	openCommentThread: (path, anchor, text) =>
 		ipcRenderer.invoke("desktop:comment-open-thread", { path, anchor, text }),
 	replyToCommentThread: (path, threadId, text) =>

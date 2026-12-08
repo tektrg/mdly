@@ -68,7 +68,12 @@ import { notionBrowserUrlForMarkdown } from "./notion/notionBrowserUrl";
 import { parseNotionDatabaseMetadata } from "./notion/notionDatabase";
 import { PluginScreen } from "./plugins/PluginScreen";
 import { PluginScreenNav } from "./plugins/PluginScreenNav";
-import { activePluginScreenStore } from "./plugins/pluginScreenStore";
+import { InboxScreen } from "./inbox/InboxScreen";
+import { useInboxSync } from "./inbox/inboxStore";
+import {
+	activePluginScreenStore,
+	inboxScreenOpenStore,
+} from "./plugins/pluginScreenStore";
 import { usePluginScreens } from "./plugins/usePluginScreens";
 import { EDITABLE_FOCUS_SELECTOR, SIDEBAR_NAV_SELECTOR } from "./selectors";
 import {
@@ -211,6 +216,8 @@ function App() {
 	const headingFontPreference = useStoreValue(headingFontPreferenceStore);
 	const hasWorkspace = workspacePath !== null;
 	const pluginScreenOpen = useStoreValue(activePluginScreenStore) !== null;
+	const inboxOpen = useStoreValue(inboxScreenOpenStore) && workspacePath !== null;
+	useInboxSync();
 	const showViewBar = useStoreValue(showViewBarStore);
 	// Strict single-file mode: a document open with no workspace. The shell
 	// hides the sidebar and the table/list so only that file is visible.
@@ -934,7 +941,21 @@ function App() {
 					/>
 				)}
 				<section className="flex min-h-0 flex-1 flex-col overflow-hidden">
-					{pluginScreenOpen ? (
+					{inboxOpen ? (
+						<InboxScreen
+							documentPane={{
+								hasWorkspaceSidecar,
+								notionDatabaseRefreshToken,
+								onScrollContainerChange: setScrollContainerEl,
+								historyOpen,
+								onHistoryOpenChange: setHistoryOpen,
+								commentsOpen,
+								onCommentsOpenChange: handleCommentsOpenChange,
+								viewingRevision,
+								onViewingRevisionChange: setViewingRevision,
+							}}
+						/>
+					) : pluginScreenOpen ? (
 						<PluginScreen
 							documentPane={{
 								hasWorkspaceSidecar,

@@ -1,16 +1,16 @@
-import type { NavViewId } from "./navHiddenViews";
+import type { NavEntryId } from "./navHiddenViews";
 import type { SavedDocumentView } from "./properties/documentViews";
 
 /** A saved view's key in the switcher; built-ins keep their bare id. */
 export type SavedViewKey = `saved:${string}`;
-export type NavSwitcherKey = NavViewId | SavedViewKey;
+export type NavSwitcherKey = NavEntryId | SavedViewKey;
 
 /**
  * One position in the view switcher (dots, inline buttons, swipe): the
  * built-ins first, then each saved view in file order (saved views R1).
  */
 export type NavSwitcherEntry =
-	| { key: NavViewId; kind: "builtin"; view: NavViewId }
+	| { key: NavEntryId; kind: "builtin"; view: NavEntryId }
 	| {
 			key: SavedViewKey;
 			kind: "saved";
@@ -24,7 +24,7 @@ export function savedViewKey(id: string): SavedViewKey {
 }
 
 export function builtInEntries(
-	views: readonly NavViewId[],
+	views: readonly NavEntryId[],
 ): NavSwitcherEntry[] {
 	return views.map((view) => ({ key: view, kind: "builtin", view }));
 }

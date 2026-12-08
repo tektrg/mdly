@@ -422,6 +422,21 @@ export type CommentThreadListResult = {
 	threads: CommentThread[];
 };
 
+/** One note's threads in the Inbox. `path` is null when the note was deleted. Threads are the store's raw shape: `events` starts with the opener. */
+export type CommentInboxDocument = {
+	docId: string;
+	path: string | null;
+	relativePath: string | null;
+	threads: (CommentThread & {
+		anchorResolution?: { status: "anchored" | "orphaned" | "fallback-anchored" };
+	})[];
+};
+
+export type CommentInboxListResult = {
+	currentAuthor: CommentAuthor;
+	documents: CommentInboxDocument[];
+};
+
 /**
  * Slice 4 (agent access to comments). These mirror
  * `electron/agentToolContract.ts` -- the main process is the single source of
@@ -651,6 +666,10 @@ export type DesktopApi = {
 	): Promise<ReadRevisionContentResult>;
 	/** Read-only: never appends to the comment log. */
 	listCommentThreads(path: string): Promise<CommentThreadListResult>;
+	/** Inbox: every comment thread in a workspace (read-only, runs off the render path in main). */
+	listCommentInbox(workspacePath: string): Promise<CommentInboxListResult>;
+	/** Inbox incremental refresh: one note's threads; null when the path is outside every workspace. */
+	getCommentInboxDocument(path: string): Promise<CommentInboxDocument | null>;
 	openCommentThread(
 		path: string,
 		anchor: CommentTextAnchor,

@@ -10,6 +10,7 @@ import {
 	sanitizeDocumentViews,
 	type WorkspaceDocumentViews,
 } from "../documentTable/properties/documentViews";
+import { type InboxPrefs, sanitizeInboxPrefsMap } from "../inbox/inboxModel";
 import {
 	type ContrastPreference,
 	DEFAULT_HEADING_FONT_PREFERENCE,
@@ -70,6 +71,8 @@ type WorkspaceState = {
 	 * Same per-workspace-map shape and middleware as `navHiddenViews`.
 	 */
 	navViewSorts: Record<string, NavViewSorts>;
+	/** Inbox sort + filters, per workspace (`inbox/inboxModel.ts`). */
+	inboxPrefs: Record<string, InboxPrefs>;
 	/**
 	 * Nav entries (saved views, plugin screens) the user has seen, per
 	 * workspace; anything else gets a "new" dot (`documentTable/navNewEntries.ts`).
@@ -179,6 +182,7 @@ type Persisted = {
 		navViewFilters?: unknown;
 		navHiddenViews?: Record<string, string[]>;
 		navViewSorts?: Record<string, NavViewSorts>;
+		inboxPrefs?: unknown;
 		navSeenEntries?: unknown;
 		selectedSavedViews?: unknown;
 		documentViews?: unknown;
@@ -285,7 +289,8 @@ function sanitizeNavHiddenViews(value: unknown): Record<string, string[]> {
 	)) {
 		if (!Array.isArray(views)) continue;
 		const kept = [...new Set(views)].filter(
-			(view): view is string => view === "folder" || view === "tag",
+			(view): view is string =>
+				view === "folder" || view === "tag" || view === "inbox",
 		);
 		if (kept.length > 0) hidden[workspacePath] = kept;
 	}
@@ -355,6 +360,7 @@ function hydrateWorkspace(ws: Persisted["workspace"]): WorkspaceState {
 		navViewFilters: sanitizeNavViewFilters(ws?.navViewFilters),
 		navHiddenViews: sanitizeNavHiddenViews(ws?.navHiddenViews),
 		navViewSorts: sanitizeNavViewSorts(ws?.navViewSorts),
+		inboxPrefs: sanitizeInboxPrefsMap(ws?.inboxPrefs),
 		navSeenEntries: sanitizeNavSeenEntries(ws?.navSeenEntries),
 		selectedSavedViews: sanitizeSelectedSavedViews(ws?.selectedSavedViews),
 		documentViews: sanitizeDocumentViews(ws?.documentViews),
@@ -470,6 +476,7 @@ export function serialize(state: DesktopState): Persisted {
 			navViewFilters: state.workspace.navViewFilters,
 			navHiddenViews: state.workspace.navHiddenViews,
 			navViewSorts: state.workspace.navViewSorts,
+			inboxPrefs: state.workspace.inboxPrefs,
 			navSeenEntries: state.workspace.navSeenEntries,
 			selectedSavedViews: state.workspace.selectedSavedViews,
 			documentViews: state.workspace.documentViews,

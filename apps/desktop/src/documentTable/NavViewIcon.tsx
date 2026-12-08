@@ -1,23 +1,27 @@
 import MingcuteFolderLine from "~icons/mingcute/folder-line";
+import MingcuteInboxLine from "~icons/mingcute/inbox-line";
 import MingcuteTagLine from "~icons/mingcute/tag-line";
 import MingcuteTimeLine from "~icons/mingcute/time-line";
-import type { NavViewId } from "./navHiddenViews";
+import type { NavEntryId } from "./navHiddenViews";
 import type { NavSwitcherEntry } from "./navSwitcherEntries";
 import { SavedViewIconGlyph } from "./SavedViewIconGlyph";
 
-export const NAV_VIEW_LABEL: Record<NavViewId, string> = {
+export const NAV_VIEW_LABEL: Record<NavEntryId, string> = {
 	recent: "Recent",
 	folder: "Folder",
 	tag: "Tag",
+	inbox: "Inbox",
 };
 
-export function NavViewIcon({ view }: { view: NavViewId }) {
+export function NavViewIcon({ view }: { view: NavEntryId }) {
 	const Icon =
 		view === "recent"
 			? MingcuteTimeLine
 			: view === "folder"
 				? MingcuteFolderLine
-				: MingcuteTagLine;
+				: view === "inbox"
+					? MingcuteInboxLine
+					: MingcuteTagLine;
 	return <Icon aria-hidden="true" className="size-3.5 shrink-0" />;
 }
 

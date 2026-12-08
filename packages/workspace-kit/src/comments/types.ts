@@ -114,4 +114,6 @@ export interface CommentOptions {
 	/** Controlled open state for the thread panel, so a host can coordinate "only one right-edge panel open" against its own other panels. Omit for an uncontrolled panel (its own internal open state). */
 	panelOpen?: boolean;
 	onPanelOpenChange?: (open: boolean) => void;
+	/** Host asks to focus a thread (open the panel, select it, scroll the document to its quote). A new `nonce` re-runs the request; it waits until the thread is loaded. */
+	focusThreadRequest?: { threadId: string; nonce: number } | null;
 }

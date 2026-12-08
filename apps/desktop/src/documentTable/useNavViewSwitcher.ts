@@ -4,6 +4,8 @@ import { type WheelEvent as ReactWheelEvent, useCallback, useRef } from "react";
 import {
 	activePluginScreenStore,
 	closePluginScreen,
+	inboxScreenOpenStore,
+	openInboxScreen,
 } from "../plugins/pluginScreenStore";
 import { workspacePathStore, workspaceStore } from "../store/state";
 import {
@@ -14,8 +16,8 @@ import {
 import { savedViewsStore } from "./documentViewsFileStore";
 import {
 	groupByToViewId,
-	NAV_VIEW_IDS,
-	type NavViewId,
+	NAV_ENTRY_IDS,
+	type NavEntryId,
 	type NavViewOption,
 	setNavHiddenViewToggled,
 } from "./navHiddenViews";
@@ -77,8 +79,9 @@ export function useNavViewSwitcher() {
 			? (workspace.navHiddenViews[workspacePath] ?? NO_HIDDEN_VIEWS)
 			: NO_HIDDEN_VIEWS,
 	) as readonly NavViewOption[];
+	const inboxOpen = useStoreValue(inboxScreenOpenStore);
 	// `recent` is never in `hidden`, so it is always visible.
-	const visible = NAV_VIEW_IDS.filter(
+	const visible = NAV_ENTRY_IDS.filter(
 		(view) => view === "recent" || !hidden.includes(view),
 	);
 	const saved = savedEntries(savedViews);
@@ -86,12 +89,14 @@ export function useNavViewSwitcher() {
 	const entries: NavSwitcherEntry[] = [...builtInEntries(visible), ...saved];
 	/** Inline buttons: every built-in (hidden ones dimmed), then saved views. */
 	const inlineEntries: NavSwitcherEntry[] = [
-		...builtInEntries(NAV_VIEW_IDS),
+		...builtInEntries(NAV_ENTRY_IDS),
 		...saved,
 	];
 	// Only a loaded saved view counts as active; during the brief first paint
 	// before the file is read, no icon is pressed (the selection is kept).
-	const activeKey: NavSwitcherKey | null = activeSavedId
+	const activeKey: NavSwitcherKey | null = inboxOpen
+		? "inbox"
+		: activeSavedId
 		? savedViews.some((view) => view.id === activeSavedId)
 			? savedViewKey(activeSavedId)
 			: null
@@ -103,14 +108,17 @@ export function useNavViewSwitcher() {
 		const action = viewPickAction(
 			key,
 			activeKey,
-			activePluginScreenStore.get() !== null,
+			activePluginScreenStore.get() !== null || inboxScreenOpenStore.get(),
 		);
 		if (action === "ignore") return;
 		closePluginScreen();
 		if (action === "select") apply();
 	};
 
-	const select = (view: NavViewId) => pick(view, () => selectBuiltInView(view));
+	const select = (view: NavEntryId) =>
+		pick(view, () =>
+			view === "inbox" ? openInboxScreen() : selectBuiltInView(view),
+		);
 
 	const selectEntry = (entry: NavSwitcherEntry) => {
 		if (entry.kind === "builtin") select(entry.view);
@@ -124,12 +132,14 @@ export function useNavViewSwitcher() {
 		const next = setNavHiddenViewToggled(workspacePath, view);
 		// Hiding the active view falls back to recent, so the list can never sit
 		// on a hidden view. Anything else stays put.
-		if (next?.includes(view) && view === activeView) select("recent");
+		if (next?.includes(view) && (view === activeKey || view === activeView)) {
+			select("recent");
+		}
 	};
 
 	// A hidden view is restored by selecting it at a wider tier — the Rail
 	// strip has no room for a restore target of its own.
-	const selectInline = (view: NavViewId) => {
+	const selectInline = (view: NavEntryId) => {
 		if (view !== "recent" && hidden.includes(view)) {
 			setNavHiddenViewToggled(workspacePath, view);
 		}

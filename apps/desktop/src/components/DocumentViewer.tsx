@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { desktopApi } from "../desktopApi";
 import { optionsForKey } from "../documentTable/properties/fieldSettings";
 import { fieldSettingsStore } from "../documentTable/properties/fieldSettingsStore";
+import { commentFocusRequestStore } from "../inbox/commentFocusStore";
 import { createEmbedExtension } from "../editor/EmbedExtension";
 import { buildExternalChangeSuggestions } from "../editor/externalChangeDiff";
 import {
@@ -369,6 +370,17 @@ function MarkdownEditor({
 			void desktopApi.setOpenDocumentPath(null);
 		};
 	}, [path]);
+	const commentFocusRequest = useStoreValue(commentFocusRequestStore);
+	const focusThreadRequest = useMemo(
+		() =>
+			commentFocusRequest && commentFocusRequest.path === path
+				? {
+						threadId: commentFocusRequest.threadId,
+						nonce: commentFocusRequest.nonce,
+					}
+				: null,
+		[commentFocusRequest, path],
+	);
 	const commentOptions = useMemo<CommentOptions | undefined>(() => {
 		if (!hasWorkspaceSidecar || !commentIdentity) return undefined;
 		return {
@@ -401,8 +413,10 @@ function MarkdownEditor({
 			refreshSignal: commentRefreshSignal,
 			panelOpen: commentsOpen,
 			onPanelOpenChange: onCommentsOpenChange,
+			focusThreadRequest,
 		};
 	}, [
+		focusThreadRequest,
 		commentIdentity,
 		hasWorkspaceSidecar,
 		path,

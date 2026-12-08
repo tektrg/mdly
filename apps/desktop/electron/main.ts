@@ -88,6 +88,7 @@ import {
 	replyToCommentThreadForPath,
 	resolveCommentThreadForPath,
 } from "./comments";
+import { inboxDocumentForPath, listInboxDocuments } from "./commentInbox";
 import { compareAndSwapWriteFile } from "./compareAndSwapWrite";
 import { recordCrashTraceEvent, startCrashTrace } from "./crashTrace";
 import {
@@ -2184,6 +2185,24 @@ function registerIpc() {
 		},
 	);
 
+	// Inbox: every comment thread in a workspace (read-only). The per-path
+	// channel is the incremental refresh after `desktop:comments-changed`.
+	ipcMain.handle(
+		"desktop:comment-inbox-list",
+		async (_event, { workspacePath }) => {
+			const root = assertGranted(workspacePath);
+			return {
+				currentAuthor: await getHumanAuthor(),
+				documents: await listInboxDocuments(root, grantedRoots),
+			};
+		},
+	);
+	ipcMain.handle(
+		"desktop:comment-inbox-document",
+		async (_event, { path: filePath }) =>
+			inboxDocumentForPath(assertGranted(filePath), grantedRoots),
+	);
+
 	ipcMain.handle(
 		"desktop:comment-open-thread",
 		async (_event, { path: filePath, anchor, text }) => {
@@ -2195,6 +2214,7 @@ function registerIpc() {
 				anchor,
 				text: String(text),
 			});
+			broadcastToRenderers("desktop:comments-changed", resolved);
 			await emitHookEvent(hookTarget(resolved), "comment.added", "user", {
 				quote: typeof anchor?.quote === "string" ? anchor.quote : undefined,
 				text: String(text),
@@ -2213,6 +2233,7 @@ function registerIpc() {
 				threadId: String(threadId),
 				text: String(text),
 			});
+			broadcastToRenderers("desktop:comments-changed", resolved);
 			await emitHookEvent(hookTarget(resolved), "comment.replied", "user", {
 				threadId: String(threadId),
 				text: String(text),
@@ -2410,6 +2431,7 @@ function registerIpc() {
 				author: await getHumanAuthor(),
 				threadId: String(threadId),
 			});
+			broadcastToRenderers("desktop:comments-changed", resolved);
 		},
 	);
 
@@ -2423,6 +2445,7 @@ function registerIpc() {
 				author: await getHumanAuthor(),
 				threadId: String(threadId),
 			});
+			broadcastToRenderers("desktop:comments-changed", resolved);
 		},
 	);
 
@@ -2436,6 +2459,7 @@ function registerIpc() {
 				author: await getHumanAuthor(),
 				threadId: String(threadId),
 			});
+			broadcastToRenderers("desktop:comments-changed", resolved);
 		},
 	);
 

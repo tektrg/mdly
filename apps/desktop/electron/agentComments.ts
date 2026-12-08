@@ -22,6 +22,7 @@ import {
 	type AnchorStatus,
 	type CommentThread,
 	commentsDirPath,
+	listThreads,
 	resolveAnchor,
 	type TextAnchor,
 	type ThreadState,
@@ -512,22 +513,17 @@ function anchorForUniqueQuote(
  * flattened to rendered plain text space with revision history replay and
  * quote-context fallback (mirrors EditorView's live draft resolution).
  */
-async function resolveThreadsForDocument(
+export async function resolveThreadsForDocument(
 	absolutePath: string,
-	ctx: AgentToolContext,
+	grantedRoots: Iterable<string>,
 ): Promise<CommentThread[]> {
-	const { threads } = await listCommentThreadsForPath(
-		absolutePath,
-		ctx.grantedRoots,
-	);
+	const roots = [...grantedRoots];
+	const { threads } = await listCommentThreadsForPath(absolutePath, roots);
 	const body = await readSavedDocumentBodyOrNull(absolutePath);
 	if (body === null) return threads;
 	const flattenedBody = markdownToPlainText(body);
 
-	const workspaceRoot = resolveHistoryWorkspaceRoot(
-		absolutePath,
-		ctx.grantedRoots,
-	);
+	const workspaceRoot = resolveHistoryWorkspaceRoot(absolutePath, roots);
 	const relativePath = workspaceRoot
 		? toWorkspaceRelativePath(workspaceRoot, absolutePath)
 		: null;
@@ -585,7 +581,10 @@ async function documentThreadsForPath(
 	ctx: AgentToolContext,
 	stateFilter: AgentThreadStateFilter,
 ): Promise<AgentDocumentThreads> {
-	const threads = await resolveThreadsForDocument(absolutePath, ctx);
+	const threads = await resolveThreadsForDocument(
+		absolutePath,
+		ctx.grantedRoots,
+	);
 	return {
 		path: toWorkspaceRelativePath(workspaceRoot, absolutePath),
 		threads: threads
@@ -640,47 +639,87 @@ async function currentPathByDocId(
 	return byDocId;
 }
 
+/** One document's threads in a workspace-wide listing. `relativePath` is null when the note was deleted (its comment log outlives it). */
+export interface WorkspaceCommentDocument {
+	docId: string;
+	relativePath: string | null;
+	threads: CommentThread[];
+}
+
+/**
+ * Every document in `workspaceRoot` that has a comment log, with its threads
+ * (anchors resolved against the saved body). Shared by the agent's
+ * `list_threads` (which drops deleted notes) and the renderer's Inbox (which
+ * shows them as "note deleted"). Each document is isolated: a single
+ * unreadable or tampered log is skipped and logged, never fatal — skipping
+ * degrades the answer, throwing would erase it.
+ */
+export async function listWorkspaceCommentDocuments(
+	workspaceRoot: string,
+	grantedRoots: Iterable<string>,
+	options: { includeDeleted: boolean },
+): Promise<WorkspaceCommentDocument[]> {
+	const roots = [...grantedRoots];
+	const [docIds, pathByDocId] = await Promise.all([
+		listCommentLogDocIds(workspaceRoot),
+		currentPathByDocId(workspaceRoot),
+	]);
+
+	const documents: WorkspaceCommentDocument[] = [];
+	for (const docId of docIds) {
+		const relativePath = pathByDocId.get(docId) ?? null;
+		if (!relativePath && !options.includeDeleted) continue;
+		try {
+			if (!relativePath) {
+				const threads = await listThreads(
+					agentFileSystem,
+					workspaceRoot,
+					docId,
+					"",
+					{
+						readRevisionContent: async () => null,
+						flattenDocument: markdownToPlainText,
+					},
+				);
+				documents.push({ docId, relativePath: null, threads });
+				continue;
+			}
+			const absolutePath = nodePath.join(
+				workspaceRoot,
+				...relativePath.split("/"),
+			);
+			documents.push({
+				docId,
+				relativePath,
+				threads: await resolveThreadsForDocument(absolutePath, roots),
+			});
+		} catch (error) {
+			console.error(
+				`[comments] skipped "${relativePath ?? docId}" while listing the workspace:`,
+				error,
+			);
+		}
+	}
+	return documents;
+}
+
 /** B: lists threads across every document in the workspace, skipping any comment log whose note no longer has a current path (deleted). */
 async function allDocumentThreads(
 	workspaceRoot: string,
 	ctx: AgentToolContext,
 	stateFilter: AgentThreadStateFilter,
 ): Promise<AgentDocumentThreads[]> {
-	const [docIds, pathByDocId] = await Promise.all([
-		listCommentLogDocIds(workspaceRoot),
-		currentPathByDocId(workspaceRoot),
-	]);
-
-	const documents: AgentDocumentThreads[] = [];
-	for (const docId of docIds) {
-		const relativePath = pathByDocId.get(docId);
-		if (!relativePath) continue; // note was deleted — nothing to report it against
-		const absolutePath = nodePath.join(
-			workspaceRoot,
-			...relativePath.split("/"),
-		);
-		// Isolated per document on purpose: a single unreadable or
-		// out-of-root entry (a tampered or half-written history index) must
-		// not take down `list_threads` for the entire workspace, which is the
-		// default scope. Skipping the bad document degrades the answer;
-		// throwing would erase it.
-		try {
-			documents.push(
-				await documentThreadsForPath(
-					absolutePath,
-					workspaceRoot,
-					ctx,
-					stateFilter,
-				),
-			);
-		} catch (error) {
-			console.error(
-				`[agent-comments] skipped "${relativePath}" while listing the workspace:`,
-				error,
-			);
-		}
-	}
-	return documents;
+	const documents = await listWorkspaceCommentDocuments(
+		workspaceRoot,
+		ctx.grantedRoots,
+		{ includeDeleted: false },
+	);
+	return documents.map((document) => ({
+		path: document.relativePath ?? "",
+		threads: document.threads
+			.filter((thread) => matchesStateFilter(thread.state, stateFilter))
+			.map(normalizeAgentThread),
+	}));
 }
 
 interface CommentLogCandidate {
@@ -907,7 +946,10 @@ export async function readAgentThread(
 		params.path,
 		ctx,
 	);
-	const threads = await resolveThreadsForDocument(absolutePath, ctx);
+	const threads = await resolveThreadsForDocument(
+		absolutePath,
+		ctx.grantedRoots,
+	);
 	const thread = threads.find((candidate) => candidate.id === params.threadId);
 	if (!thread) {
 		const relativePath = toWorkspaceRelativePath(workspaceRoot, absolutePath);

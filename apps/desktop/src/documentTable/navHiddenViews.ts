@@ -10,6 +10,15 @@ export const NAV_VIEW_IDS = ["recent", "folder", "tag"] as const;
 
 export type NavViewId = (typeof NAV_VIEW_IDS)[number];
 
+/**
+ * Every built-in entry in the switcher, in order: the list's group-by views,
+ * then the Inbox — a built-in screen (all comment threads), not a grouping,
+ * so it is not a `NavViewId`.
+ */
+export const NAV_ENTRY_IDS = [...NAV_VIEW_IDS, "inbox"] as const;
+
+export type NavEntryId = (typeof NAV_ENTRY_IDS)[number];
+
 export function viewIdToGroupBy(view: NavViewId): NavGroupBy {
 	return view === "recent" ? null : view;
 }
@@ -26,13 +35,14 @@ export function groupByToViewId(groupBy: NavGroupBy): NavViewId {
  * `recent` is deliberately not hideable: it is the default and the fallback,
  * so the strip can never be empty.
  */
-export const NAV_VIEW_OPTIONS = ["folder", "tag"] as const;
+export const NAV_VIEW_OPTIONS = ["folder", "tag", "inbox"] as const;
 
 export type NavViewOption = (typeof NAV_VIEW_OPTIONS)[number];
 
 function sanitizeViews(views: readonly unknown[]): NavViewOption[] {
 	const kept = [...new Set(views)].filter(
-		(view): view is NavViewOption => view === "folder" || view === "tag",
+		(view): view is NavViewOption =>
+			NAV_VIEW_OPTIONS.includes(view as NavViewOption),
 	);
 	return NAV_VIEW_OPTIONS.filter((option) => kept.includes(option));
 }

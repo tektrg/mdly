@@ -1,0 +1,65 @@
+/**
+ * Main-process side of the Inbox (all comment threads in a workspace). Reads
+ * only — every write from the Inbox goes through the same
+ * `desktop:comment-reply/resolve/reopen` channels the in-document Comments
+ * panel uses, so agent-hook events fire identically.
+ *
+ * The workspace scan is `agentComments.ts`'s `listWorkspaceCommentDocuments`
+ * (one implementation for the agent tools and the Inbox); the per-path read
+ * is the incremental refresh the renderer asks for when one note's comments
+ * change, so a change never rescans the whole workspace.
+ */
+import nodePath from "node:path";
+import type { CommentThread } from "@mdly/doc-comments";
+import {
+	listWorkspaceCommentDocuments,
+	resolveThreadsForDocument,
+} from "./agentComments";
+import { resolveCommentDocId } from "./comments";
+import {
+	resolveHistoryWorkspaceRoot,
+	toWorkspaceRelativePath,
+} from "./docHistoryWiring";
+
+export interface InboxDocumentPayload {
+	docId: string;
+	/** Absolute path; null when the note was deleted. */
+	path: string | null;
+	relativePath: string | null;
+	threads: CommentThread[];
+}
+
+export async function listInboxDocuments(
+	workspaceRoot: string,
+	grantedRoots: Iterable<string>,
+): Promise<InboxDocumentPayload[]> {
+	const documents = await listWorkspaceCommentDocuments(
+		workspaceRoot,
+		grantedRoots,
+		{ includeDeleted: true },
+	);
+	return documents.map((document) => ({
+		docId: document.docId,
+		path: document.relativePath
+			? nodePath.join(workspaceRoot, ...document.relativePath.split("/"))
+			: null,
+		relativePath: document.relativePath,
+		threads: document.threads,
+	}));
+}
+
+/** One note's threads, for an incremental Inbox refresh. Null when the path is outside every granted workspace. */
+export async function inboxDocumentForPath(
+	absolutePath: string,
+	grantedRoots: Iterable<string>,
+): Promise<InboxDocumentPayload | null> {
+	const roots = [...grantedRoots];
+	const workspaceRoot = resolveHistoryWorkspaceRoot(absolutePath, roots);
+	if (!workspaceRoot) return null;
+	const relativePath = toWorkspaceRelativePath(workspaceRoot, absolutePath);
+	const [docId, threads] = await Promise.all([
+		resolveCommentDocId(workspaceRoot, relativePath),
+		resolveThreadsForDocument(absolutePath, roots),
+	]);
+	return { docId, path: absolutePath, relativePath, threads };
+}
