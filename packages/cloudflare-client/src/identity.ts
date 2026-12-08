@@ -64,14 +64,19 @@ function post(base: Base, body: unknown): RequestInit {
 	};
 }
 
-/** POST /api/auth/email/start — emails a sign-in link (same answer whether or not the address has an account). */
+/**
+ * POST /api/auth/email/start — emails a sign-in link (same answer whether or
+ * not the address has an account). `client: "mobile"` makes the emailed web
+ * link hand the token to the phone app instead of redeeming it in a browser.
+ */
 export async function requestEmailSignInLink(
 	baseUrl: string,
 	email: string,
+	client?: "mobile",
 ): Promise<void> {
 	await requestJson(
 		buildUrl(baseUrl, "/api/auth/email/start"),
-		post({ baseUrl, auth: { kind: "cookie" } }, { email }),
+		post({ baseUrl, auth: { kind: "cookie" } }, { email, client }),
 		OkSchema,
 		"requestEmailSignInLink",
 	);

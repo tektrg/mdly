@@ -144,13 +144,21 @@ function newSessionSecret(kind: SessionKind): string {
 	);
 }
 
-/** POST /api/auth/email/start {email} — public. Same 200 whether or not the email has an account. */
+/**
+ * POST /api/auth/email/start {email, client?: "mobile"} — public. Same 200
+ * whether or not the email has an account. `client: "mobile"` marks the link
+ * `&app=mobile` so the web page hands the token to the phone app
+ * (`mdly://auth?login=…`) instead of redeeming it in the browser.
+ */
 export async function handleStartEmailLogin(
 	request: Request,
 	env: Env,
 ): Promise<Response> {
-	const body = await readJsonBody<{ email?: unknown }>(request);
+	const body = await readJsonBody<{ email?: unknown; client?: unknown }>(
+		request,
+	);
 	const email = normalizeEmail(body?.email);
+	const forApp = body?.client === "mobile";
 	if (!email)
 		return json(
 			{ error: "Enter a valid email address.", code: "BAD_EMAIL" },
@@ -168,7 +176,7 @@ export async function handleStartEmailLogin(
 	const tokenHash = await hashToken(token);
 	const { userExists } = await directory.startLogin(email, tokenHash);
 	if (userExists) {
-		const link = `${publicOrigin(request, env)}/?login=${token}`;
+		const link = `${publicOrigin(request, env)}/?login=${token}${forApp ? "&app=mobile" : ""}`;
 		const sent = await sendMail(env, magicLinkMessage(email, link));
 		if (!sent.ok) {
 			if (keepForDevLog(env, sent.code)) return devLogged();

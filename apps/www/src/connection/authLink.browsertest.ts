@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { parseAuthLink, redeemOnce } from "./authLink";
+import { mobileAppLink, parseAuthLink, redeemOnce } from "./authLink";
 
 describe("parseAuthLink", () => {
 	const hex = "a".repeat(64);
@@ -7,6 +7,8 @@ describe("parseAuthLink", () => {
 		[`?login=${hex}`, { kind: "login", token: hex }],
 		[`?invite=${hex}`, { kind: "invite", token: hex }],
 		[`?invite=${hex}&login=${hex}`, { kind: "invite", token: hex }],
+		[`?login=${hex}&app=mobile`, { kind: "login", token: hex, app: "mobile" }],
+		[`?login=${hex}&app=other`, { kind: "login", token: hex }],
 		["?login=$(echo INJECTED)", null],
 		["?login=", null],
 		["", null],
@@ -25,5 +27,13 @@ describe("redeemOnce", () => {
 		]);
 		expect([a, b]).toEqual(["ok", "ok"]);
 		expect(redeem).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("mobileAppLink", () => {
+	it("builds the app's custom-scheme link", () => {
+		expect(mobileAppLink({ kind: "login", token: "ab12", app: "mobile" })).toBe(
+			"mdly://auth?login=ab12",
+		);
 	});
 });

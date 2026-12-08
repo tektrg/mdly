@@ -4,7 +4,17 @@
  * Worker — redeems them with a POST, so mail scanners that prefetch links
  * can't burn the single-use token.
  */
-export type AuthLink = { kind: "login" | "invite"; token: string };
+export type AuthLink = {
+	kind: "login" | "invite";
+	token: string;
+	/** `&app=mobile`: requested from mdly Mobile — hand off, don't redeem here. */
+	app?: "mobile";
+};
+
+/** The phone app's deep link for a token (custom scheme registered by apps/mobile). */
+export function mobileAppLink(link: AuthLink): string {
+	return `mdly://auth?${link.kind}=${link.token}`;
+}
 
 const TOKEN = /^[0-9a-f]{16,128}$/;
 
@@ -12,7 +22,11 @@ export function parseAuthLink(search: string): AuthLink | null {
 	const params = new URLSearchParams(search);
 	for (const kind of ["invite", "login"] as const) {
 		const token = params.get(kind);
-		if (token !== null) return TOKEN.test(token) ? { kind, token } : null;
+		if (token === null) continue;
+		if (!TOKEN.test(token)) return null;
+		return params.get("app") === "mobile"
+			? { kind, token, app: "mobile" }
+			: { kind, token };
 	}
 	return null;
 }

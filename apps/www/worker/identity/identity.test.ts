@@ -151,6 +151,22 @@ describe("magic-link sign-in", () => {
 		);
 	});
 
+	it("a link requested by the phone app is marked app=mobile (web hands it to the app); others aren't", async () => {
+		await post("/api/auth/email/start", {
+			email: "owner@example.com",
+			client: "mobile",
+		});
+		const mobile = (await lastMailTo("owner@example.com"))?.text ?? "";
+		expect(mobile).toMatch(/\?login=[0-9a-f]+&app=mobile/);
+		await post("/api/auth/email/start", {
+			email: "owner@example.com",
+			client: "$(echo INJECTED)",
+		});
+		const other = (await lastMailTo("owner@example.com"))?.text ?? "";
+		expect(other).not.toContain("app=");
+		expect(other).not.toContain("INJECTED");
+	});
+
 	it("unknown email: same 200, but nothing is sent (no account discovery)", async () => {
 		const res = await post("/api/auth/email/start", {
 			email: "stranger@example.com",
