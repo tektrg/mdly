@@ -9,6 +9,7 @@ import { PluginScreenNav } from "../plugins/PluginScreenNav";
 import { reorderSavedViews } from "./documentTableStore";
 import { NavEntryIcon, navEntryLabel } from "./NavViewIcon";
 import { SavedViewNameInput } from "./SavedViewControls";
+import { NewEntryDot, newEntryLabelSuffix } from "./useNavNewEntries";
 import { useNavViewSwitcher } from "./useNavViewSwitcher";
 import { useSavedViewMenus } from "./useSavedViewMenus";
 import { dropIndicatorClass, useViewReorderDrag } from "./viewReorderDrag";
@@ -31,6 +32,7 @@ export function NavViewBar() {
 		activeKey,
 		hidden,
 		inlineEntries: entries,
+		isEntryNew,
 		selectEntry,
 		selectInline,
 		toggleHidden,
@@ -60,6 +62,7 @@ export function NavViewBar() {
 			{entries.map((entry) => {
 				const isActive = activeKey === entry.key;
 				const label = navEntryLabel(entry);
+				const entryIsNew = isEntryNew(entry);
 				const saved = entry.kind === "saved" ? entry : null;
 				const isHidden =
 					entry.kind === "builtin" &&
@@ -75,7 +78,7 @@ export function NavViewBar() {
 									type="button"
 									data-nav-view-bar-option={entry.key}
 									aria-pressed={isActive}
-									aria-label={`${label} view`}
+									aria-label={`${label} view${newEntryLabelSuffix(entryIsNew)}`}
 									{...(saved ? itemProps(saved.id) : {})}
 									className={cn(
 										"relative flex size-8 shrink-0 items-center justify-center rounded-mdly-control outline-hidden transition-[background-color,color] duration-150 ease-snappy focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20 motion-reduce:transition-none",
@@ -114,6 +117,7 @@ export function NavViewBar() {
 									}}
 								>
 									<NavEntryIcon entry={entry} />
+									<NewEntryDot show={entryIsNew} />
 								</button>
 							}
 						/>

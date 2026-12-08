@@ -16,6 +16,7 @@ import { savedViewsStore } from "./documentViewsFileStore";
 import { ListShapeMenu } from "./ListShapeMenu";
 import { NavViewDots } from "./NavViewDots";
 import { NavEntryIcon, navEntryLabel } from "./NavViewIcon";
+import { NewEntryDot, newEntryLabelSuffix } from "./useNavNewEntries";
 import type { NavDensityTier } from "./navDensity";
 import {
 	describeNavViewSort,
@@ -60,6 +61,7 @@ export function NavListHeader({
 		hidden,
 		entries,
 		inlineEntries,
+		isEntryNew,
 		selectEntry,
 		selectInline,
 		toggleHidden,
@@ -133,6 +135,7 @@ export function NavListHeader({
 					onSavedViewMenu={openSavedViewMenu}
 					onWheel={onWheel}
 					onReorder={reorderSavedViews}
+					isNew={isEntryNew}
 				/>
 			) : !isRail ? (
 				<div
@@ -147,6 +150,7 @@ export function NavListHeader({
 					{inlineEntries.map((entry) => {
 						const isActive = activeKey === entry.key;
 						const label = navEntryLabel(entry);
+						const entryIsNew = isEntryNew(entry);
 						const isHidden =
 							entry.kind === "builtin" &&
 							entry.view !== "recent" &&
@@ -158,7 +162,7 @@ export function NavListHeader({
 								data-nav-view-option={entry.key}
 								{...(entry.kind === "saved" ? itemProps(entry.id) : {})}
 								aria-pressed={isActive}
-								aria-label={`${label} view`}
+								aria-label={`${label} view${newEntryLabelSuffix(entryIsNew)}`}
 								title={
 									entry.kind === "saved"
 										? `${label} — right-click to rename, change icon or delete`
@@ -219,6 +223,7 @@ export function NavListHeader({
 								}}
 							>
 								<NavEntryIcon entry={entry} />
+								<NewEntryDot show={entryIsNew} />
 								<span
 									className={cn(
 										"min-w-0 truncate",

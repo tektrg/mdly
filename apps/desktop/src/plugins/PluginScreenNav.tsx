@@ -1,4 +1,10 @@
 import { useStoreValue } from "@simplestack/store/react";
+import { pluginScreenSeenId } from "../documentTable/navNewEntries";
+import {
+	NewEntryDot,
+	newEntryLabelSuffix,
+	useNavNewEntries,
+} from "../documentTable/useNavNewEntries";
 import { cn } from "../lib/utils";
 import { PluginIcon } from "./PluginIcon";
 import {
@@ -6,7 +12,7 @@ import {
 	closePluginScreen,
 	openPluginScreen,
 } from "./pluginScreenStore";
-import { usePluginScreens } from "./usePluginScreens";
+import { usePluginScreensState } from "./usePluginScreens";
 
 /**
  * One entry per sidebar screen an enabled plugin contributes. Zero
@@ -18,8 +24,15 @@ export function PluginScreenNav({
 }: {
 	variant: "list" | "rail" | "strip";
 }) {
-	const screens = usePluginScreens();
+	const { screens, loaded } = usePluginScreensState();
 	const active = useStoreValue(activePluginScreenStore);
+	const newScreens = useNavNewEntries(
+		"plugins",
+		loaded
+			? screens.map((entry) => pluginScreenSeenId(entry.pluginId, entry.screen.id))
+			: null,
+		active ? pluginScreenSeenId(active.pluginId, active.screenId) : null,
+	);
 	if (screens.length === 0) return null;
 	return (
 		<nav
@@ -38,20 +51,22 @@ export function PluginScreenNav({
 			{screens.map(({ pluginId, pluginName, screen, icon }) => {
 				const isActive =
 					active?.pluginId === pluginId && active.screenId === screen.id;
+				const seenId = pluginScreenSeenId(pluginId, screen.id);
+				const isNew = newScreens.isNew(seenId);
 				return (
 					<button
 						key={`${pluginId}/${screen.id}`}
 						type="button"
 						aria-pressed={isActive}
-						aria-label={`${screen.title} (${pluginName})`}
+						aria-label={`${screen.title} (${pluginName})${newEntryLabelSuffix(isNew)}`}
 						title={screen.title}
-						onClick={() =>
-							isActive
-								? closePluginScreen()
-								: openPluginScreen({ pluginId, screenId: screen.id })
-						}
+						onClick={() => {
+							newScreens.markSeen(seenId);
+							if (isActive) closePluginScreen();
+							else openPluginScreen({ pluginId, screenId: screen.id });
+						}}
 						className={cn(
-							"flex items-center rounded-mdly-control text-start outline-hidden transition-[background-color,color] duration-150 ease-snappy focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20 motion-reduce:transition-none",
+							"relative flex items-center rounded-mdly-control text-start outline-hidden transition-[background-color,color] duration-150 ease-snappy focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20 motion-reduce:transition-none",
 							variant === "list"
 								? "h-7 gap-2 px-2 text-[length:var(--font-size-sidebar)]"
 								: "size-8 shrink-0 justify-center",
@@ -61,6 +76,7 @@ export function PluginScreenNav({
 						)}
 					>
 						<PluginIcon icon={icon} />
+						<NewEntryDot show={isNew} />
 						{variant === "list" ? (
 							<span className="min-w-0 truncate">{screen.title}</span>
 						) : null}

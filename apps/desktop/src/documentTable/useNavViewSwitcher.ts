@@ -27,6 +27,7 @@ import {
 	savedViewKey,
 } from "./navSwitcherEntries";
 import type { SavedDocumentView } from "./properties/documentViews";
+import { useNavNewEntries } from "./useNavNewEntries";
 import { viewPickAction } from "./viewPick";
 
 /** Stable empty for the hidden-views selector (see below). */
@@ -55,6 +56,20 @@ export function useNavViewSwitcher() {
 			? (all[workspacePath]?.views ?? NO_SAVED_VIEWS)
 			: NO_SAVED_VIEWS,
 	);
+	// Baseline/prune only from a settled read: a corrupt or unreadable file
+	// shows stale views, and loading shows none.
+	const savedViewsSettled = useStoreValue(savedViewsStore, (all) => {
+		const status = workspacePath ? all[workspacePath]?.status : undefined;
+		return status === "ok" || status === "missing";
+	});
+	const newViews = useNavNewEntries(
+		"views",
+		savedViewsSettled ? savedViews.map((view) => view.id) : null,
+		activeSavedId ?? null,
+	);
+	/** Saved views only; built-ins never get a "new" dot. */
+	const isEntryNew = (entry: NavSwitcherEntry) =>
+		entry.kind === "saved" && newViews.isNew(entry.id);
 	// The fallback is a module constant, not a literal: the selector must
 	// return a stable reference or the external-store snapshot never settles.
 	const hidden = useStoreValue(workspaceStore, (workspace) =>
@@ -99,7 +114,10 @@ export function useNavViewSwitcher() {
 
 	const selectEntry = (entry: NavSwitcherEntry) => {
 		if (entry.kind === "builtin") select(entry.view);
-		else pick(entry.key, () => selectSavedView(entry.id));
+		else {
+			newViews.markSeen(entry.id);
+			pick(entry.key, () => selectSavedView(entry.id));
+		}
 	};
 
 	const toggleHidden = (view: NavViewOption) => {
@@ -165,6 +183,7 @@ export function useNavViewSwitcher() {
 		visible,
 		entries,
 		inlineEntries,
+		isEntryNew,
 		select,
 		selectEntry,
 		selectInline,

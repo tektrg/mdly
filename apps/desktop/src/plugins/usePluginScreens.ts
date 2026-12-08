@@ -8,7 +8,18 @@ import type { PluginScreenEntry } from "../desktopApi/types";
  * refreshes on a change notice, when the window regains focus, and on mount.
  */
 export function usePluginScreens(): PluginScreenEntry[] {
-	const [screens, setScreens] = useState<PluginScreenEntry[]>([]);
+	return usePluginScreensState().screens;
+}
+
+/** Same, plus `loaded`: false until the first list arrives (no baseline before it). */
+export function usePluginScreensState(): {
+	screens: PluginScreenEntry[];
+	loaded: boolean;
+} {
+	const [state, setState] = useState<{
+		screens: PluginScreenEntry[];
+		loaded: boolean;
+	}>({ screens: [], loaded: false });
 	useEffect(() => {
 		let cancelled = false;
 		const load = () => {
@@ -16,7 +27,7 @@ export function usePluginScreens(): PluginScreenEntry[] {
 			void desktopApi
 				.listPluginScreens()
 				.then((next) => {
-					if (!cancelled) setScreens(next);
+					if (!cancelled) setState({ screens: next, loaded: true });
 				})
 				.catch(() => {
 					// A plugin problem must never break the sidebar; keep what we have.
@@ -31,5 +42,5 @@ export function usePluginScreens(): PluginScreenEntry[] {
 			off?.();
 		};
 	}, []);
-	return screens;
+	return state;
 }

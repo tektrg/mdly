@@ -1,5 +1,9 @@
 import type { DocumentTableSort } from "../documentTable/documentTableView";
 import type { NavGroupExpansion } from "../documentTable/navExpandedGroups";
+import {
+	type NavSeenState,
+	sanitizeNavSeenEntries,
+} from "../documentTable/navNewEntries";
 import type { NavViewFilters } from "../documentTable/navViewFilters";
 import {
 	isDocumentTableSortColumn,
@@ -66,6 +70,11 @@ type WorkspaceState = {
 	 * Same per-workspace-map shape and middleware as `navHiddenViews`.
 	 */
 	navViewSorts: Record<string, NavViewSorts>;
+	/**
+	 * Nav entries (saved views, plugin screens) the user has seen, per
+	 * workspace; anything else gets a "new" dot (`documentTable/navNewEntries.ts`).
+	 */
+	navSeenEntries: Record<string, NavSeenState>;
 	/**
 	 * Saved views R3: the saved view selected in the view switcher, per
 	 * workspace, so it is restored after restart. Only ids — never stored in
@@ -170,6 +179,7 @@ type Persisted = {
 		navViewFilters?: unknown;
 		navHiddenViews?: Record<string, string[]>;
 		navViewSorts?: Record<string, NavViewSorts>;
+		navSeenEntries?: unknown;
 		selectedSavedViews?: unknown;
 		documentViews?: unknown;
 		sortMode?: SortMode;
@@ -345,6 +355,7 @@ function hydrateWorkspace(ws: Persisted["workspace"]): WorkspaceState {
 		navViewFilters: sanitizeNavViewFilters(ws?.navViewFilters),
 		navHiddenViews: sanitizeNavHiddenViews(ws?.navHiddenViews),
 		navViewSorts: sanitizeNavViewSorts(ws?.navViewSorts),
+		navSeenEntries: sanitizeNavSeenEntries(ws?.navSeenEntries),
 		selectedSavedViews: sanitizeSelectedSavedViews(ws?.selectedSavedViews),
 		documentViews: sanitizeDocumentViews(ws?.documentViews),
 		sortMode: ws?.sortMode === "alpha" ? "alpha" : "recent",
@@ -459,6 +470,7 @@ export function serialize(state: DesktopState): Persisted {
 			navViewFilters: state.workspace.navViewFilters,
 			navHiddenViews: state.workspace.navHiddenViews,
 			navViewSorts: state.workspace.navViewSorts,
+			navSeenEntries: state.workspace.navSeenEntries,
 			selectedSavedViews: state.workspace.selectedSavedViews,
 			documentViews: state.workspace.documentViews,
 			sortMode: state.workspace.sortMode,

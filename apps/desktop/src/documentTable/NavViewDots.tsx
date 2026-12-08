@@ -8,6 +8,7 @@ import {
 } from "react";
 import { cn } from "../lib/utils";
 import { NavEntryIcon, navEntryLabel } from "./NavViewIcon";
+import { NewEntryDot, newEntryLabelSuffix } from "./useNavNewEntries";
 import type { NavViewOption } from "./navHiddenViews";
 import type { NavSwitcherEntry, NavSwitcherKey } from "./navSwitcherEntries";
 import { dropIndicatorClass, useViewReorderDrag } from "./viewReorderDrag";
@@ -25,6 +26,7 @@ export function NavViewDots({
 	onSavedViewMenu,
 	onWheel,
 	onReorder,
+	isNew,
 }: {
 	/** Visible built-ins then saved views, in dot order. Only rendered with more than one. */
 	entries: readonly NavSwitcherEntry[];
@@ -37,6 +39,8 @@ export function NavViewDots({
 	onWheel: WheelEventHandler<HTMLElement>;
 	/** Drag a saved-view dot to move it (built-ins stay fixed). */
 	onReorder?: (id: string, beforeId: string | null) => void;
+	/** Saved views not seen yet get a "new" dot. */
+	isNew?: (entry: NavSwitcherEntry) => boolean;
 }) {
 	const savedIds = entries.flatMap((entry) =>
 		entry.kind === "saved" ? [entry.id] : [],
@@ -99,6 +103,7 @@ export function NavViewDots({
 			{entries.map((entry) => {
 				const isActive = active === entry.key;
 				const label = navEntryLabel(entry);
+				const entryIsNew = isNew?.(entry) ?? false;
 				return (
 					<button
 						key={entry.key}
@@ -108,7 +113,7 @@ export function NavViewDots({
 							? itemProps(entry.id)
 							: {})}
 						aria-pressed={isActive}
-						aria-label={`${label} view`}
+						aria-label={`${label} view${newEntryLabelSuffix(entryIsNew)}`}
 						title={
 							entry.kind === "saved"
 								? `${label} — right-click to rename, change icon or delete`
@@ -148,6 +153,7 @@ export function NavViewDots({
 						>
 							<NavEntryIcon entry={entry} />
 						</span>
+						<NewEntryDot show={entryIsNew} />
 					</button>
 				);
 			})}
