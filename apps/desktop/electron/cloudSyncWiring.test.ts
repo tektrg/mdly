@@ -711,3 +711,80 @@ describe("pulled comment logs notify the open document view (Round 5)", () => {
 		expect(notified).toEqual([expected]);
 	}, 15000);
 });
+
+describe("a teammate's pulled note change reaches the agent hook (mdly Mobile review)", () => {
+	async function runWith(remoteBy: {
+		updatedBy?: string;
+		updatedByName?: string;
+	}) {
+		const local = "---\nreview: needs-review\n---\nBody\n";
+		const remote = "---\nreview: approved\n---\nBody\n";
+		await fs.writeFile(path.join(workspaceRoot, "note.md"), local);
+		const hash = (t: string) => contentHash(new TextEncoder().encode(t));
+		const { backend } = createFakeBackend([
+			{
+				path: "note.md",
+				contentHash: await hash(remote),
+				content: remote,
+				deviceId: "phone-1",
+				deleted: false,
+				updatedAt: Date.now(),
+				...remoteBy,
+			},
+		]);
+		const { subscriber } = createFakeSubscriber();
+		const seen: {
+			before: string | null;
+			after: string;
+			person: { id: string; name: string };
+		}[] = [];
+		await writeCloudSyncConfigFixture(workspaceRoot, {
+			backgroundSync: true,
+			workspaceId: "ws-1",
+			deploymentUrl: "http://127.0.0.1:8787",
+		});
+		// The Mac last synced the local version: the remote change is a clean pull.
+		await fs.writeFile(
+			path.join(workspaceRoot, ".hubble", "state.json"),
+			JSON.stringify({
+				lastSyncedAt: 1,
+				files: { "note.md": { hash: await hash(local), lastSyncedAt: 1 } },
+			}),
+		);
+		await startCloudSyncWatcherIfEnabled(workspaceRoot, {
+			echoTracker: createSelfWriteEchoTracker(),
+			grantedRoots: [workspaceRoot],
+			keychain: createFakeKeychain({ [SHARED_CLOUD_SYNC_ACCOUNT]: "pw" }),
+			createBackend: () => backend,
+			createSubscriber: () => subscriber,
+			debounceMs: 20,
+			notifyPulledNoteChanged: ({ before, after, person }) => {
+				seen.push({ before, after, person });
+			},
+		});
+		await waitFor(
+			async () =>
+				(await fs.readFile(path.join(workspaceRoot, "note.md"), "utf8")) ===
+				remote,
+			10000,
+		);
+		await new Promise((r) => setTimeout(r, 100));
+		await stopCloudSyncForWorkspace(workspaceRoot);
+		return { seen, local, remote };
+	}
+
+	it("an attributed pull reports before/after and the person", async () => {
+		const { seen, local, remote } = await runWith({
+			updatedBy: "u-2",
+			updatedByName: "Bea",
+		});
+		expect(seen).toEqual([
+			{ before: local, after: remote, person: { id: "u-2", name: "Bea" } },
+		]);
+	}, 15000);
+
+	it("an unattributed pull (legacy shared password) reports nothing", async () => {
+		const { seen } = await runWith({});
+		expect(seen).toEqual([]);
+	}, 15000);
+});

@@ -122,6 +122,12 @@ export type SyncResult = {
 	 * and not retried while unchanged. Anything else is transient and retried
 	 * next run. Always present (possibly empty) so callers can report it. */
 	failedFiles: FailedFile[];
+	/**
+	 * Who wrote each pulled note, when the server attributed it to a signed-in
+	 * person (per-person identity). Absent for unattributed rows (legacy
+	 * shared password, older servers). Optional so hand-built results compile.
+	 */
+	pulledBy?: Record<string, { id: string; name: string }>;
 };
 
 /** One file that failed to push during a sync run. */
@@ -147,6 +153,9 @@ export type RemoteFile = {
 	updatedAt: number;
 	deviceId: string;
 	deleted: boolean;
+	/** Signed-in person who last wrote it (server identity), when known. */
+	updatedBy?: string;
+	updatedByName?: string;
 };
 
 export type RemoteAsset = {

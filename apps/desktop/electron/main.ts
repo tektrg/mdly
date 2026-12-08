@@ -338,6 +338,10 @@ function cloudSyncDeps(): CloudSyncWiringDeps {
 		// document view listens on it, so no preload/renderer changes.
 		notifyCommentsChanged: (absoluteFilePath: string) =>
 			broadcastToRenderers("desktop:comments-changed", absoluteFilePath),
+		// A teammate's review change from the phone/web wakes the agent the
+		// same way an in-app board move does (attributed to that person).
+		notifyPulledNoteChanged: ({ absolutePath, before, after, person }) =>
+			notifyHumanPropertyChanges(absolutePath, before, after, person),
 	};
 }
 
@@ -897,19 +901,22 @@ function hookTarget(resolved: string) {
 }
 
 /**
- * A renderer write (save / board move) changed a note: notify the agent of
- * changes to notify-flagged properties. Runs after the write, never blocks
- * or fails it. Only the renderer's write handlers call this, so the origin is
- * always the human (agent tools write files directly).
+ * A human write changed a note: notify the agent of changes to notify-flagged
+ * properties. Runs after the write, never blocks or fails it. Callers: the
+ * renderer's write handlers (save / board move) and cloud sync pulling a note
+ * the server attributed to a signed-in teammate (`person`). Agent tools write
+ * files directly and never reach here.
  */
 function notifyHumanPropertyChanges(
 	resolved: string,
 	before: string | null,
 	after: string,
+	person?: { id: string; name: string },
 ) {
 	void notifyPropertyChanges({
 		before,
 		after,
+		person,
 		workspaceRoot: resolveHistoryWorkspaceRoot(resolved, grantedRoots),
 		origin: "human",
 		target: () => hookTarget(resolved),

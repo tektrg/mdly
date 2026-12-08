@@ -11,7 +11,7 @@ import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { assetsWalker, notesWalker, sidecarWalker } from "@mdly/workspace-scan";
 import type { FileSystem, LocalFile } from "./fs.js";
-import { isSyncedSidecarPath, VIEWS_FILE_PATH } from "./sidecarScope.js";
+import { isSyncedSidecarPath, SYNCED_HUBBLE_FILES } from "./sidecarScope.js";
 
 export {
 	WorkspaceDirectoryLimitError,
@@ -223,11 +223,12 @@ export function createNodeFileSystem(
 				include: isSyncedSidecarPath,
 			});
 			const details = walked.details;
-			// The walker only covers `.mdly/`; the saved-views file (R24) is the
-			// one `.hubble` file sync carries, so it is added by exact path.
-			const files = existsSync(join(dir, VIEWS_FILE_PATH))
-				? [...walked.files, VIEWS_FILE_PATH]
-				: walked.files;
+			// The walker only covers `.mdly/`; the synced `.hubble` files (saved
+			// views R24, field settings) are added by exact path.
+			const files = [
+				...walked.files,
+				...SYNCED_HUBBLE_FILES.filter((f) => existsSync(join(dir, f))),
+			];
 			return readTextSnapshot(dir, files, details);
 		},
 		// Same ignore rules as notes, except it still descends into

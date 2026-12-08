@@ -542,7 +542,10 @@ export async function emitPropertyChanges(
 	target: HookTarget,
 	changes: readonly { field: string; from: string | null; to: string | null }[],
 	origin: PropertyChangeOrigin,
-	options: SendEditsOptions = {},
+	options: SendEditsOptions & {
+		/** A teammate's change that arrived by cloud sync: who made it (local event log only; the webhook stays pointer-only). */
+		person?: { id: string; name: string };
+	} = {},
 ): Promise<{ events: HookEvent[]; webhooks: WebhookStatus[] }> {
 	if (origin !== "human" || changes.length === 0)
 		return { events: [], webhooks: [] };
@@ -554,6 +557,7 @@ export async function emitPropertyChanges(
 			from: change.from,
 			to: change.to,
 			by: "human",
+			...(options.person ? { person: options.person, via: "cloud-sync" } : {}),
 		});
 		events.push(event);
 		if (options.appDataDir) {

@@ -119,6 +119,27 @@ describe("notifyPropertyChanges (property.changed)", () => {
 		expect(body).not.toHaveProperty("diff");
 	});
 
+	it("a teammate's synced change is logged with who made it", async () => {
+		const file = path.join(root, "a.md");
+		const target = resolveHookTarget(file, [root]);
+		await notifyPropertyChanges({
+			before: doc("needs-review"),
+			after: doc("approved"),
+			workspaceRoot: root,
+			origin: "human",
+			person: { id: "u-2", name: "Bea" },
+			target: () => target,
+		});
+		const [event] = await readHookEvents(root, target.doc);
+		expect(event).toMatchObject({
+			type: "property.changed",
+			by: "human",
+			to: "approved",
+			person: { id: "u-2", name: "Bea" },
+			via: "cloud-sync",
+		});
+	});
+
 	it("no webhook.json: event is just logged", async () => {
 		const fetchImpl = okFetch();
 		const { target } = await run("human", fetchImpl);

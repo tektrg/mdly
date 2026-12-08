@@ -30,6 +30,7 @@ export {
 	PENDING_FILE_THRESHOLD,
 } from "./scope.js";
 export { mergeJsonlUnion } from "./sidecarMerge.js";
+export { SCHEMA_FILE_PATH, SYNCED_HUBBLE_FILES } from "./sidecarScope.js";
 export type { ExecuteSidecarsDeps, PushChunk } from "./sync.js";
 export {
 	chunkPushOps,

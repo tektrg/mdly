@@ -1,9 +1,11 @@
 /**
- * Main-process half of the review flow: after an in-app write of a note (the
- * renderer's save or a board/calendar compare-and-swap write — the only
- * human write paths), diff the front matter and tell the agent about changes
- * to notify-flagged fields (`fieldSettings.ts`). Agent tools write files
- * directly, never through these IPC handlers, so agent edits never notify.
+ * Main-process half of the review flow: after a human write of a note, diff
+ * the front matter and tell the agent about changes to notify-flagged fields
+ * (`fieldSettings.ts`). Human writes are: the renderer's save, a
+ * board/calendar compare-and-swap write, and a teammate's change pulled by
+ * cloud sync that the server attributed to a signed-in person (mdly Mobile
+ * review). Agent tools on this Mac write files directly, never through these
+ * paths, and their pushes never come back as pulls, so they never notify.
  * Never throws: a failure here must not fail the save.
  */
 import fs from "node:fs/promises";
@@ -69,6 +71,8 @@ export async function notifyPropertyChanges(input: {
 	origin: PropertyChangeOrigin;
 	target: () => HookTarget;
 	options?: SendEditsOptions;
+	/** Set for a teammate's change pulled by cloud sync (see `notifyPulledPropertyChanges`). */
+	person?: { id: string; name: string };
 }): Promise<PropertyChange[]> {
 	try {
 		if (input.origin !== "human") return [];
@@ -79,12 +83,10 @@ export async function notifyPropertyChanges(input: {
 		);
 		const changes = propertyChangesBetween(input.before, input.after, settings);
 		if (changes.length === 0) return [];
-		await emitPropertyChanges(
-			input.target(),
-			changes,
-			input.origin,
-			input.options,
-		);
+		await emitPropertyChanges(input.target(), changes, input.origin, {
+			...input.options,
+			person: input.person,
+		});
 		return changes;
 	} catch (error) {
 		console.error("[agent-hook] property.changed", error);

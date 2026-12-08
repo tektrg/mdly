@@ -19,6 +19,8 @@ export type FakeRemoteRecord = {
 	deleted: boolean;
 	deviceId: string;
 	updatedAt: number;
+	updatedBy?: string;
+	updatedByName?: string;
 };
 
 export function createFakeBackend(seed: FakeRemoteRecord[] = []) {

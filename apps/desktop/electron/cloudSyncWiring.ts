@@ -32,6 +32,7 @@ import {
 	type PendingFolder,
 	plan as planSync,
 	readConfigOrDefault,
+	SYNCED_HUBBLE_FILES,
 	type FileSystem as SyncFileSystem,
 	type SyncPlan,
 	type SyncProgress,
@@ -54,6 +55,7 @@ import {
 import type { KeychainCredentialStore } from "@mdly/cloudflare-client/keychain";
 import { SHARED_CLOUD_SYNC_ACCOUNT } from "@mdly/cloudflare-client/keychain";
 import { createNodeWebSocketFactory } from "@mdly/cloudflare-client/node-ws";
+import { COMMENT_LOG_PATTERN } from "@mdly/doc-comments";
 import {
 	contentHash,
 	historyRootFor,
@@ -184,6 +186,19 @@ export interface CloudSyncWiringDeps {
 	 * `desktop:comments-changed` channel (no new preload/renderer work).
 	 */
 	notifyCommentsChanged?: (absoluteNotePath: string) => void;
+	/**
+	 * Fired after a sync run pulled a note the server attributed to a
+	 * signed-in person (a teammate on mdly Mobile/web), with the note's
+	 * bytes before and after the pull. `main.ts` routes it to the same
+	 * `property.changed` agent hook as in-app edits, so a review change
+	 * on the phone wakes the agent like a board drag on the Mac.
+	 */
+	notifyPulledNoteChanged?: (change: {
+		absolutePath: string;
+		before: string | null;
+		after: string;
+		person: { id: string; name: string };
+	}) => void;
 }
 
 const DEFAULT_DEBOUNCE_MS = 250;
@@ -310,10 +325,10 @@ export function isWatchedSidecarPath(
 		posix === ".mdly" ||
 		posix === ".mdly/comments" ||
 		posix === ".mdly/history" ||
-		// Saved views (R24): the one synced `.hubble` file, plus its folder so
-		// chokidar descends into it. Other `.hubble` files fall to the prune.
+		// The synced `.hubble` files (saved views R24, field settings), plus
+		// their folder so chokidar descends into it. Others fall to the prune.
 		posix === ".hubble" ||
-		posix === ".hubble/views.json"
+		SYNCED_HUBBLE_FILES.includes(posix)
 	) {
 		return true;
 	}
@@ -856,6 +871,11 @@ async function runOnce(
 					done: 0,
 					total: computed.totalOps,
 				});
+				const beforePull = await readBeforePull(
+					workspaceRoot,
+					handle,
+					computed,
+				);
 				const syncResult = await executeSyncPlan(
 					computed,
 					backend,
@@ -869,6 +889,7 @@ async function runOnce(
 				// A comment pulled from another device sits on disk invisible
 				// until the note reopens — tell the open document view now.
 				await notifyPulledCommentLogs(workspaceRoot, handle, computed);
+				await notifyPulledNotes(workspaceRoot, handle, syncResult, beforePull);
 				// Pulled bytes no local revision covers (web-authored) get
 				// their timeline entry here — sidecars already merged above,
 				// so covered pulls record nothing.
@@ -919,18 +940,81 @@ async function runOnce(
 }
 
 /**
+ * Bytes of each markdown note a run is about to pull, read BEFORE execute
+ * overwrites them, so a teammate's front-matter change can be diffed.
+ * Only when someone listens; a missing file reads as null (new note).
+ */
+async function readBeforePull(
+	workspaceRoot: string,
+	handle: RunningCloudSync,
+	computed: SyncPlan,
+): Promise<Map<string, string | null>> {
+	const before = new Map<string, string | null>();
+	if (!handle.deps?.notifyPulledNoteChanged) return before;
+	for (const op of computed.toPull) {
+		if (!/\.(md|markdown|mdx)$/i.test(op.path)) continue;
+		try {
+			before.set(
+				op.path,
+				await fs.readFile(
+					path.join(workspaceRoot, ...op.path.split("/")),
+					"utf8",
+				),
+			);
+		} catch {
+			before.set(op.path, null);
+		}
+	}
+	return before;
+}
+
+/**
+ * After execute: every pulled note the server attributed to a person goes
+ * to `deps.notifyPulledNoteChanged` with its before/after bytes. Never
+ * throws — a listener failure must not fail the sync.
+ */
+async function notifyPulledNotes(
+	workspaceRoot: string,
+	handle: RunningCloudSync,
+	result: {
+		pulled: string[];
+		pulledBy?: Record<string, { id: string; name: string }>;
+	},
+	beforePull: Map<string, string | null>,
+): Promise<void> {
+	const notify = handle.deps?.notifyPulledNoteChanged;
+	if (!notify || !result.pulledBy) return;
+	for (const relativePath of result.pulled) {
+		const person = result.pulledBy[relativePath];
+		// Only a change to a note this Mac already had: a first sync (or a new
+		// Mac joining) pulls every note as "new" and must not wake the agent
+		// once per note.
+		const before = beforePull.get(relativePath);
+		if (!person || before == null) continue;
+		const absolutePath = path.join(workspaceRoot, ...relativePath.split("/"));
+		try {
+			const after = await fs.readFile(absolutePath, "utf8");
+			notify({
+				absolutePath,
+				before,
+				after,
+				person,
+			});
+		} catch {
+			// Deleted mid-run, or a listener error: never break sync.
+		}
+	}
+}
+
+/**
  * Recovers the docId from a workspace-relative comment-log path by
  * stripping the `.mdly/comments/` prefix, a trailing ` <slot>` suffix, and
  * the `.jsonl` extension. Mirrors the server's slot pattern (and
  * `agentComments.ts`'s filename parsing) — null when not a comment log.
  */
 function docIdFromCommentLogPath(sidecarPath: string): string | null {
-	const prefix = ".mdly/comments/";
-	if (!sidecarPath.startsWith(prefix)) return null;
-	const match = /^(.+?)(?: (\d+))?\.jsonl$/i.exec(
-		sidecarPath.slice(prefix.length),
-	);
-	return match ? match[1] : null;
+	const match = COMMENT_LOG_PATTERN.exec(sidecarPath);
+	return match ? (match[1] ?? null) : null;
 }
 
 /**

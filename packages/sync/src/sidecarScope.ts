@@ -32,7 +32,7 @@ export function isSidecarPath(path: string): boolean {
 	return (
 		normalized === ".mdly" ||
 		normalized.startsWith(SIDECAR_PREFIX) ||
-		normalized === VIEWS_FILE_PATH
+		SYNCED_HUBBLE_FILES.includes(normalized)
 	);
 }
 
@@ -42,6 +42,19 @@ export function isSidecarPath(path: string): boolean {
  * `.hubble/config.json` and `views.json.corrupt-*` backups stay local.
  */
 export const VIEWS_FILE_PATH = ".hubble/views.json";
+
+/**
+ * The workspace's field settings (`review:` options, notify flags). Synced so
+ * mdly Mobile offers the same review values as the Mac. Edited on the Mac
+ * only; when both sides changed, the Mac's copy wins (see sync.ts).
+ */
+export const SCHEMA_FILE_PATH = ".hubble/schema.json";
+
+/** Every `.hubble` file sync carries, by exact path (config.json never). */
+export const SYNCED_HUBBLE_FILES: readonly string[] = [
+	VIEWS_FILE_PATH,
+	SCHEMA_FILE_PATH,
+];
 
 /** Workspace-relative prefix for per-document comment logs. */
 const COMMENTS_PREFIX = ".mdly/comments/";
@@ -57,7 +70,7 @@ const HISTORY_PREFIX = ".mdly/history/";
  */
 export function isSyncedSidecarPath(path: string): boolean {
 	const normalized = path.replace(/\\/g, "/");
-	if (normalized === VIEWS_FILE_PATH) return true;
+	if (SYNCED_HUBBLE_FILES.includes(normalized)) return true;
 	if (
 		normalized.startsWith(COMMENTS_PREFIX) &&
 		normalized.length > COMMENTS_PREFIX.length

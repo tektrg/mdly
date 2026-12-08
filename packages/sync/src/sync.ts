@@ -15,6 +15,7 @@ import {
 	isPushableSidecarPath,
 	isSidecarPath,
 	isSyncedSidecarPath,
+	SCHEMA_FILE_PATH,
 	VIEWS_FILE_PATH,
 } from "./sidecarScope.js";
 import type {
@@ -471,7 +472,9 @@ export async function planSidecars(
 		const content =
 			local.relativePath === VIEWS_FILE_PATH
 				? mergeViewsJson(local.content, remote.content)
-				: mergeJsonlUnion(local.content, remote.content);
+				: local.relativePath === SCHEMA_FILE_PATH
+					? local.content // field settings are edited on this Mac: its copy wins
+					: mergeJsonlUnion(local.content, remote.content);
 		// An unreadable views.json on either side: plan nothing, clobber nothing.
 		if (content === null) continue;
 		ops.merged.push({
@@ -921,6 +924,13 @@ export async function execute(
 		await fs.writeFile(`${workspacePath}/${op.path}`, content);
 		nextFiles[op.path] = statFor(hash);
 		result.pulled.push(op.path);
+		if (remote && !remote.deleted && remote.updatedBy) {
+			result.pulledBy ??= {};
+			result.pulledBy[op.path] = {
+				id: remote.updatedBy,
+				name: remote.updatedByName ?? "",
+			};
+		}
 		tick(op.path, "pull");
 	}
 
