@@ -30,7 +30,11 @@ const SORTS: readonly InboxSort[] = ["recent", "oldest", "document"];
 const STATES: readonly InboxStateFilter[] = ["open", "resolved", "all"];
 const AUTHORS: readonly InboxAuthorFilter[] = ["anyone", "me", "agents"];
 
-function pick<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+function pick<T extends string>(
+	value: unknown,
+	allowed: readonly T[],
+	fallback: T,
+): T {
 	return allowed.includes(value as T) ? (value as T) : fallback;
 }
 
@@ -166,13 +170,15 @@ function buildRow(
 		});
 	}
 	const withText = messages.filter(
-		(message) =>
-			message.kind === "thread-opened" || message.kind === "replied",
+		(message) => message.kind === "thread-opened" || message.kind === "replied",
 	);
 	const latestMessage = withText[withText.length - 1] ?? messages[0];
 	let lastActivity: number | null = null;
 	for (const message of messages) {
-		if (message.at !== null && (lastActivity === null || message.at > lastActivity)) {
+		if (
+			message.at !== null &&
+			(lastActivity === null || message.at > lastActivity)
+		) {
 			lastActivity = message.at;
 		}
 	}
@@ -186,8 +192,7 @@ function buildRow(
 		quote: typeof opener.anchor?.quote === "string" ? opener.anchor.quote : "",
 		state: thread.state,
 		orphaned:
-			document.path !== null &&
-			thread.anchorResolution?.status === "orphaned",
+			document.path !== null && thread.anchorResolution?.status === "orphaned",
 		openedBy: opener.by,
 		latest: { by: latestMessage.by, text: latestMessage.text },
 		lastActivity,
@@ -215,7 +220,9 @@ export function filterInboxRows(
 }
 
 function byTimeDesc(a: InboxRow, b: InboxRow): number {
-	return (b.lastActivity ?? 0) - (a.lastActivity ?? 0) || a.key.localeCompare(b.key);
+	return (
+		(b.lastActivity ?? 0) - (a.lastActivity ?? 0) || a.key.localeCompare(b.key)
+	);
 }
 
 export function sortInboxRows(
@@ -308,10 +315,13 @@ export function stepRow(
  */
 export function mergeFullListing(
 	listing: readonly CommentInboxDocument[],
-	current: Readonly<Record<string, { seq: number; document: CommentInboxDocument }>>,
+	current: Readonly<
+		Record<string, { seq: number; document: CommentInboxDocument }>
+	>,
 	startedSeq: number,
 ): Record<string, { seq: number; document: CommentInboxDocument }> {
-	const next: Record<string, { seq: number; document: CommentInboxDocument }> = {};
+	const next: Record<string, { seq: number; document: CommentInboxDocument }> =
+		{};
 	for (const document of listing) {
 		next[document.docId] = { seq: startedSeq, document };
 	}

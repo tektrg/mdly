@@ -3,6 +3,10 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	closePluginScreen,
+	inboxScreenOpenStore,
+} from "../plugins/pluginScreenStore";
+import {
 	currentPathStore,
 	showViewBarStore,
 	workspaceStore,
@@ -95,6 +99,7 @@ describe("left view bar", () => {
 
 	afterEach(() => {
 		act(() => root.unmount());
+		closePluginScreen();
 		document.body.innerHTML = "";
 		selectSavedView(null);
 		setDocumentTableGroupBy(null);
@@ -132,6 +137,7 @@ describe("left view bar", () => {
 			"recent",
 			"folder",
 			"tag",
+			"inbox",
 			`saved:${a}`,
 			`saved:${b}`,
 		]);
@@ -145,6 +151,30 @@ describe("left view bar", () => {
 		await act(async () => option(`saved:${b}`).click());
 		expect(documentTableViewStore.get().activeSavedViewId).toBe(b);
 		expect(option(`saved:${b}`).getAttribute("aria-pressed")).toBe("true");
+	});
+
+	it("the Inbox is a built-in entry: opens its screen; any other view leaves it", async () => {
+		bar();
+		await act(async () => option("inbox").click());
+		expect(inboxScreenOpenStore.get()).toBe(true);
+		expect(option("inbox").getAttribute("aria-pressed")).toBe("true");
+		expect(option("recent").getAttribute("aria-pressed")).toBe("false");
+		// Recent is still the list's view underneath; picking it leaves the Inbox.
+		await act(async () => option("recent").click());
+		expect(inboxScreenOpenStore.get()).toBe(false);
+		expect(option("recent").getAttribute("aria-pressed")).toBe("true");
+	});
+
+	it("hiding the active Inbox falls back to Recent", async () => {
+		bar();
+		await act(async () => option("inbox").click());
+		await act(async () => {
+			option("inbox").dispatchEvent(
+				new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+			);
+		});
+		expect(inboxScreenOpenStore.get()).toBe(false);
+		expect(option("inbox").className).toContain("opacity-50");
 	});
 
 	it("keeps an open document open when a view is picked", async () => {
@@ -162,7 +192,7 @@ describe("left view bar", () => {
 				new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
 			);
 		});
-		expect(keys()).toEqual(["recent", "folder", "tag"]);
+		expect(keys()).toEqual(["recent", "folder", "tag", "inbox"]);
 		expect(option("tag").className).toContain("opacity-50");
 		await act(async () => option("tag").click());
 		expect(option("tag").className).not.toContain("opacity-50");
@@ -202,7 +232,7 @@ describe("left view bar", () => {
 		pointer(window, "pointerup", 16, 4);
 		await act(async () => saved[2].click());
 		expect(getSavedViews(WORKSPACE).map((view) => view.id)).toEqual([c, a, b]);
-		expect(keys().slice(3)).toEqual([`saved:${c}`, `saved:${a}`, `saved:${b}`]);
+		expect(keys().slice(4)).toEqual([`saved:${c}`, `saved:${a}`, `saved:${b}`]);
 		// The click that ends a drag does not select the dragged view.
 		expect(documentTableViewStore.get().activeSavedViewId).toBe(a);
 	});

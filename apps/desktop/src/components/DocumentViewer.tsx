@@ -12,7 +12,6 @@ import { toast } from "sonner";
 import { desktopApi } from "../desktopApi";
 import { optionsForKey } from "../documentTable/properties/fieldSettings";
 import { fieldSettingsStore } from "../documentTable/properties/fieldSettingsStore";
-import { commentFocusRequestStore } from "../inbox/commentFocusStore";
 import { createEmbedExtension } from "../editor/EmbedExtension";
 import { buildExternalChangeSuggestions } from "../editor/externalChangeDiff";
 import {
@@ -30,6 +29,7 @@ import {
 	suggestionKey,
 } from "../editor/SuggestionExtension";
 import { openOrImportNotionMentionPage } from "../fileActions";
+import { commentFocusRequestStore } from "../inbox/commentFocusStore";
 import { hasHtmlExtension, relativeWorkspacePath } from "../lib/filePath";
 import { resolveWikiPath } from "../lib/wikiPath";
 import { parseNotionDatabaseMetadata } from "../notion/notionDatabase";

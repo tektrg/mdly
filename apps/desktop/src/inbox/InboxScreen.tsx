@@ -103,7 +103,9 @@ export function InboxScreen({
 	useEffect(() => {
 		if (!selectedKey) return;
 		listRef.current
-			?.querySelector<HTMLElement>(`[data-inbox-row="${CSS.escape(selectedKey)}"]`)
+			?.querySelector<HTMLElement>(
+				`[data-inbox-row="${CSS.escape(selectedKey)}"]`,
+			)
 			?.scrollIntoView({ block: "nearest" });
 	}, [selectedKey]);
 
@@ -124,7 +126,9 @@ export function InboxScreen({
 		if (target.closest("[data-plugin-editor-pane], textarea, input")) return;
 		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
 			event.preventDefault();
-			setSelectedKey(stepRow(rows, selectedKey, event.key === "ArrowDown" ? 1 : -1));
+			setSelectedKey(
+				stepRow(rows, selectedKey, event.key === "ArrowDown" ? 1 : -1),
+			);
 		} else if (event.key === "Enter") {
 			const row = rows.find((r) => r.key === selectedKey);
 			if (row) {
@@ -147,10 +151,12 @@ export function InboxScreen({
 		<div
 			className="flex h-full min-h-0 flex-1 flex-col outline-hidden"
 			data-inbox-screen
-			onKeyDown={onKeyDown}
 		>
 			<header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border/60 [padding-block:0.5rem] [padding-inline:0.75rem]">
-				<MingcuteInboxLine aria-hidden="true" className="size-3.5 text-muted-foreground" />
+				<MingcuteInboxLine
+					aria-hidden="true"
+					className="size-3.5 text-muted-foreground"
+				/>
 				<h2 className="min-w-0 truncate text-sm font-semibold">Inbox</h2>
 				<span className="text-[11px] text-muted-foreground" aria-live="polite">
 					{status === "loading" && allRows.length === 0
@@ -168,7 +174,9 @@ export function InboxScreen({
 							<PropertyMenuItem
 								key={option.value}
 								checked={prefs.state === option.value}
-								onClick={() => setInboxPrefs(workspacePath, { state: option.value })}
+								onClick={() =>
+									setInboxPrefs(workspacePath, { state: option.value })
+								}
 							>
 								{option.label}
 							</PropertyMenuItem>
@@ -179,7 +187,9 @@ export function InboxScreen({
 							<PropertyMenuItem
 								key={option.value}
 								checked={prefs.author === option.value}
-								onClick={() => setInboxPrefs(workspacePath, { author: option.value })}
+								onClick={() =>
+									setInboxPrefs(workspacePath, { author: option.value })
+								}
 							>
 								{option.label}
 							</PropertyMenuItem>
@@ -188,7 +198,10 @@ export function InboxScreen({
 					<PropertyMenu
 						trigger={
 							<>
-								<MingcuteSortDescendingLine aria-hidden="true" className="size-3.5" />
+								<MingcuteSortDescendingLine
+									aria-hidden="true"
+									className="size-3.5"
+								/>
 								<span>{menuLabel(SORT_OPTIONS, prefs.sort)}</span>
 							</>
 						}
@@ -200,7 +213,9 @@ export function InboxScreen({
 							<PropertyMenuItem
 								key={option.value}
 								checked={prefs.sort === option.value}
-								onClick={() => setInboxPrefs(workspacePath, { sort: option.value })}
+								onClick={() =>
+									setInboxPrefs(workspacePath, { sort: option.value })
+								}
 							>
 								{option.label}
 							</PropertyMenuItem>
@@ -215,7 +230,10 @@ export function InboxScreen({
 					role="listbox"
 					aria-label="Comment threads"
 					tabIndex={0}
-					aria-activedescendant={selectedKey ? `inbox-row-${selectedKey}` : undefined}
+					onKeyDown={onKeyDown}
+					aria-activedescendant={
+						selectedKey ? `inbox-row-${selectedKey}` : undefined
+					}
 					className={cn(
 						"flex min-h-0 min-w-0 flex-col overflow-y-auto outline-hidden [padding-block:0.25rem]",
 						openedPath ? "w-96 shrink-0 border-e border-border/60" : "flex-1",
@@ -227,7 +245,11 @@ export function InboxScreen({
 						<Empty
 							text={`Couldn't read comments: ${error ?? "unknown error"}`}
 							action={
-								<Button size="sm" variant="outline" onClick={() => void loadInbox(workspacePath)}>
+								<Button
+									size="sm"
+									variant="outline"
+									onClick={() => void loadInbox(workspacePath)}
+								>
 									Try again
 								</Button>
 							}
@@ -283,7 +305,7 @@ function InboxRowItem({
 	onOpen: (fullSize: boolean) => void;
 }) {
 	return (
-		// biome-ignore lint/a11y/useFocusableInteractive: the listbox owns focus; rows are its aria-activedescendant options.
+		// biome-ignore lint/a11y/useKeyWithClickEvents: the listbox owns focus and keys (arrows, Enter); rows are its aria-activedescendant options.
 		<div
 			id={`inbox-row-${row.key}`}
 			role="option"
@@ -300,7 +322,9 @@ function InboxRowItem({
 			title={row.path ? "Open (⌘-click: full size)" : "This note was deleted"}
 		>
 			<div className="flex min-w-0 items-baseline gap-2">
-				<span className="min-w-0 truncate text-[13px] font-medium">{row.title}</span>
+				<span className="min-w-0 truncate text-[13px] font-medium">
+					{row.title}
+				</span>
 				{row.relativePath && row.relativePath !== `${row.title}.md` ? (
 					<span className="min-w-0 truncate text-[11px] text-muted-foreground">
 						{row.relativePath}

@@ -428,7 +428,9 @@ export type CommentInboxDocument = {
 	path: string | null;
 	relativePath: string | null;
 	threads: (CommentThread & {
-		anchorResolution?: { status: "anchored" | "orphaned" | "fallback-anchored" };
+		anchorResolution?: {
+			status: "anchored" | "orphaned" | "fallback-anchored";
+		};
 	})[];
 };
 

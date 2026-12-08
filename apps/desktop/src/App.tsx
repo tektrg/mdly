@@ -55,6 +55,8 @@ import {
 	pushCurrentNotionPage,
 	refreshCurrentNotionPage,
 } from "./fileActions";
+import { InboxScreen } from "./inbox/InboxScreen";
+import { useInboxSync } from "./inbox/inboxStore";
 import { basename, joinPath } from "./lib/filePath";
 import { hasHubbleSkillsInstalled } from "./lib/hubbleSkills";
 import {
@@ -68,8 +70,6 @@ import { notionBrowserUrlForMarkdown } from "./notion/notionBrowserUrl";
 import { parseNotionDatabaseMetadata } from "./notion/notionDatabase";
 import { PluginScreen } from "./plugins/PluginScreen";
 import { PluginScreenNav } from "./plugins/PluginScreenNav";
-import { InboxScreen } from "./inbox/InboxScreen";
-import { useInboxSync } from "./inbox/inboxStore";
 import {
 	activePluginScreenStore,
 	inboxScreenOpenStore,
@@ -216,7 +216,8 @@ function App() {
 	const headingFontPreference = useStoreValue(headingFontPreferenceStore);
 	const hasWorkspace = workspacePath !== null;
 	const pluginScreenOpen = useStoreValue(activePluginScreenStore) !== null;
-	const inboxOpen = useStoreValue(inboxScreenOpenStore) && workspacePath !== null;
+	const inboxOpen =
+		useStoreValue(inboxScreenOpenStore) && workspacePath !== null;
 	useInboxSync();
 	const showViewBar = useStoreValue(showViewBarStore);
 	// Strict single-file mode: a document open with no workspace. The shell

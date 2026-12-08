@@ -80,6 +80,7 @@ import {
 	setCloudSyncExcludedFolders,
 	stopAllCloudSync,
 } from "./cloudSyncWiring";
+import { inboxDocumentForPath, listInboxDocuments } from "./commentInbox";
 import {
 	deleteCommentThreadForPath,
 	listCommentThreadsForPath,
@@ -88,7 +89,6 @@ import {
 	replyToCommentThreadForPath,
 	resolveCommentThreadForPath,
 } from "./comments";
-import { inboxDocumentForPath, listInboxDocuments } from "./commentInbox";
 import { compareAndSwapWriteFile } from "./compareAndSwapWrite";
 import { recordCrashTraceEvent, startCrashTrace } from "./crashTrace";
 import {

@@ -50,7 +50,13 @@ function thread(
 			anchor: { from: 0, to: 1, quote: opts.quote ?? "quoted", mode: "quote" },
 		},
 		events: [
-			{ id: openerId, kind: "thread-opened", by, text: `opened ${id}`, prev: null },
+			{
+				id: openerId,
+				kind: "thread-opened",
+				by,
+				text: `opened ${id}`,
+				prev: null,
+			},
 			...(opts.replies ?? []).map((reply, index) => ({
 				id: idAt(reply.at, `${id}r${index}`),
 				kind: "replied" as const,
@@ -156,7 +162,13 @@ describe("filter + sort", () => {
 	});
 	it("resolved / all", () => {
 		expect(
-			keys(visibleInboxRows(rows, { ...DEFAULT_INBOX_PREFS, state: "resolved" }, me)),
+			keys(
+				visibleInboxRows(
+					rows,
+					{ ...DEFAULT_INBOX_PREFS, state: "resolved" },
+					me,
+				),
+			),
 		).toEqual(["agent"]);
 		expect(
 			visibleInboxRows(rows, { ...DEFAULT_INBOX_PREFS, state: "all" }, me),
@@ -168,26 +180,20 @@ describe("filter + sort", () => {
 			"gone",
 			"mine",
 		]);
-		expect(keys(visibleInboxRows(rows, { ...all, author: "agents" }, me))).toEqual([
-			"agent",
-		]);
+		expect(
+			keys(visibleInboxRows(rows, { ...all, author: "agents" }, me)),
+		).toEqual(["agent"]);
 		// no identity yet: "me" matches nothing rather than everything
 		expect(visibleInboxRows(rows, { ...all, author: "me" }, null)).toEqual([]);
 	});
 	it("oldest and by document (deleted notes last)", () => {
 		const all = { ...DEFAULT_INBOX_PREFS, state: "all" as const };
-		expect(keys(visibleInboxRows(rows, { ...all, sort: "oldest" }, me))).toEqual([
-			"mine",
-			"other",
-			"agent",
-			"gone",
-		]);
-		expect(keys(visibleInboxRows(rows, { ...all, sort: "document" }, me))).toEqual([
-			"other",
-			"agent",
-			"mine",
-			"gone",
-		]);
+		expect(
+			keys(visibleInboxRows(rows, { ...all, sort: "oldest" }, me)),
+		).toEqual(["mine", "other", "agent", "gone"]);
+		expect(
+			keys(visibleInboxRows(rows, { ...all, sort: "document" }, me)),
+		).toEqual(["other", "agent", "mine", "gone"]);
 	});
 	it("counts open threads", () => {
 		expect(countOpenThreads(rows)).toBe(3);
@@ -251,7 +257,10 @@ describe("mergeFullListing", () => {
 		const fresh = doc("d1", "a.md", [thread("new")]);
 		const merged = mergeFullListing(
 			[stale, doc("d2", "b.md", [])],
-			{ d1: { seq: 5, document: fresh }, d3: { seq: 1, document: doc("d3", "c.md", []) } },
+			{
+				d1: { seq: 5, document: fresh },
+				d3: { seq: 1, document: doc("d3", "c.md", []) },
+			},
 			3,
 		);
 		expect(merged.d1.document).toBe(fresh);

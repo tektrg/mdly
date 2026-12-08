@@ -145,6 +145,7 @@ describe("saved views in the view switcher", () => {
 			"recent",
 			"folder",
 			"tag",
+			"inbox",
 			`saved:${a}`,
 			`saved:${b}`,
 		]);

@@ -85,8 +85,15 @@ export function useNavViewSwitcher() {
 		(view) => view === "recent" || !hidden.includes(view),
 	);
 	const saved = savedEntries(savedViews);
-	/** Dots and swipe: visible built-ins, then saved views (R1). */
-	const entries: NavSwitcherEntry[] = [...builtInEntries(visible), ...saved];
+	/**
+	 * Dots and swipe: visible list views, then saved views (R1). The Inbox is
+	 * a screen, not a list view: like plugin screens it stays out of the swipe
+	 * (swiping into it would replace the list being swiped, with no way back).
+	 */
+	const entries: NavSwitcherEntry[] = [
+		...builtInEntries(visible.filter((view) => view !== "inbox")),
+		...saved,
+	];
 	/** Inline buttons: every built-in (hidden ones dimmed), then saved views. */
 	const inlineEntries: NavSwitcherEntry[] = [
 		...builtInEntries(NAV_ENTRY_IDS),
@@ -97,10 +104,10 @@ export function useNavViewSwitcher() {
 	const activeKey: NavSwitcherKey | null = inboxOpen
 		? "inbox"
 		: activeSavedId
-		? savedViews.some((view) => view.id === activeSavedId)
-			? savedViewKey(activeSavedId)
-			: null
-		: activeView;
+			? savedViews.some((view) => view.id === activeSavedId)
+				? savedViewKey(activeSavedId)
+				: null
+			: activeView;
 
 	// A plugin screen covers the document area while the view underneath stays
 	// "active": picking any view must leave the screen, even the active one.

@@ -40,9 +40,8 @@ export const NAV_VIEW_OPTIONS = ["folder", "tag", "inbox"] as const;
 export type NavViewOption = (typeof NAV_VIEW_OPTIONS)[number];
 
 function sanitizeViews(views: readonly unknown[]): NavViewOption[] {
-	const kept = [...new Set(views)].filter(
-		(view): view is NavViewOption =>
-			NAV_VIEW_OPTIONS.includes(view as NavViewOption),
+	const kept = [...new Set(views)].filter((view): view is NavViewOption =>
+		NAV_VIEW_OPTIONS.includes(view as NavViewOption),
 	);
 	return NAV_VIEW_OPTIONS.filter((option) => kept.includes(option));
 }
