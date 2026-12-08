@@ -55,7 +55,12 @@ describe("nav new-entry dots", () => {
 			{ length: NAV_SEEN_PRUNE_SLACK + 2 },
 			(_, i) => `old${i}`,
 		);
-		const pruned = reconcileNavSeen({ views: [...many, "a"] }, "views", ["a"], null);
+		const pruned = reconcileNavSeen(
+			{ views: [...many, "a"] },
+			"views",
+			["a"],
+			null,
+		);
 		expect(pruned).toEqual({ views: ["a"] });
 	});
 

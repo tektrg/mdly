@@ -29,7 +29,9 @@ export function PluginScreenNav({
 	const newScreens = useNavNewEntries(
 		"plugins",
 		loaded
-			? screens.map((entry) => pluginScreenSeenId(entry.pluginId, entry.screen.id))
+			? screens.map((entry) =>
+					pluginScreenSeenId(entry.pluginId, entry.screen.id),
+				)
 			: null,
 		active ? pluginScreenSeenId(active.pluginId, active.screenId) : null,
 	);

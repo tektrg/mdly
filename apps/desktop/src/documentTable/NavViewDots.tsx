@@ -8,9 +8,9 @@ import {
 } from "react";
 import { cn } from "../lib/utils";
 import { NavEntryIcon, navEntryLabel } from "./NavViewIcon";
-import { NewEntryDot, newEntryLabelSuffix } from "./useNavNewEntries";
 import type { NavViewOption } from "./navHiddenViews";
 import type { NavSwitcherEntry, NavSwitcherKey } from "./navSwitcherEntries";
+import { NewEntryDot, newEntryLabelSuffix } from "./useNavNewEntries";
 import { dropIndicatorClass, useViewReorderDrag } from "./viewReorderDrag";
 
 /**

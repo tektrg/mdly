@@ -16,7 +16,6 @@ import { savedViewsStore } from "./documentViewsFileStore";
 import { ListShapeMenu } from "./ListShapeMenu";
 import { NavViewDots } from "./NavViewDots";
 import { NavEntryIcon, navEntryLabel } from "./NavViewIcon";
-import { NewEntryDot, newEntryLabelSuffix } from "./useNavNewEntries";
 import type { NavDensityTier } from "./navDensity";
 import {
 	describeNavViewSort,
@@ -24,6 +23,7 @@ import {
 	useNavViewSort,
 } from "./navViewSort";
 import { SavedViewNameInput } from "./SavedViewControls";
+import { NewEntryDot, newEntryLabelSuffix } from "./useNavNewEntries";
 import { useNavViewSwitcher } from "./useNavViewSwitcher";
 import { useSavedViewMenus } from "./useSavedViewMenus";
 import { dropIndicatorClass, useViewReorderDrag } from "./viewReorderDrag";

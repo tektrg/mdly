@@ -14,7 +14,7 @@ function writeSeen(
 	workspacePath: string,
 	step: (state: NavSeenState | undefined) => NavSeenState | undefined,
 ) {
-	const current = workspaceStore.get().navSeenEntries[workspacePath];
+	const current = workspaceStore.get().navSeenEntries?.[workspacePath];
 	const next = step(current);
 	if (next === current || next === undefined) return;
 	workspaceStore.set((state) => ({
@@ -36,7 +36,7 @@ export function useNavNewEntries(
 ) {
 	const workspacePath = useStoreValue(workspacePathStore) ?? null;
 	const seen = useStoreValue(workspaceStore, (workspace) =>
-		workspacePath ? workspace.navSeenEntries[workspacePath] : undefined,
+		workspacePath ? workspace.navSeenEntries?.[workspacePath] : undefined,
 	);
 	const idsKey = currentIds === null ? null : currentIds.join("\n");
 	// biome-ignore lint/correctness/useExhaustiveDependencies: idsKey stands for currentIds
@@ -48,9 +48,7 @@ export function useNavNewEntries(
 	}, [workspacePath, source, idsKey, activeId]);
 	return {
 		isNew: (id: string) =>
-			currentIds !== null &&
-			id !== activeId &&
-			isNavEntryNew(seen, source, id),
+			currentIds !== null && id !== activeId && isNavEntryNew(seen, source, id),
 		markSeen: (id: string) => {
 			if (workspacePath)
 				writeSeen(workspacePath, (state) =>
@@ -72,12 +70,12 @@ export function newEntryLabelSuffix(isNew: boolean) {
 export function NewEntryDot({ show }: { show: boolean }) {
 	return (
 		<span
-				aria-hidden="true"
-				data-nav-new-dot={show ? "" : undefined}
-				className={cn(
-					"pointer-events-none absolute end-0.5 top-0.5 size-1.5 rounded-full bg-primary transition-opacity duration-200 ease-out motion-reduce:transition-none",
-					show ? "opacity-100" : "opacity-0",
-				)}
-			/>
+			aria-hidden="true"
+			data-nav-new-dot={show ? "" : undefined}
+			className={cn(
+				"pointer-events-none absolute end-0.5 top-0.5 size-1.5 rounded-full bg-primary transition-opacity duration-200 ease-out motion-reduce:transition-none",
+				show ? "opacity-100" : "opacity-0",
+			)}
+		/>
 	);
 }
