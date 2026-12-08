@@ -55,7 +55,7 @@ export function NavViewBar() {
 			data-nav-view-bar
 			data-reorder-root
 			className={cn(
-				"flex w-11 shrink-0 flex-col items-center gap-1 overflow-y-auto border-e border-border/60 bg-sidebar [padding-block-end:0.5rem]",
+				"flex w-11 shrink-0 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-e border-border/60 bg-sidebar [padding-block-end:0.5rem]",
 				WINDOW_CHROME_INSET_CLASS,
 			)}
 		>

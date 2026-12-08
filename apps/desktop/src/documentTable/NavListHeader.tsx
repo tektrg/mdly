@@ -142,7 +142,7 @@ export function NavListHeader({
 					data-nav-view-switcher
 					data-reorder-root
 					className={cn(
-						"flex min-w-0 items-center overflow-x-auto",
+						"flex min-w-0 items-center overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
 						isTabs ? "gap-0.5" : "gap-1",
 					)}
 					onWheel={onWheel}
