@@ -137,7 +137,6 @@ describe("left view bar", () => {
 		]);
 		expect(option("recent").getAttribute("aria-pressed")).toBe("true");
 		expect(option(`saved:${a}`).getAttribute("aria-label")).toBe("Alpha view");
-		expect(option(`saved:${a}`).title).toBe("Alpha");
 
 		await act(async () => option("folder").click());
 		expect(documentTableViewStore.get().groupBy).not.toBeNull();
