@@ -25,6 +25,13 @@ export {
 	type WorkspaceMembers,
 } from "./identity.js";
 export {
+	assetDownloadRequest,
+	getFileContent,
+	type ListedFile,
+	listFileMetadata,
+	type ReaderOptions,
+} from "./reader.js";
+export {
 	type CreateCloudflareSubscriberOptions,
 	createCloudflareSubscriber,
 	type Subscriber,

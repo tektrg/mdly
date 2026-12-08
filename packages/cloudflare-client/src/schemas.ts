@@ -18,6 +18,9 @@ export const RemoteFileSchema = z.object({
 	/** Last writer (server-stamped); absent on rows written before per-person identity. */
 	updatedBy: z.string().optional(),
 	updatedByName: z.string().optional(),
+	/** Metadata listing (`content=sidecars`): body left out, fetch with GET /api/file. */
+	contentOmitted: z.literal(true).optional(),
+	size: z.number().optional(),
 });
 
 export const RemoteAssetSchema = z.object({

@@ -1,0 +1,70 @@
+{
+	"name": "@mdly/team-view",
+	"version": "0.0.1",
+	"description": "Pure, platform-free view models shared by mdly surfaces (Inbox rows, document list, front matter, sync status, catch-up): no fs, no DOM, no React",
+	"license": "MIT",
+	"author": "tektrg",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/tektrg/mdly.git",
+		"directory": "packages/team-view"
+	},
+	"bugs": "https://github.com/tektrg/mdly/issues",
+	"type": "module",
+	"sideEffects": false,
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		},
+		"./inbox": {
+			"types": "./dist/inbox.d.ts",
+			"default": "./dist/inbox.js"
+		},
+		"./frontMatter": {
+			"types": "./dist/frontMatter.d.ts",
+			"default": "./dist/frontMatter.js"
+		},
+		"./mapFileSystem": {
+			"types": "./dist/mapFileSystem.d.ts",
+			"default": "./dist/mapFileSystem.js"
+		},
+		"./documents": {
+			"types": "./dist/documents.d.ts",
+			"default": "./dist/documents.js"
+		},
+		"./catchUp": {
+			"types": "./dist/catchUp.d.ts",
+			"default": "./dist/catchUp.js"
+		},
+		"./syncMachine": {
+			"types": "./dist/syncMachine.d.ts",
+			"default": "./dist/syncMachine.js"
+		},
+		"./workspaceInbox": {
+			"types": "./dist/workspaceInbox.d.ts",
+			"default": "./dist/workspaceInbox.js"
+		}
+	},
+	"files": [
+		"dist"
+	],
+	"scripts": {
+		"build": "tsc -p tsconfig.json",
+		"typecheck": "tsc -p tsconfig.json --noEmit",
+		"dev": "tsc -p tsconfig.json --watch --preserveWatchOutput",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@mdly/doc-comments": "workspace:*",
+		"@mdly/doc-history": "workspace:*",
+		"yaml": "^2.9.0"
+	},
+	"devDependencies": {
+		"@types/node": "^25.5.0",
+		"typescript": "~5.8.3",
+		"vitest": "^3.2.4"
+	}
+}

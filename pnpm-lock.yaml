@@ -47,6 +47,9 @@ importers:
       '@mdly/plugin-host':
         specifier: workspace:*
         version: link:../../packages/plugin-host
+      '@mdly/team-view':
+        specifier: workspace:*
+        version: link:../../packages/team-view
       '@mdly/workspace-kit':
         specifier: workspace:*
         version: link:../../packages/workspace-kit
@@ -289,6 +292,9 @@ importers:
       '@mdly/doc-history':
         specifier: workspace:*
         version: link:../../packages/doc-history
+      '@mdly/team-view':
+        specifier: workspace:*
+        version: link:../../packages/team-view
       '@mdly/workspace-kit':
         specifier: workspace:*
         version: link:../../packages/workspace-kit
@@ -533,6 +539,28 @@ importers:
         specifier: ^3.2.4
         version: 3.2.4(@types/debug@4.1.12)(@types/node@25.5.0)(happy-dom@20.10.3)(jiti@2.6.1)(lightningcss@1.30.2)(msw@2.12.13(@types/node@25.5.0)(typescript@5.8.3))(yaml@2.9.0)
 
+  packages/team-view:
+    dependencies:
+      '@mdly/doc-comments':
+        specifier: workspace:*
+        version: link:../doc-comments
+      '@mdly/doc-history':
+        specifier: workspace:*
+        version: link:../doc-history
+      yaml:
+        specifier: ^2.9.0
+        version: 2.9.0
+    devDependencies:
+      '@types/node':
+        specifier: ^25.5.0
+        version: 25.5.0
+      typescript:
+        specifier: ~5.8.3
+        version: 5.8.3
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.4(@types/debug@4.1.12)(@types/node@25.5.0)(happy-dom@20.10.3)(jiti@2.6.1)(lightningcss@1.30.2)(msw@2.12.13(@types/node@25.5.0)(typescript@5.8.3))(yaml@2.9.0)
+
   packages/ui:
     dependencies:
       '@mdly/workspace-kit':
@@ -566,6 +594,9 @@ importers:
       '@floating-ui/dom':
         specifier: ^1.7.5
         version: 1.7.6
+      '@mdly/team-view':
+        specifier: workspace:*
+        version: link:../team-view
       '@mdly/workspace-scan':
         specifier: workspace:*
         version: link:../workspace-scan
