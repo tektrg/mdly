@@ -15,6 +15,9 @@ export const RemoteFileSchema = z.object({
 	updatedAt: z.number(),
 	deviceId: z.string(),
 	deleted: z.boolean(),
+	/** Last writer (server-stamped); absent on rows written before per-person identity. */
+	updatedBy: z.string().optional(),
+	updatedByName: z.string().optional(),
 });
 
 export const RemoteAssetSchema = z.object({

@@ -71,6 +71,11 @@ class FakeSql {
 			return cursor([]);
 		}
 
+		if (u.startsWith("PRAGMA TABLE_INFO(FILES)")) {
+			// Already migrated: the author columns exist, so no ALTER runs.
+			return cursor([{ name: "updatedBy" }, { name: "updatedByName" }]);
+		}
+
 		if (u.startsWith("INSERT OR IGNORE INTO META")) {
 			// ensureSchema's literal form: ... VALUES ('<key>', <n>)
 			const m = /VALUES \('([^']+)', (-?\d+)\)/i.exec(q);
@@ -137,7 +142,7 @@ class FakeSql {
 		}
 
 		if (u.startsWith("UPDATE FILES SET DELETED = 1")) {
-			const path = params[2] as string;
+			const path = params[params.length - 1] as string; // WHERE path = ? is last
 			const entry = this.files.get(path);
 			if (entry) entry.deleted = 1;
 			return cursor([]);

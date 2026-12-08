@@ -10,6 +10,8 @@ type Props = {
 	onSelect: (id: string) => void;
 	onUnauthorized: () => void;
 	onLogout: () => void;
+	/** Opens the workspace's member list (omitted where there's no router). */
+	onOpenMembers?: () => void;
 };
 
 /**
@@ -23,6 +25,7 @@ export function WorkspaceSwitcher({
 	onSelect,
 	onUnauthorized,
 	onLogout,
+	onOpenMembers,
 }: Props) {
 	const [open, setOpen] = useState(false);
 	const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
@@ -78,6 +81,16 @@ export function WorkspaceSwitcher({
 				</WorkspaceSwitcherMenu.Item>
 			))}
 			<WorkspaceSwitcherMenu.Separator />
+			{onOpenMembers && (
+				<WorkspaceSwitcherMenu.Item
+					onClick={() => {
+						setOpen(false);
+						onOpenMembers();
+					}}
+				>
+					Members
+				</WorkspaceSwitcherMenu.Item>
+			)}
 			<WorkspaceSwitcherMenu.Item
 				onClick={() => {
 					setOpen(false);

@@ -5,12 +5,16 @@ import {
 	Navigate,
 	Route,
 	Routes,
+	useLocation,
 	useNavigate,
 	useParams,
 } from "react-router";
+import { parseAuthLink } from "./connection/authLink";
 import { readLastWorkspaceId, saveWorkspace } from "./connection/connection";
 import { WORKER_BASE_URL } from "./connection/workerUrl";
+import { AuthLinkScreen } from "./screens/AuthLinkScreen";
 import { LoginScreen } from "./screens/LoginScreen";
+import { MembersScreen } from "./screens/MembersScreen";
 import { WorkspacePickerScreen } from "./screens/WorkspacePickerScreen";
 import { AppShell } from "./shell/AppShell";
 import {
@@ -37,6 +41,29 @@ export default function App() {
  */
 function AppGate() {
 	const authStatus = useStoreValue(authStore);
+	const location = useLocation();
+	const navigate = useNavigate();
+	const authLink = parseAuthLink(location.search);
+
+	// An emailed sign-in / invite link wins over everything else.
+	if (authLink) {
+		return (
+			<AuthLinkScreen
+				link={authLink}
+				onSignedIn={(workspaceId) => {
+					if (workspaceId) saveWorkspace(workspaceId);
+					markAuthenticated();
+					navigate(workspaceId ? workspaceRoute(workspaceId) : "/", {
+						replace: true,
+					});
+				}}
+				onCancel={() => {
+					markUnauthenticated();
+					navigate("/", { replace: true });
+				}}
+			/>
+		);
+	}
 
 	if (authStatus === "unauthenticated") {
 		return <LoginScreen onLoggedIn={markAuthenticated} />;
@@ -82,6 +109,7 @@ function AppRoutes() {
 					/>
 				}
 			/>
+			<Route path="/w/:workspaceId/members" element={<MembersRoute />} />
 			<Route
 				path="/w/:workspaceId/f/*"
 				element={
@@ -124,6 +152,9 @@ function HomeRoute({
 			onSelected={onSelected}
 			onUnauthorized={markUnauthenticated}
 			onLogout={onLogout}
+			onOpenMembers={() =>
+				navigate(`${workspaceRoute(workspaceId)}/members`)
+			}
 		/>
 	);
 }
@@ -155,6 +186,20 @@ function WorkspaceRoute({
 			onSwitch={onSwitch}
 			onUnauthorized={markUnauthenticated}
 			onLogout={onLogout}
+		/>
+	);
+}
+
+function MembersRoute() {
+	const params = useParams();
+	const navigate = useNavigate();
+	const workspaceId = params.workspaceId;
+	if (!workspaceId) return <Navigate to="/" replace />;
+	return (
+		<MembersScreen
+			workspaceId={workspaceId}
+			onBack={() => navigate(workspaceRoute(workspaceId))}
+			onUnauthorized={markUnauthenticated}
 		/>
 	);
 }

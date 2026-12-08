@@ -46,6 +46,7 @@ type Props = {
 	onSwitch: (id: string) => void;
 	onUnauthorized: () => void;
 	onLogout: () => void;
+	onOpenMembers?: () => void;
 };
 
 export function AppShell({
@@ -55,6 +56,7 @@ export function AppShell({
 	onSwitch,
 	onUnauthorized,
 	onLogout,
+	onOpenMembers,
 }: Props) {
 	const viewer = useStoreValue(viewerStore);
 	const workspace = useStoreValue(workspaceStore);
@@ -312,6 +314,7 @@ export function AppShell({
 					onSwitch={onSwitch}
 					onUnauthorized={onUnauthorized}
 					onLogout={onLogout}
+					onOpenMembers={onOpenMembers}
 				/>
 			}
 			toolbar={

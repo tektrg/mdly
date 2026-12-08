@@ -22,6 +22,20 @@ export {
 	type VersionLedger,
 } from "./versionLedger.js";
 export {
+	acceptInvite,
+	getMe,
+	type IdentityUser,
+	inviteMember,
+	listMembers,
+	type Me,
+	removeMember,
+	requestEmailSignInLink,
+	revokeInvite,
+	type SignedIn,
+	verifyEmailSignIn,
+	type WorkspaceMembers,
+} from "./identity.js";
+export {
 	type DeleteWorkspaceOptions,
 	deleteWorkspace,
 	listWorkspaces,

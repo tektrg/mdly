@@ -16,6 +16,7 @@ export function Sidebar({
 	onSwitch,
 	onUnauthorized,
 	onLogout,
+	onOpenMembers,
 }: {
 	workspaceId: string;
 	workspaceName: string;
@@ -23,6 +24,7 @@ export function Sidebar({
 	onSwitch: (id: string) => void;
 	onUnauthorized: () => void;
 	onLogout: () => void;
+	onOpenMembers?: () => void;
 }) {
 	const files = useStoreValue(filesStore);
 	const filesLoaded = useStoreValue(filesLoadedStore);
@@ -47,6 +49,7 @@ export function Sidebar({
 					onSelect={onSwitch}
 					onUnauthorized={onUnauthorized}
 					onLogout={onLogout}
+					onOpenMembers={onOpenMembers}
 				/>
 			}
 			onSortModeChange={setSortMode}
