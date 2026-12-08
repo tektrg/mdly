@@ -15,6 +15,13 @@ import { fieldSettingsStore } from "../documentTable/properties/fieldSettingsSto
 import { createEmbedExtension } from "../editor/EmbedExtension";
 import { buildExternalChangeSuggestions } from "../editor/externalChangeDiff";
 import {
+	clearFreshContent,
+	FRESH_CONTENT_MS,
+	FreshContentExtension,
+	freshMarksFromChanges,
+	showFreshContent,
+} from "../editor/FreshContentExtension";
+import {
 	handleImageDrop,
 	handleImagePaste,
 	pickAndInsertImages,
@@ -222,6 +229,7 @@ function MarkdownEditor({
 			SuggestionExtension.configure({
 				onGroupSettled: (settled) => settledRef.current(settled),
 			}),
+			FreshContentExtension,
 			createImageExtension(path),
 			createEmbedExtension({
 				workspacePath: workspace.workspacePath,
@@ -606,6 +614,41 @@ function MarkdownEditor({
 		liveEditor.commands.setAppliedSuggestions("external", changes);
 		scrollSuggestionIntoView(liveEditor, changes[0]?.id);
 	}, [liveEditor, externalChange, initialMarkdown, scrollSuggestionIntoView]);
+	// 3. Every applied external edit briefly fades in its new/changed ranges
+	//    (unless the inline review is open: it already highlights them).
+	const lastFreshExternalRef = useRef<ExternalChange | null>(null);
+	const freshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	useEffect(
+		() => () => {
+			if (freshTimerRef.current) clearTimeout(freshTimerRef.current);
+		},
+		[],
+	);
+	useEffect(() => {
+		if (!liveEditor || externalChange.kind !== "applied") return;
+		if (lastFreshExternalRef.current === externalChange) return;
+		lastFreshExternalRef.current = externalChange;
+		if (inlineReviewActiveRef.current) return;
+		const { changes } = buildExternalChangeSuggestions(
+			externalChange.previousContent,
+			initialMarkdown,
+			liveEditor.state.doc,
+			liveEditor.schema,
+			"fresh",
+		);
+		const seq = showFreshContent(
+			liveEditor.view,
+			freshMarksFromChanges(changes, liveEditor.state.doc),
+		);
+		if (seq === null) return;
+		// Not an effect cleanup: unrelated dep changes must not cancel the
+		// removal and strand the tint. A newer flash bumps seq instead.
+		if (freshTimerRef.current) clearTimeout(freshTimerRef.current);
+		freshTimerRef.current = setTimeout(() => {
+			freshTimerRef.current = null;
+			if (!liveEditor.isDestroyed) clearFreshContent(liveEditor.view, seq);
+		}, FRESH_CONTENT_MS);
+	}, [liveEditor, externalChange, initialMarkdown]);
 	// Publish whether external review is showing (any external suggestion in
 	// the editor), so the toolbar chip toggles it. Keep/Undo all clear it too.
 	useEffect(() => {

@@ -418,3 +418,70 @@ tr.mdly-sugg-row-del.is-active {
 		color: rgb(252 165 165);
 	}
 }
+
+/* Fresh content (FreshContentExtension): agent edits to the open file fade in
+   with a soft tint that clears. Two keyframe names so a newer edit restarts it. */
+.mdly-fresh {
+	--mdly-fresh-tint: color-mix(in oklch, var(--primary) 10%, transparent);
+	border-radius: 2px;
+	animation: 1.6s ease-out both;
+}
+.mdly-fresh-a {
+	animation-name: mdly-fresh-a;
+}
+.mdly-fresh-b {
+	animation-name: mdly-fresh-b;
+}
+.mdly-fresh-whole-a {
+	animation: mdly-fresh-whole-a 1.6s ease-out both;
+}
+.mdly-fresh-whole-b {
+	animation: mdly-fresh-whole-b 1.6s ease-out both;
+}
+@keyframes mdly-fresh-a {
+	from {
+		opacity: 0.35;
+		background-color: var(--mdly-fresh-tint);
+	}
+	to {
+		opacity: 1;
+		background-color: transparent;
+	}
+}
+@keyframes mdly-fresh-b {
+	from {
+		opacity: 0.35;
+		background-color: var(--mdly-fresh-tint);
+	}
+	to {
+		opacity: 1;
+		background-color: transparent;
+	}
+}
+@keyframes mdly-fresh-whole-a {
+	from {
+		opacity: 0.35;
+	}
+	to {
+		opacity: 1;
+	}
+}
+@keyframes mdly-fresh-whole-b {
+	from {
+		opacity: 0.35;
+	}
+	to {
+		opacity: 1;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	/* No fade: a brief static tint until the decoration is removed. */
+	.mdly-fresh,
+	.mdly-fresh-whole-a,
+	.mdly-fresh-whole-b {
+		animation: none;
+	}
+	.mdly-fresh {
+		background-color: var(--mdly-fresh-tint);
+	}
+}
