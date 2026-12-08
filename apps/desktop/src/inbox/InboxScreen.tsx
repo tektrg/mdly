@@ -9,6 +9,7 @@ import {
 	useState,
 } from "react";
 import { toast } from "sonner";
+import MingcuteRightLine from "~icons/mingcute/right-line";
 import MingcuteInboxLine from "~icons/mingcute/inbox-line";
 import MingcuteSortDescendingLine from "~icons/mingcute/sort-descending-line";
 import {
@@ -17,6 +18,7 @@ import {
 	PropertyMenuLabel,
 	PropertyMenuSeparator,
 } from "../documentTable/properties/PropertyMenu";
+import { desktopApi } from "../desktopApi";
 import { cn } from "../lib/utils";
 import {
 	type PluginDocumentPaneProps,
@@ -26,9 +28,14 @@ import { loadPath } from "../store/actions";
 import { workspacePathStore } from "../store/state";
 import { requestCommentFocus } from "./commentFocusStore";
 import {
+	actionBlockedReason,
+	applyPendingAction,
 	authorLabel,
 	buildInboxRows,
+	canStartAction,
 	emptyLabel,
+	type InboxActionOp,
+	type InboxActionState,
 	type InboxAuthorFilter,
 	type InboxRow,
 	type InboxSort,
@@ -40,6 +47,7 @@ import {
 import {
 	inboxStore,
 	loadInbox,
+	refreshInboxPathNow,
 	setInboxPrefs,
 	useInboxPrefs,
 } from "./inboxStore";
@@ -85,10 +93,61 @@ export function InboxScreen({
 		() => buildInboxRows(Object.values(byDocId).map((entry) => entry.document)),
 		[byDocId],
 	);
+	const [actions, setActions] = useState<Record<string, InboxActionState>>({});
+	/** Reply drafts per thread: survive collapse, failure and re-render; cleared only when a reply lands. */
+	const [drafts, setDrafts] = useState<Record<string, string>>({});
+	const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
 	const rows = useMemo(
-		() => visibleInboxRows(allRows, prefs, me),
-		[allRows, prefs, me],
+		() =>
+			visibleInboxRows(allRows, prefs, me).map((row) =>
+				applyPendingAction(row, actions[row.key], me),
+			),
+		[allRows, prefs, me, actions],
 	);
+
+	const toggleExpanded = (key: string) =>
+		setExpanded((current) => {
+			const next = new Set(current);
+			if (next.has(key)) next.delete(key);
+			else next.add(key);
+			return next;
+		});
+
+	/**
+	 * Same IPC channels (and so the same agent-hook events and webhooks) as
+	 * the in-document Comments panel. Optimistic while pending; a failure stays
+	 * on the row with Retry and the draft kept.
+	 */
+	const runAction = async (row: InboxRow, op: InboxActionOp) => {
+		if (!canStartAction(actions[row.key])) return;
+		const blocked = actionBlockedReason(row, op);
+		const path = row.path;
+		if (blocked || !path) return;
+		setActions((current) => ({ ...current, [row.key]: { status: "pending", op } }));
+		try {
+			if (op.kind === "reply") {
+				await desktopApi.replyToCommentThread(path, row.threadId, op.text.trim());
+			} else if (op.kind === "resolve") {
+				await desktopApi.resolveCommentThread(path, row.threadId);
+			} else {
+				await desktopApi.reopenCommentThread(path, row.threadId);
+			}
+			if (op.kind === "reply") {
+				setDrafts(({ [row.key]: _sent, ...rest }) => rest);
+			}
+			await refreshInboxPathNow(path);
+			setActions(({ [row.key]: _done, ...rest }) => rest);
+		} catch (error) {
+			setActions((current) => ({
+				...current,
+				[row.key]: {
+					status: "failed",
+					op,
+					message: error instanceof Error ? error.message : String(error),
+				},
+			}));
+		}
+	};
 
 	const [selectedKey, setSelectedKey] = useState<string | null>(null);
 	const [openedPath, setOpenedPath] = useState<string | null>(null);
@@ -123,7 +182,9 @@ export function InboxScreen({
 
 	const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
 		const target = event.target as HTMLElement;
-		if (target.closest("[data-plugin-editor-pane], textarea, input")) return;
+		if (target.closest("[data-plugin-editor-pane], textarea, input, button")) {
+			return;
+		}
 		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
 			event.preventDefault();
 			setSelectedKey(
@@ -135,6 +196,9 @@ export function InboxScreen({
 				event.preventDefault();
 				openRow(row, event.metaKey);
 			}
+		} else if (event.key === " " && selectedKey) {
+			event.preventDefault();
+			toggleExpanded(selectedKey);
 		} else if (event.key === "Escape" && openedPath) {
 			event.preventDefault();
 			setOpenedPath(null);
@@ -266,6 +330,17 @@ export function InboxScreen({
 								me={me}
 								now={now}
 								selected={row.key === selectedKey}
+								expanded={expanded.has(row.key)}
+								action={actions[row.key]}
+								draft={drafts[row.key] ?? ""}
+								onDraftChange={(text) =>
+									setDrafts((current) => ({ ...current, [row.key]: text }))
+								}
+								onToggleExpanded={() => {
+									setSelectedKey(row.key);
+									toggleExpanded(row.key);
+								}}
+								onAction={(op) => void runAction(row, op)}
 								onSelect={() => setSelectedKey(row.key)}
 								onOpen={(fullSize) => openRow(row, fullSize)}
 							/>
@@ -294,6 +369,12 @@ function InboxRowItem({
 	me,
 	now,
 	selected,
+	expanded,
+	action,
+	draft,
+	onDraftChange,
+	onToggleExpanded,
+	onAction,
 	onSelect,
 	onOpen,
 }: {
@@ -301,18 +382,27 @@ function InboxRowItem({
 	me: InboxRow["openedBy"] | null;
 	now: number;
 	selected: boolean;
+	expanded: boolean;
+	action: InboxActionState | undefined;
+	draft: string;
+	onDraftChange: (text: string) => void;
+	onToggleExpanded: () => void;
+	onAction: (op: InboxActionOp) => void;
 	onSelect: () => void;
 	onOpen: (fullSize: boolean) => void;
 }) {
+	const pending = action?.status === "pending";
 	return (
-		// biome-ignore lint/a11y/useKeyWithClickEvents: the listbox owns focus and keys (arrows, Enter); rows are its aria-activedescendant options.
+		// biome-ignore lint/a11y/useKeyWithClickEvents: the listbox owns focus and keys (arrows, Enter, Space); rows are its aria-activedescendant options.
 		<div
 			id={`inbox-row-${row.key}`}
 			role="option"
+			tabIndex={-1}
 			aria-selected={selected}
+			aria-expanded={expanded}
 			data-inbox-row={row.key}
 			className={cn(
-				"mx-1 flex cursor-default flex-col gap-1 rounded-mdly-control [padding-block:0.5rem] [padding-inline:0.75rem]",
+				"group mx-1 flex cursor-default flex-col gap-1 rounded-mdly-control outline-hidden [padding-block:0.5rem] [padding-inline:0.75rem]",
 				selected ? "bg-selected text-selected-foreground" : "hover:bg-accent",
 			)}
 			onClick={(event) => {
@@ -321,7 +411,26 @@ function InboxRowItem({
 			}}
 			title={row.path ? "Open (⌘-click: full size)" : "This note was deleted"}
 		>
-			<div className="flex min-w-0 items-baseline gap-2">
+			<div className="flex min-w-0 items-center gap-1">
+				<button
+					type="button"
+					aria-label={expanded ? "Collapse thread" : "Expand thread"}
+					title={expanded ? "Collapse (Space)" : "Expand to reply (Space)"}
+					onClick={(event) => {
+						event.stopPropagation();
+						onToggleExpanded();
+					}}
+					className={cn(
+						"-ms-1 inline-flex size-5 shrink-0 items-center justify-center rounded-mdly-control text-muted-foreground outline-hidden transition-opacity duration-150 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20 motion-reduce:transition-none",
+						// Chrome on intent: shown on hover, selection or when open.
+						selected || expanded ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+					)}
+				>
+					<MingcuteRightLine
+						aria-hidden="true"
+						className={cn("size-3 transition-transform motion-reduce:transition-none", expanded && "rotate-90")}
+					/>
+				</button>
 				<span className="min-w-0 truncate text-[13px] font-medium">
 					{row.title}
 				</span>
@@ -344,10 +453,12 @@ function InboxRowItem({
 					{row.quote}
 				</p>
 			) : null}
-			<p className="line-clamp-2 text-[12px]">
-				<span className="font-medium">{authorLabel(row.latest.by, me)}: </span>
-				{row.latest.text}
-			</p>
+			{expanded ? null : (
+				<p className="line-clamp-2 text-[12px]">
+					<span className="font-medium">{authorLabel(row.latest.by, me)}: </span>
+					{row.latest.text}
+				</p>
+			)}
 			<div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
 				{row.replyCount > 0 ? (
 					<span>
@@ -364,7 +475,126 @@ function InboxRowItem({
 				</span>
 				{row.orphaned ? <span>Text removed</span> : null}
 				{row.path === null ? <span>Note deleted</span> : null}
+				{pending ? <span aria-live="polite">Saving…</span> : null}
 			</div>
+			{expanded ? (
+				<ExpandedThread
+					row={row}
+					me={me}
+					now={now}
+					action={action}
+					draft={draft}
+					onDraftChange={onDraftChange}
+					onAction={onAction}
+				/>
+			) : null}
+		</div>
+	);
+}
+
+function ExpandedThread({
+	row,
+	me,
+	now,
+	action,
+	draft,
+	onDraftChange,
+	onAction,
+}: {
+	row: InboxRow;
+	me: InboxRow["openedBy"] | null;
+	now: number;
+	action: InboxActionState | undefined;
+	draft: string;
+	onDraftChange: (text: string) => void;
+	onAction: (op: InboxActionOp) => void;
+}) {
+	const pending = action?.status === "pending";
+	const readOnly = row.path === null;
+	const replyOp: InboxActionOp = { kind: "reply", text: draft };
+	const stateOp: InboxActionOp =
+		row.state === "open" ? { kind: "resolve" } : { kind: "reopen" };
+	return (
+		// Clicks and keys inside the thread never open the row or move the selection.
+		// biome-ignore lint/a11y/noStaticElementInteractions: only stops propagation to the row.
+		// biome-ignore lint/a11y/useKeyWithClickEvents: only stops propagation to the row.
+		<div
+			className="mt-1 flex cursor-auto flex-col gap-2 text-foreground"
+			onClick={(event) => event.stopPropagation()}
+		>
+			<ol className="flex flex-col gap-2">
+				{row.messages
+					.filter((message) => message.kind === "thread-opened" || message.kind === "replied")
+					.map((message) => (
+						<li key={message.id} className="flex flex-col gap-0.5 text-[12px]">
+							<span className="text-[11px] text-muted-foreground">
+								<span className="font-medium">{authorLabel(message.by, me)}</span>
+								{message.at !== null ? ` · ${relativeTime(message.at, now)}` : " · sending"}
+							</span>
+							<p className="whitespace-pre-wrap break-words">{message.text}</p>
+						</li>
+					))}
+			</ol>
+			{action?.status === "failed" ? (
+				<div
+					role="alert"
+					className="flex flex-wrap items-center gap-2 rounded-mdly-control bg-destructive/10 text-[11px] text-destructive [padding-block:0.25rem] [padding-inline:0.5rem]"
+				>
+					<span className="min-w-0 flex-1">
+						{action.op.kind === "reply"
+							? "Reply not sent"
+							: action.op.kind === "resolve"
+								? "Couldn't resolve"
+								: "Couldn't reopen"}
+						: {action.message}
+					</span>
+					<Button size="sm" variant="outline" onClick={() => onAction(action.op)}>
+						Retry
+					</Button>
+				</div>
+			) : null}
+			{readOnly ? (
+				<p className="text-[11px] text-muted-foreground">
+					This note was deleted, so its thread is read-only.
+				</p>
+			) : (
+				<>
+					<textarea
+						aria-label="Reply"
+						placeholder="Reply…"
+						rows={2}
+						value={draft}
+						onChange={(event) => onDraftChange(event.target.value)}
+						onKeyDown={(event) => {
+							if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+								event.preventDefault();
+								if (!pending && !actionBlockedReason(row, replyOp)) {
+									onAction(replyOp);
+								}
+							}
+						}}
+						className="w-full resize-y rounded-mdly-control bg-mdly-control text-[12px] outline-hidden focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20 [padding-block:0.25rem] [padding-inline:0.5rem]"
+					/>
+					<div className="flex items-center gap-2">
+						<Button
+							size="sm"
+							disabled={pending || actionBlockedReason(row, replyOp) !== null}
+							title="Reply (⌘↩)"
+							onClick={() => onAction(replyOp)}
+						>
+							Reply
+						</Button>
+						<Button
+							size="sm"
+							variant="outline"
+							disabled={pending}
+							onClick={() => onAction(stateOp)}
+						>
+							{row.state === "open" ? "Resolve" : "Reopen"}
+						</Button>
+					</div>
+				</>
+			)}
 		</div>
 	);
 }

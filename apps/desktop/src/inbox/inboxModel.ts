@@ -330,3 +330,63 @@ export function mergeFullListing(
 	}
 	return next;
 }
+
+// --- inline actions (reply / resolve / reopen) -------------------------------
+
+export type InboxActionOp =
+	| { kind: "reply"; text: string }
+	| { kind: "resolve" }
+	| { kind: "reopen" };
+
+/**
+ * One status owner per thread for the Inbox's inline actions. Failure is a
+ * state (shown with Retry), never a toast that vanishes with the user's text:
+ * the reply draft lives separately and is only cleared on success.
+ */
+export type InboxActionState =
+	| { status: "idle" }
+	| { status: "pending"; op: InboxActionOp }
+	| { status: "failed"; op: InboxActionOp; message: string };
+
+export const IDLE_ACTION: InboxActionState = { status: "idle" };
+
+/** Single-flight: a thread with an action in flight accepts no other. */
+export function canStartAction(state: InboxActionState | undefined): boolean {
+	return state?.status !== "pending";
+}
+
+/** Why an action can't run on this row, or null when it can. */
+export function actionBlockedReason(
+	row: InboxRow,
+	op: InboxActionOp,
+): string | null {
+	if (row.path === null) return "This note was deleted, so its thread is read-only.";
+	if (op.kind === "reply" && op.text.trim().length === 0) return "Write a reply first.";
+	if (op.kind === "resolve" && row.state === "resolved") return "Already resolved.";
+	if (op.kind === "reopen" && row.state === "open") return "Already open.";
+	return null;
+}
+
+export const PENDING_MESSAGE_ID = "pending";
+
+/** The row as it will look once a pending action lands (optimistic view). */
+export function applyPendingAction(
+	row: InboxRow,
+	action: InboxActionState | undefined,
+	me: CommentAuthor | null,
+): InboxRow {
+	if (!action || action.status !== "pending") return row;
+	const { op } = action;
+	if (op.kind === "resolve") return { ...row, state: "resolved" };
+	if (op.kind === "reopen") return { ...row, state: "open" };
+	const by: CommentAuthor = me ?? { kind: "human", id: "", label: "You" };
+	return {
+		...row,
+		latest: { by, text: op.text },
+		replyCount: row.replyCount + 1,
+		messages: [
+			...row.messages,
+			{ id: PENDING_MESSAGE_ID, by, kind: "replied", text: op.text, at: null },
+		],
+	};
+}

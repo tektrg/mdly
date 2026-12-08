@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { CommentAuthor, CommentInboxDocument } from "../desktopApi/types";
 import {
+	actionBlockedReason,
+	applyPendingAction,
 	authorLabel,
+	canStartAction,
+	IDLE_ACTION,
+	PENDING_MESSAGE_ID,
 	badgeLabel,
 	buildInboxRows,
 	countOpenThreads,
@@ -267,5 +272,50 @@ describe("mergeFullListing", () => {
 		expect(merged.d2.seq).toBe(3);
 		// d3 was refreshed before the listing began and the listing no longer has it
 		expect(merged.d3).toBeUndefined();
+	});
+});
+
+describe("inline actions", () => {
+	const [row] = buildInboxRows([doc("d", "a.md", [thread("a")])]);
+	const [deleted] = buildInboxRows([doc("x", null, [thread("b")])]);
+
+	it("blocks what can't run, with a reason", () => {
+		expect(actionBlockedReason(row, { kind: "reply", text: "  " })).toBe(
+			"Write a reply first.",
+		);
+		expect(actionBlockedReason(row, { kind: "reopen" })).toBe("Already open.");
+		expect(actionBlockedReason(row, { kind: "resolve" })).toBeNull();
+		expect(actionBlockedReason(deleted, { kind: "resolve" })).toContain("deleted");
+	});
+
+	it("is single-flight", () => {
+		expect(canStartAction(undefined)).toBe(true);
+		expect(canStartAction(IDLE_ACTION)).toBe(true);
+		expect(canStartAction({ status: "pending", op: { kind: "resolve" } })).toBe(false);
+		expect(
+			canStartAction({ status: "failed", op: { kind: "resolve" }, message: "x" }),
+		).toBe(true);
+	});
+
+	it("shows pending actions optimistically, and nothing for failed ones", () => {
+		const replied = applyPendingAction(
+			row,
+			{ status: "pending", op: { kind: "reply", text: "on it" } },
+			me,
+		);
+		expect(replied.replyCount).toBe(row.replyCount + 1);
+		expect(replied.latest).toEqual({ by: me, text: "on it" });
+		expect(replied.messages.at(-1)?.id).toBe(PENDING_MESSAGE_ID);
+		expect(
+			applyPendingAction(row, { status: "pending", op: { kind: "resolve" } }, me)
+				.state,
+		).toBe("resolved");
+		expect(
+			applyPendingAction(
+				row,
+				{ status: "failed", op: { kind: "resolve" }, message: "x" },
+				me,
+			),
+		).toBe(row);
 	});
 });

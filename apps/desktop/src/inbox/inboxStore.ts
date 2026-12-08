@@ -96,6 +96,11 @@ export function refreshInboxPath(path: string): void {
 	}, REFRESH_COALESCE_MS);
 }
 
+/** Immediate refresh, awaited by the Inbox's own actions so the optimistic row is replaced by the stored one with no flicker back. */
+export function refreshInboxPathNow(path: string): Promise<void> {
+	return refreshOne(path);
+}
+
 async function refreshOne(path: string): Promise<void> {
 	const workspacePath = inboxStore.get().workspacePath;
 	if (!workspacePath || !isInside(workspacePath, path)) return;
