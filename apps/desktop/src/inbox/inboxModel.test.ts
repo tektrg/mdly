@@ -313,7 +313,9 @@ describe("inline actions", () => {
 		);
 		expect(replied.replyCount).toBe(row.replyCount + 1);
 		expect(replied.latest).toEqual({ by: me, text: "on it" });
-		expect(replied.messages[replied.messages.length - 1]?.id).toBe(PENDING_MESSAGE_ID);
+		expect(replied.messages[replied.messages.length - 1]?.id).toBe(
+			PENDING_MESSAGE_ID,
+		);
 		expect(
 			applyPendingAction(
 				row,

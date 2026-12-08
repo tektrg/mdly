@@ -6,8 +6,9 @@ import type { CommentInboxDocument } from "../desktopApi/types";
 import { InboxBadge } from "./InboxBadge";
 import { inboxStore } from "./inboxStore";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
-	true;
+(
+	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
 
 const by = { kind: "human" as const, id: "me" };
 
@@ -41,7 +42,12 @@ function setThreads(list: CommentInboxDocument["threads"]) {
 		byDocId: {
 			d: {
 				seq: 1,
-				document: { docId: "d", path: "/ws/a.md", relativePath: "a.md", threads: list },
+				document: {
+					docId: "d",
+					path: "/ws/a.md",
+					relativePath: "a.md",
+					threads: list,
+				},
 			},
 		},
 	});
@@ -67,17 +73,18 @@ describe("InboxBadge", () => {
 		});
 	});
 
-	const badge = () => container.querySelector("[data-inbox-badge]")?.textContent;
+	const badge = () =>
+		container.querySelector("[data-inbox-badge]")?.textContent;
 
-	it("counts open threads only, hides at zero, caps at 99+, and updates live", () => {
+	it("counts open threads only, hides at zero, caps at 99+, and updates live", async () => {
 		setThreads(threads(0, 3));
-		act(() => root.render(<InboxBadge />));
+		await act(async () => root.render(<InboxBadge />));
 		expect(badge()).toBeUndefined();
 
-		act(() => setThreads(threads(2, 3)));
+		await act(async () => setThreads(threads(2, 3)));
 		expect(badge()).toBe("2");
 
-		act(() => setThreads(threads(120)));
+		await act(async () => setThreads(threads(120)));
 		expect(badge()).toBe("99+");
 	});
 });
