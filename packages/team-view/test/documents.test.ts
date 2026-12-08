@@ -74,3 +74,19 @@ describe("docView", () => {
 		expect(reviewTone("needs changes")).toBe("need");
 	});
 });
+
+import { resolveMarkdownAssetPath } from "../src/assets.js";
+
+describe("resolveMarkdownAssetPath", () => {
+	it("resolves relative to the note and passes absolute refs through", () => {
+		expect(resolveMarkdownAssetPath("docs/n.md", "n.assets/a.png")).toBe(
+			"docs/n.assets/a.png",
+		);
+		expect(resolveMarkdownAssetPath("docs/n.md", "../x/./b.png")).toBe(
+			"x/b.png",
+		);
+		expect(resolveMarkdownAssetPath("n.md", "https://e.x/a.png")).toBe(
+			"https://e.x/a.png",
+		);
+	});
+});

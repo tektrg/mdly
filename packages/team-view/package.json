@@ -46,6 +46,10 @@
 		"./workspaceInbox": {
 			"types": "./dist/workspaceInbox.d.ts",
 			"default": "./dist/workspaceInbox.js"
+		},
+		"./assets": {
+			"types": "./dist/assets.d.ts",
+			"default": "./dist/assets.js"
 		}
 	},
 	"files": [

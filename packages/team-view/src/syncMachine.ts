@@ -5,13 +5,20 @@
  * effects (`nextAction`).
  *
  *   idle ──start──▶ syncing ──ok──▶ live (socket open) / fresh
+ *   syncing ──changed──▶ syncing(again) ──ok──▶ syncing (one more pass)
  *   syncing ──fail──▶ waiting(retry at T, attempt n) ──timer──▶ syncing
  *   any ──offline──▶ offline ──online──▶ syncing
  *   any ──unauthorized──▶ signedOut (terminal until sign-in)
  */
 export type SyncState =
 	| { status: "idle"; lastSyncedAt: number | null }
-	| { status: "syncing"; lastSyncedAt: number | null; attempt: number }
+	| {
+			status: "syncing";
+			lastSyncedAt: number | null;
+			attempt: number;
+			/** A change arrived mid-fetch: fetch once more right after. */
+			again: boolean;
+	  }
 	| { status: "fresh"; lastSyncedAt: number; live: boolean }
 	| {
 			status: "waiting";
@@ -56,20 +63,31 @@ export function syncReducer(state: SyncState, event: SyncEvent): SyncState {
 		case "network":
 			if (!event.online) return { status: "offline", lastSyncedAt: last };
 			return state.status === "offline"
-				? { status: "syncing", lastSyncedAt: last, attempt: 1 }
+				? { status: "syncing", lastSyncedAt: last, attempt: 1, again: false }
 				: state;
 		case "start":
 		case "changed":
 		case "retryDue":
-			if (state.status === "offline" || state.status === "syncing")
-				return state;
+			if (state.status === "offline") return state;
+			if (state.status === "syncing")
+				return event.type === "changed" && !state.again
+					? { ...state, again: true }
+					: state;
 			return {
 				status: "syncing",
 				lastSyncedAt: last,
 				attempt: state.status === "waiting" ? state.attempt + 1 : 1,
+				again: false,
 			};
 		case "succeeded":
 			if (state.status !== "syncing") return state;
+			if (state.again)
+				return {
+					status: "syncing",
+					lastSyncedAt: event.at,
+					attempt: 1,
+					again: false,
+				};
 			return { status: "fresh", lastSyncedAt: event.at, live: false };
 		case "failed": {
 			if (state.status !== "syncing") return state;
@@ -82,6 +100,8 @@ export function syncReducer(state: SyncState, event: SyncEvent): SyncState {
 			};
 		}
 		case "socket":
+			// Live-ness only matters once fresh; a socket that opens while
+			// fetching is picked up by the next "socket" event or change.
 			return state.status === "fresh" ? { ...state, live: event.open } : state;
 	}
 }

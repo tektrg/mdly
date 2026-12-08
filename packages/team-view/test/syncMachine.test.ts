@@ -37,9 +37,18 @@ describe("sync state machine", () => {
 		expect(backoffMs(50)).toBe(60_000);
 	});
 
-	it("single-flight: a change during a fetch doesn't start a second one", () => {
+	it("single-flight: a change during a fetch queues exactly one more pass, never a parallel one", () => {
 		const s = run([{ type: "start" }]);
-		expect(run([{ type: "changed" }], s)).toBe(s);
+		const queued = run([{ type: "changed" }, { type: "changed" }], s);
+		expect(queued).toMatchObject({ status: "syncing", again: true });
+		expect(run([{ type: "start" }], s)).toBe(s);
+		const after = run([{ type: "succeeded", at: 7 }], queued);
+		expect(after).toMatchObject({
+			status: "syncing",
+			again: false,
+			lastSyncedAt: 7,
+		});
+		expect(run([{ type: "succeeded", at: 8 }], after).status).toBe("fresh");
 	});
 
 	it("offline holds until online, then syncs; stale results are ignored", () => {

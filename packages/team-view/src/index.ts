@@ -1,3 +1,4 @@
+export * from "./assets.js";
 export * from "./catchUp.js";
 export * from "./documents.js";
 export * from "./frontMatter.js";
