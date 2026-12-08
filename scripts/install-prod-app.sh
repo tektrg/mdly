@@ -289,4 +289,11 @@ if [[ "${SKIP_LAUNCH_SMOKE:-0}" != "1" ]]; then
 fi
 rm -rf "$PREV_APP"
 
+# Put the bundled `mdly` CLI (mdly watch) on agents' PATH; a symlink follows every reinstall.
+CLI_LINK_DIR="${CLI_LINK_DIR:-$HOME/.local/bin}"
+if [[ -x "$INSTALLED_APP/Contents/Resources/cli/mdly" ]]; then
+	mkdir -p "$CLI_LINK_DIR" && ln -sfn "$INSTALLED_APP/Contents/Resources/cli/mdly" "$CLI_LINK_DIR/mdly" \
+		&& echo "[prod-app] mdly CLI linked at $CLI_LINK_DIR/mdly"
+fi
+
 echo "[prod-app] installed and launched $INSTALLED_APP"

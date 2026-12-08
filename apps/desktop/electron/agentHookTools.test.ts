@@ -1,9 +1,18 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { listLiveSubscribers, writeOpenDocs } from "@mdly/agent-hook";
+import {
+	listLiveSubscribers,
+	PRESENCE_MS,
+	STALE_AFTER_MS,
+	writeOpenDocs,
+} from "@mdly/agent-hook";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { WATCH_EVENTS_TOOL } from "./agentHookTools";
+import {
+	PROPOSE_EDIT_TOOL,
+	recordAgentPresence,
+	WATCH_EVENTS_TOOL,
+} from "./agentHookTools";
 import { emitHookEvent, resolveHookTarget } from "./agentHookWiring";
 import type { AgentToolContext } from "./agentToolContract";
 
@@ -100,5 +109,39 @@ describe("watch_events MCP tool", () => {
 	it("rejects an unknown scope", async () => {
 		const result = await WATCH_EVENTS_TOOL.execute({ scope: "all" }, ctx());
 		expect(result.isError).toBe(true);
+	});
+});
+
+describe("recordAgentPresence", () => {
+	it("a tool call on a note shows the agent there for PRESENCE_MS, not just 35s", async () => {
+		const doc = path.join(ws, "a.md");
+		const t0 = new Date();
+		await recordAgentPresence(PROPOSE_EDIT_TOOL, {}, ctx(doc), t0);
+		await recordAgentPresence(PROPOSE_EDIT_TOOL, { path: doc }, ctx(), t0);
+		const at = (ms: number) => new Date(t0.getTime() + ms);
+		const live = await listLiveSubscribers(
+			appData,
+			at(STALE_AFTER_MS + 60_000),
+		);
+		expect(live).toHaveLength(1); // same note: one badge, refreshed
+		expect(live[0].scope).toEqual({ kind: "file", path: doc });
+		expect(await listLiveSubscribers(appData, at(PRESENCE_MS + 1_000))).toEqual(
+			[],
+		);
+	});
+
+	it("skips watch_events, tools without a path, and calls with no note", async () => {
+		await recordAgentPresence(
+			WATCH_EVENTS_TOOL,
+			{ path: path.join(ws, "a.md") },
+			ctx(),
+		);
+		await recordAgentPresence(
+			{ name: "x", inputSchema: { type: "object", properties: {} } },
+			{},
+			ctx(path.join(ws, "a.md")),
+		);
+		await recordAgentPresence(PROPOSE_EDIT_TOOL, {}, ctx(null));
+		expect(await listLiveSubscribers(appData)).toEqual([]);
 	});
 });

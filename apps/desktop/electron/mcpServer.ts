@@ -57,6 +57,7 @@ import {
 	type CallToolResult,
 	ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
+import { recordAgentPresence } from "./agentHookTools";
 import {
 	type AgentTool,
 	type AgentToolContext,
@@ -117,6 +118,11 @@ function isAuthorized(req: IncomingMessage, token: string): boolean {
  * that difference is bridged, rather than leaking an SDK type into the
  * contract module.
  */
+/** Sent to every client on connect: authoring extras + how to show the human you are on a note. */
+export const MCP_INSTRUCTIONS = `${MDLY_AUTHORING_NOTES}
+
+Working on a note with the human: call watch_events (scope "file", the note's path) when you start, and again with the returned cursor whenever you wait for them; it returns their new comments, "send edits to agent" requests and suggestion outcomes, and shows them a "watching" bar. From a shell, \`mdly watch <note.md>\` streams the same events (run it in the background).`;
+
 function toCallToolResult(result: AgentToolResult): CallToolResult {
 	return result as CallToolResult;
 }
@@ -137,7 +143,7 @@ function createRequestScopedMcpServer(
 
 	const server = new Server(
 		{ name: SERVER_NAME, version: appVersion },
-		{ capabilities: { tools: {} }, instructions: MDLY_AUTHORING_NOTES },
+		{ capabilities: { tools: {} }, instructions: MCP_INSTRUCTIONS },
 	);
 
 	server.setRequestHandler(ListToolsRequestSchema, async () => {
@@ -156,9 +162,11 @@ function createRequestScopedMcpServer(
 				);
 			}
 			try {
-				return toCallToolResult(
-					await tool.execute(request.params.arguments ?? {}, getContext()),
-				);
+				const input = request.params.arguments ?? {};
+				const ctx = getContext();
+				const result = await tool.execute(input, ctx);
+				if (!result.isError) await recordAgentPresence(tool, input, ctx);
+				return toCallToolResult(result);
 			} catch (error) {
 				return toCallToolResult(
 					errorResult(error instanceof Error ? error.message : String(error)),

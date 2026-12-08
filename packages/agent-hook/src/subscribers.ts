@@ -16,6 +16,8 @@ import type { WatchScope } from "./scope.js";
 
 export const HEARTBEAT_MS = 10_000;
 export const STALE_AFTER_MS = 35_000;
+/** How long an agent that only touched a note (an MCP tool call, no watch) keeps its badge. */
+export const PRESENCE_MS = 10 * 60_000;
 
 export interface Subscriber {
 	id: string;
@@ -33,6 +35,8 @@ export interface Subscriber {
 	 * `herdrPaneId`, `sshHost`). mdly never interprets them.
 	 */
 	meta?: Record<string, string>;
+	/** Overrides STALE_AFTER_MS: presence entries (tool calls, not a watch) last longer. */
+	liveForMs?: number;
 }
 
 /** The registry: `<app data>/agent-hook/subscribers/`. */
@@ -124,7 +128,8 @@ export function isSubscriberLive(
 	isPidAlive: (pid: number) => boolean = defaultIsPidAlive,
 ): boolean {
 	const age = now.getTime() - Date.parse(sub.heartbeatAt);
-	if (!(age >= -STALE_AFTER_MS && age <= STALE_AFTER_MS)) return false;
+	const window = sub.liveForMs ?? STALE_AFTER_MS;
+	if (!(age >= -STALE_AFTER_MS && age <= window)) return false;
 	if (sub.host === os.hostname() && !isPidAlive(sub.pid)) return false;
 	return true;
 }

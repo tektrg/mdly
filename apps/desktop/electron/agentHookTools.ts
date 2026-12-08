@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import {
+	PRESENCE_MS,
 	readScopeEvents,
 	resolveDocStore,
 	upsertSubscriber,
@@ -243,3 +244,40 @@ export const WATCH_EVENTS_TOOL: AgentTool = {
 		}
 	},
 };
+
+/**
+ * Any tool call that targets a note marks the agent present on it for
+ * PRESENCE_MS, so the "watching" bar shows without the agent having to poll
+ * `watch_events`. Best-effort: never fails the call it rides on.
+ */
+export async function recordAgentPresence(
+	tool: Pick<AgentTool, "name" | "inputSchema">,
+	input: Record<string, unknown>,
+	ctx: AgentToolContext,
+	now: Date = new Date(),
+): Promise<void> {
+	if (!ctx.appDataDir || tool.name === WATCH_EVENTS_TOOL.name) return;
+	const props = (tool.inputSchema as { properties?: Record<string, unknown> })
+		.properties;
+	if (!props || !("path" in props)) return;
+	try {
+		const given = typeof input.path === "string" ? input.path : undefined;
+		const { absolutePath } = await resolveAgentPath(given, ctx);
+		if (!absolutePath.toLowerCase().endsWith(".md")) return;
+		const scope: WatchScope = { kind: "file", path: absolutePath };
+		const at = now.toISOString();
+		await upsertSubscriber(ctx.appDataDir, {
+			id: `presence-${createHash("sha256").update(absolutePath).digest("hex").slice(0, 12)}`,
+			scope,
+			name: "Agent",
+			machine: "MCP",
+			host: os.hostname(),
+			pid: process.pid,
+			startedAt: at,
+			heartbeatAt: at,
+			liveForMs: PRESENCE_MS,
+		});
+	} catch {
+		// no open note / outside granted roots: nothing to mark
+	}
+}
