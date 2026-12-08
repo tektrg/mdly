@@ -6,7 +6,7 @@
  * then only records the event and calls the webhook, if one is configured.
  * Hidden when no agent, live or remembered, covers the note.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { desktopApi } from "../desktopApi";
 import type {
@@ -50,6 +50,27 @@ export function agentBarLabel(
 	return `${agent.name} (${agent.machine}) · last seen ${timeAgo(agent.heartbeatAt, now)}`;
 }
 
+/** Collapsed pill text: "Claude watching" / "2 agents watching" / "Claude · 2m ago". */
+export function agentBarSummary(
+	watchers: AgentHookState["watchers"],
+	agent: AgentHookAgent | null,
+	now: Date = new Date(),
+): string | null {
+	if (watchers.length === 1) return `${watchers[0].name} watching`;
+	if (watchers.length > 1) return `${watchers.length} agents watching`;
+	if (!agent) return null;
+	return `${agent.name} · ${timeAgo(agent.heartbeatAt, now)}`;
+}
+
+/**
+ * The comments side panel (workspace-kit `SidePanel`) is a portaled
+ * `fixed end-0 z-50 w-80 max-w-[calc(100vw-2rem)]` popup, so it sits above
+ * this pill in the same corner. When it is open, the pill moves to the
+ * panel's leading edge: same width formula + the usual 12px gap.
+ * Keep in sync with `SidePanel`'s width classes.
+ */
+export const SIDE_PANEL_INLINE_END = "calc(min(20rem, 100vw - 2rem) + 12px)";
+
 export function sendToastMessage(result: AgentHookSendResult): {
 	kind: "success" | "warning";
 	message: string;
@@ -86,6 +107,7 @@ export function AgentHookBar({
 	watchers,
 	agent = null,
 	pendingComments = 0,
+	sidePanelOpen = false,
 }: {
 	path: string;
 	getMarkdown: () => string;
@@ -93,10 +115,17 @@ export function AgentHookBar({
 	agent?: AgentHookAgent | null;
 	/** Unsent comments, shown as a hint on the button. */
 	pendingComments?: number;
+	/** Comments side panel open: shift left so it never covers the pill. */
+	sidePanelOpen?: boolean;
 }) {
 	const [status, setStatus] = useState<SendStatus>("idle");
+	const [expanded, setExpanded] = useState(false);
+	const rootRef = useRef<HTMLDivElement>(null);
+	const toggleRef = useRef<HTMLButtonElement>(null);
+	const detailsId = useId();
 	const live = watchers.length > 0;
 	const label = agentBarLabel(watchers, agent);
+	const summary = agentBarSummary(watchers, agent);
 	const send = useCallback(async () => {
 		setStatus("sending");
 		try {
@@ -112,33 +141,118 @@ export function AgentHookBar({
 			});
 		}
 	}, [path, getMarkdown]);
-	if (!label) return null;
+	// Click outside / Escape collapses (Escape returns focus to the pill).
+	useEffect(() => {
+		if (!expanded) return;
+		const onPointer = (event: PointerEvent) => {
+			if (!rootRef.current?.contains(event.target as Node)) setExpanded(false);
+		};
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key !== "Escape") return;
+			setExpanded(false);
+			toggleRef.current?.focus();
+		};
+		document.addEventListener("pointerdown", onPointer, true);
+		document.addEventListener("keydown", onKey);
+		return () => {
+			document.removeEventListener("pointerdown", onPointer, true);
+			document.removeEventListener("keydown", onKey);
+		};
+	}, [expanded]);
+	if (!label || !summary) return null;
+	const sendLabel =
+		status === "sending"
+			? "Sending…"
+			: status === "failed"
+				? "Retry send"
+				: pendingComments > 0
+					? `Send to agent (${pendingComments} new comment${pendingComments === 1 ? "" : "s"})`
+					: "Send to agent";
 	return (
 		<div
-			className="fixed z-40 flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground shadow-sm"
-			style={{ insetBlockEnd: 12, insetInlineEnd: 12 }}
+			ref={rootRef}
+			className="fixed z-40 flex flex-col items-end gap-1.5 transition-[inset-inline-end] duration-300 ease-snappy motion-reduce:transition-none"
+			style={{
+				insetBlockEnd: 12,
+				insetInlineEnd: sidePanelOpen ? SIDE_PANEL_INLINE_END : 12,
+			}}
 			data-testid="agent-hook-bar"
+			data-expanded={expanded ? "true" : "false"}
 		>
-			<span
-				aria-hidden
-				data-testid="agent-hook-dot"
-				data-live={live ? "true" : "false"}
-				className={`size-2 rounded-full ${live ? "bg-emerald-500" : "bg-muted-foreground/50"}`}
-			/>
-			<span>{label}</span>
+			{expanded && (
+				<div
+					id={detailsId}
+					data-testid="agent-hook-details"
+					className="flex w-64 flex-col gap-2 rounded-mdly-panel border border-border bg-popover p-3 text-xs text-popover-foreground shadow-overlay"
+				>
+					{live ? (
+						<ul className="m-0 flex list-none flex-col gap-1 p-0">
+							{watchers.map((w) => (
+								<li key={w.id} className="flex items-center gap-2">
+									<span
+										aria-hidden
+										className="size-1.5 shrink-0 rounded-full bg-primary"
+									/>
+									<span className="font-medium text-mdly-strong">{w.name}</span>
+									<span className="text-muted-foreground">
+										{w.machine} · watching now
+									</span>
+								</li>
+							))}
+						</ul>
+					) : agent ? (
+						<div className="flex items-center gap-2">
+							<span
+								aria-hidden
+								className="size-1.5 shrink-0 rounded-full bg-muted-foreground/50"
+							/>
+							<span className="font-medium text-mdly-strong">{agent.name}</span>
+							<span className="text-muted-foreground">
+								{agent.machine} · last seen {timeAgo(agent.heartbeatAt)}
+							</span>
+						</div>
+					) : null}
+					<p className="m-0 text-muted-foreground">
+						{live
+							? "Typing doesn't wake the agent; send when ready."
+							: "Not watching now; sending records it for next time."}
+					</p>
+					<button
+						type="button"
+						className="self-end rounded-full bg-primary px-2.5 py-1 text-primary-foreground disabled:opacity-60"
+						disabled={status === "sending"}
+						onClick={() => void send()}
+					>
+						{sendLabel}
+					</button>
+				</div>
+			)}
 			<button
+				ref={toggleRef}
 				type="button"
-				className="rounded-full bg-primary px-2 py-0.5 text-primary-foreground disabled:opacity-60"
-				disabled={status === "sending"}
-				onClick={() => void send()}
+				aria-expanded={expanded}
+				aria-controls={expanded ? detailsId : undefined}
+				aria-label={`${label}. ${expanded ? "Hide" : "Show"} agent details`}
+				title={label}
+				onClick={() => setExpanded((v) => !v)}
+				className="flex items-center gap-1.5 rounded-full border border-border bg-card/90 px-2.5 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mdly-ink/20"
 			>
-				{status === "sending"
-					? "Sending…"
-					: status === "failed"
-						? "Retry send"
-						: pendingComments > 0
-							? `Send to agent (${pendingComments} new comment${pendingComments === 1 ? "" : "s"})`
-							: "Send to agent"}
+				<span aria-hidden className="relative flex size-2">
+					{live && (
+						<span className="absolute inline-flex size-full rounded-full bg-primary opacity-60 motion-safe:animate-ping motion-reduce:hidden" />
+					)}
+					<span
+						data-testid="agent-hook-dot"
+						data-live={live ? "true" : "false"}
+						className={`relative inline-flex size-2 rounded-full ${live ? "bg-primary" : "bg-muted-foreground/50"}`}
+					/>
+				</span>
+				<span>{summary}</span>
+				{pendingComments > 0 && (
+					<span className="rounded-full bg-mdly-control px-1.5 text-[10px] text-mdly-strong">
+						{pendingComments}
+					</span>
+				)}
 			</button>
 		</div>
 	);

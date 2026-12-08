@@ -635,6 +635,7 @@ function MarkdownEditor({
 				watchers={agentHook.watchers}
 				agent={agentHook.agent ?? null}
 				pendingComments={agentHook.pendingComments ?? 0}
+				sidePanelOpen={commentsOpen}
 			/>
 			<EditorView
 				path={path}

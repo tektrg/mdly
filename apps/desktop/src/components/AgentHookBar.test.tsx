@@ -9,7 +9,16 @@ vi.mock("sonner", () => ({
 	toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
 }));
 
-import { AgentHookBar, agentBarLabel, sendToastMessage } from "./AgentHookBar";
+import {
+	AgentHookBar,
+	agentBarLabel,
+	agentBarSummary,
+	SIDE_PANEL_INLINE_END,
+	sendToastMessage,
+} from "./AgentHookBar";
+
+const toggle = () =>
+	container.querySelector<HTMLButtonElement>("button[aria-expanded]");
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -48,7 +57,16 @@ describe("AgentHookBar", () => {
 			);
 		});
 		const bar = container.querySelector('[data-testid="agent-hook-bar"]');
-		expect(bar?.textContent).toContain("Claude (oracle) · last seen 2h ago");
+		// Collapsed: brief summary only, full label on the button's a11y name.
+		expect(bar?.textContent).toContain("Claude · 2h ago");
+		expect(bar?.textContent).not.toContain("Send to agent");
+		expect(toggle()?.getAttribute("aria-expanded")).toBe("false");
+		expect(toggle()?.getAttribute("aria-label")).toContain(
+			"Claude (oracle) · last seen 2h ago",
+		);
+		await act(async () => toggle()?.click());
+		expect(toggle()?.getAttribute("aria-expanded")).toBe("true");
+		expect(bar?.textContent).toContain("oracle · last seen 2h ago");
 		expect(bar?.textContent).toContain("Send to agent");
 		expect(
 			container
@@ -68,7 +86,10 @@ describe("AgentHookBar", () => {
 				/>,
 			);
 		});
-		expect(container.textContent).toContain("Claude (oracle) is watching");
+		expect(container.textContent).toContain("Claude watching");
+		expect(toggle()?.getAttribute("aria-label")).toContain(
+			"Claude (oracle) is watching",
+		);
 		expect(
 			container
 				.querySelector('[data-testid="agent-hook-dot"]')
@@ -83,6 +104,55 @@ describe("AgentHookBar", () => {
 			container.querySelector('[data-testid="agent-hook-bar"]'),
 		).toBeNull();
 		expect(agentBarLabel([], null)).toBeNull();
+	});
+
+	it("Escape and outside click collapse; open side panel shifts it left", async () => {
+		await act(async () => {
+			root.render(
+				<AgentHookBar
+					path="/w/a.md"
+					getMarkdown={() => ""}
+					watchers={[{ id: "l", name: "Claude", machine: "oracle" }]}
+					sidePanelOpen
+				/>,
+			);
+		});
+		const bar = container.querySelector<HTMLElement>(
+			'[data-testid="agent-hook-bar"]',
+		);
+		expect(bar?.style.insetInlineEnd).toBe(SIDE_PANEL_INLINE_END);
+		await act(async () => toggle()?.click());
+		expect(
+			container.querySelector('[data-testid="agent-hook-details"]'),
+		).not.toBeNull();
+		await act(async () => {
+			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+		});
+		expect(toggle()?.getAttribute("aria-expanded")).toBe("false");
+		expect(document.activeElement).toBe(toggle());
+		await act(async () => toggle()?.click());
+		await act(async () => {
+			document.body.dispatchEvent(
+				new PointerEvent("pointerdown", { bubbles: true }),
+			);
+		});
+		expect(
+			container.querySelector('[data-testid="agent-hook-details"]'),
+		).toBeNull();
+	});
+
+	it("summary: one, many, remembered, none", () => {
+		const w = (id: string) => ({ id, name: "Claude", machine: "m" });
+		expect(agentBarSummary([w("a")], null)).toBe("Claude watching");
+		expect(agentBarSummary([w("a"), w("b")], null)).toBe("2 agents watching");
+		expect(
+			agentBarSummary(
+				[],
+				remembered,
+				new Date(Date.parse(remembered.heartbeatAt) + 120_000),
+			),
+		).toBe("Claude · 2m ago");
+		expect(agentBarSummary([], null)).toBeNull();
 	});
 
 	it("toast text covers sent / delivered / webhook failed", () => {
