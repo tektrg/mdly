@@ -1,4 +1,3 @@
-import { resolveMarkdownAssetPath } from "@mdly/team-view/assets";
 import type { RemoteFile, SyncBackend } from "@hubble.md/sync";
 import {
 	CloudflareResponseError,
@@ -7,6 +6,7 @@ import {
 	listWorkspaces,
 	type VersionLedger,
 } from "@mdly/cloudflare-client";
+import { resolveMarkdownAssetPath } from "@mdly/team-view/assets";
 import { stripMarkdownExtension } from "@mdly/workspace-kit";
 import { describeApiError, isUnauthorizedError } from "../connection/apiError";
 import { ensureDeviceId } from "../connection/deviceId";
