@@ -360,9 +360,12 @@ export function actionBlockedReason(
 	row: InboxRow,
 	op: InboxActionOp,
 ): string | null {
-	if (row.path === null) return "This note was deleted, so its thread is read-only.";
-	if (op.kind === "reply" && op.text.trim().length === 0) return "Write a reply first.";
-	if (op.kind === "resolve" && row.state === "resolved") return "Already resolved.";
+	if (row.path === null)
+		return "This note was deleted, so its thread is read-only.";
+	if (op.kind === "reply" && op.text.trim().length === 0)
+		return "Write a reply first.";
+	if (op.kind === "resolve" && row.state === "resolved")
+		return "Already resolved.";
 	if (op.kind === "reopen" && row.state === "open") return "Already open.";
 	return null;
 }

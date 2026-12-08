@@ -9,16 +9,16 @@ import {
 	useState,
 } from "react";
 import { toast } from "sonner";
-import MingcuteRightLine from "~icons/mingcute/right-line";
 import MingcuteInboxLine from "~icons/mingcute/inbox-line";
+import MingcuteRightLine from "~icons/mingcute/right-line";
 import MingcuteSortDescendingLine from "~icons/mingcute/sort-descending-line";
+import { desktopApi } from "../desktopApi";
 import {
 	PropertyMenu,
 	PropertyMenuItem,
 	PropertyMenuLabel,
 	PropertyMenuSeparator,
 } from "../documentTable/properties/PropertyMenu";
-import { desktopApi } from "../desktopApi";
 import { cn } from "../lib/utils";
 import {
 	type PluginDocumentPaneProps,
@@ -123,10 +123,17 @@ export function InboxScreen({
 		const blocked = actionBlockedReason(row, op);
 		const path = row.path;
 		if (blocked || !path) return;
-		setActions((current) => ({ ...current, [row.key]: { status: "pending", op } }));
+		setActions((current) => ({
+			...current,
+			[row.key]: { status: "pending", op },
+		}));
 		try {
 			if (op.kind === "reply") {
-				await desktopApi.replyToCommentThread(path, row.threadId, op.text.trim());
+				await desktopApi.replyToCommentThread(
+					path,
+					row.threadId,
+					op.text.trim(),
+				);
 			} else if (op.kind === "resolve") {
 				await desktopApi.resolveCommentThread(path, row.threadId);
 			} else {
@@ -399,7 +406,6 @@ function InboxRowItem({
 			role="option"
 			tabIndex={-1}
 			aria-selected={selected}
-			aria-expanded={expanded}
 			data-inbox-row={row.key}
 			className={cn(
 				"group mx-1 flex cursor-default flex-col gap-1 rounded-mdly-control outline-hidden [padding-block:0.5rem] [padding-inline:0.75rem]",
@@ -414,6 +420,7 @@ function InboxRowItem({
 			<div className="flex min-w-0 items-center gap-1">
 				<button
 					type="button"
+					aria-expanded={expanded}
 					aria-label={expanded ? "Collapse thread" : "Expand thread"}
 					title={expanded ? "Collapse (Space)" : "Expand to reply (Space)"}
 					onClick={(event) => {
@@ -423,12 +430,17 @@ function InboxRowItem({
 					className={cn(
 						"-ms-1 inline-flex size-5 shrink-0 items-center justify-center rounded-mdly-control text-muted-foreground outline-hidden transition-opacity duration-150 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20 motion-reduce:transition-none",
 						// Chrome on intent: shown on hover, selection or when open.
-						selected || expanded ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+						selected || expanded
+							? "opacity-100"
+							: "opacity-0 group-hover:opacity-100",
 					)}
 				>
 					<MingcuteRightLine
 						aria-hidden="true"
-						className={cn("size-3 transition-transform motion-reduce:transition-none", expanded && "rotate-90")}
+						className={cn(
+							"size-3 transition-transform motion-reduce:transition-none",
+							expanded && "rotate-90",
+						)}
 					/>
 				</button>
 				<span className="min-w-0 truncate text-[13px] font-medium">
@@ -455,7 +467,9 @@ function InboxRowItem({
 			) : null}
 			{expanded ? null : (
 				<p className="line-clamp-2 text-[12px]">
-					<span className="font-medium">{authorLabel(row.latest.by, me)}: </span>
+					<span className="font-medium">
+						{authorLabel(row.latest.by, me)}:{" "}
+					</span>
 					{row.latest.text}
 				</p>
 			)}
@@ -524,12 +538,19 @@ function ExpandedThread({
 		>
 			<ol className="flex flex-col gap-2">
 				{row.messages
-					.filter((message) => message.kind === "thread-opened" || message.kind === "replied")
+					.filter(
+						(message) =>
+							message.kind === "thread-opened" || message.kind === "replied",
+					)
 					.map((message) => (
 						<li key={message.id} className="flex flex-col gap-0.5 text-[12px]">
 							<span className="text-[11px] text-muted-foreground">
-								<span className="font-medium">{authorLabel(message.by, me)}</span>
-								{message.at !== null ? ` · ${relativeTime(message.at, now)}` : " · sending"}
+								<span className="font-medium">
+									{authorLabel(message.by, me)}
+								</span>
+								{message.at !== null
+									? ` · ${relativeTime(message.at, now)}`
+									: " · sending"}
 							</span>
 							<p className="whitespace-pre-wrap break-words">{message.text}</p>
 						</li>
@@ -548,7 +569,11 @@ function ExpandedThread({
 								: "Couldn't reopen"}
 						: {action.message}
 					</span>
-					<Button size="sm" variant="outline" onClick={() => onAction(action.op)}>
+					<Button
+						size="sm"
+						variant="outline"
+						onClick={() => onAction(action.op)}
+					>
 						Retry
 					</Button>
 				</div>

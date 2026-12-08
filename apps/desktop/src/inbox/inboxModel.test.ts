@@ -4,17 +4,17 @@ import {
 	actionBlockedReason,
 	applyPendingAction,
 	authorLabel,
-	canStartAction,
-	IDLE_ACTION,
-	PENDING_MESSAGE_ID,
 	badgeLabel,
 	buildInboxRows,
+	canStartAction,
 	countOpenThreads,
 	DEFAULT_INBOX_PREFS,
 	documentTitle,
 	emptyLabel,
 	eventTime,
+	IDLE_ACTION,
 	mergeFullListing,
+	PENDING_MESSAGE_ID,
 	relativeTime,
 	sanitizeInboxPrefs,
 	sanitizeInboxPrefsMap,
@@ -285,15 +285,23 @@ describe("inline actions", () => {
 		);
 		expect(actionBlockedReason(row, { kind: "reopen" })).toBe("Already open.");
 		expect(actionBlockedReason(row, { kind: "resolve" })).toBeNull();
-		expect(actionBlockedReason(deleted, { kind: "resolve" })).toContain("deleted");
+		expect(actionBlockedReason(deleted, { kind: "resolve" })).toContain(
+			"deleted",
+		);
 	});
 
 	it("is single-flight", () => {
 		expect(canStartAction(undefined)).toBe(true);
 		expect(canStartAction(IDLE_ACTION)).toBe(true);
-		expect(canStartAction({ status: "pending", op: { kind: "resolve" } })).toBe(false);
+		expect(canStartAction({ status: "pending", op: { kind: "resolve" } })).toBe(
+			false,
+		);
 		expect(
-			canStartAction({ status: "failed", op: { kind: "resolve" }, message: "x" }),
+			canStartAction({
+				status: "failed",
+				op: { kind: "resolve" },
+				message: "x",
+			}),
 		).toBe(true);
 	});
 
@@ -305,10 +313,13 @@ describe("inline actions", () => {
 		);
 		expect(replied.replyCount).toBe(row.replyCount + 1);
 		expect(replied.latest).toEqual({ by: me, text: "on it" });
-		expect(replied.messages.at(-1)?.id).toBe(PENDING_MESSAGE_ID);
+		expect(replied.messages[replied.messages.length - 1]?.id).toBe(PENDING_MESSAGE_ID);
 		expect(
-			applyPendingAction(row, { status: "pending", op: { kind: "resolve" } }, me)
-				.state,
+			applyPendingAction(
+				row,
+				{ status: "pending", op: { kind: "resolve" } },
+				me,
+			).state,
 		).toBe("resolved");
 		expect(
 			applyPendingAction(
