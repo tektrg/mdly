@@ -54,6 +54,10 @@ export default defineConfig({
 					"@mdly/doc-history",
 					"@mdly/doc-history/node",
 					"@mdly/doc-comments",
+					// Shared with mdly Mobile; workspace-kit (bundled) imports its subpaths.
+					"@mdly/team-view",
+					"@mdly/team-view/frontMatter",
+					"@mdly/team-view/inbox",
 					"@mdly/agent-hook",
 					"@mdly/plugin-host",
 					// Previously externalized and only resolvable by luck of
