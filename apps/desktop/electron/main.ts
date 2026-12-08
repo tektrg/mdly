@@ -28,6 +28,10 @@ import {
 } from "electron";
 import ignore from "ignore";
 import { z } from "zod/v4";
+import {
+	type ScreenSnapshot,
+	sanitizeScreenSnapshot,
+} from "../src/agent/screenSnapshot";
 import type {
 	DesktopUpdateState,
 	DirectoryListing,
@@ -837,6 +841,8 @@ function broadcastToRenderers(channel: string, ...args: unknown[]) {
 
 /** The note the human currently has open, pushed by the renderer. Lets a tool default its `path` to what the user is looking at, and lets every read tell the agent where the user's attention is. */
 let agentOpenDocumentPath: string | null = null;
+/** Latest "what the human sees" report from the renderer, for `get_screen`. */
+let agentScreenSnapshot: ScreenSnapshot | null = null;
 let agentMcpServer: RunningAgentMcpServer | null = null;
 /** The theindie plugin host: plugins' tools join the one tool table below, their screens show in the sidebar. */
 const pluginHost = new PluginHost({ app: PLUGIN_APP_NAME });
@@ -868,6 +874,7 @@ function agentToolContext(): AgentToolContext {
 		grantedRoots,
 		actorId: agentActorId,
 		openDocumentPath: agentOpenDocumentPath,
+		screen: agentScreenSnapshot,
 		// This is what makes an agent's comment appear in the open panel live
 		// rather than on the next incidental reload.
 		notifyCommentsChanged: (absoluteFilePath: string) =>
@@ -2554,6 +2561,21 @@ function registerIpc() {
 		// path it ends up using against `grantedRoots` before touching disk.
 		agentOpenDocumentPath =
 			typeof filePath === "string" && filePath.length > 0 ? filePath : null;
+	});
+
+	ipcMain.handle("desktop:set-screen-snapshot", async (_event, raw) => {
+		// Like set-open-document: a record of attention, not a grant. Plugin
+		// screens arrive as ids; the human-facing title is filled in here.
+		const snapshot = sanitizeScreenSnapshot(raw);
+		if (snapshot?.kind === "plugin") {
+			const entry = (await pluginHost.screens().catch(() => [])).find(
+				(screen) =>
+					screen.pluginId === snapshot.pluginId &&
+					screen.screen.id === snapshot.screenId,
+			);
+			if (entry) snapshot.title = `${entry.pluginName}: ${entry.screen.title}`;
+		}
+		agentScreenSnapshot = snapshot;
 	});
 
 	ipcMain.handle(

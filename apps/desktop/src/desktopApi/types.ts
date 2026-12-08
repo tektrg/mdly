@@ -12,6 +12,7 @@ import type {
 	ViewStoreWriteResult,
 	ViewsFile,
 } from "@tektrg/table-core";
+import type { ScreenSnapshot } from "../agent/screenSnapshot";
 
 export type {
 	FilesScope,
@@ -711,6 +712,8 @@ export type DesktopApi = {
 	onPluginsChanged(callback: () => void): () => void;
 	/** Tells the main process which note is open, so an agent tool can default its `path` to it and every read can report where the user's attention is. */
 	setOpenDocumentPath(path: string | null): Promise<void>;
+	/** Publishes what the human is looking at, for the `get_screen` agent tool. */
+	setScreenSnapshot(snapshot: ScreenSnapshot): Promise<void>;
 	pathExists(path: string): Promise<boolean>;
 	persistPastedImage(
 		input: PersistPastedImageInput,

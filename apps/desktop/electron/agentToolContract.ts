@@ -11,6 +11,8 @@
  * imports — so both the main process and the tests can use it directly.
  */
 
+import type { ScreenSnapshot } from "../src/agent/screenSnapshot";
+
 /**
  * Agent-written comments are attributed with this fixed label, set in the main
  * process where no tool input can reach it. There is no authentication in mdly:
@@ -67,6 +69,8 @@ export interface AgentToolContext {
 	actorId: string;
 	/** Absolute path of the note the human currently has open, or null. */
 	openDocumentPath: string | null;
+	/** What the human currently sees (screen kind, note, view, selection, scroll), or null before the first report. */
+	screen?: ScreenSnapshot | null;
 	/**
 	 * Called after a successful write so the open editor refetches its threads.
 	 * This is what makes an agent's comment appear live instead of on next load.

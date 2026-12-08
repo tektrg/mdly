@@ -224,6 +224,8 @@ const desktopApi = {
 		subscribe("desktop:plugins-changed", () => callback()),
 	setOpenDocumentPath: (path) =>
 		ipcRenderer.invoke("desktop:set-open-document", { path }),
+	setScreenSnapshot: (snapshot) =>
+		ipcRenderer.invoke("desktop:set-screen-snapshot", snapshot),
 	renameSymlinkTarget: (linkPath, nextName) =>
 		ipcRenderer.invoke("desktop:rename-symlink-target", {
 			linkPath,

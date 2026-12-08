@@ -21,6 +21,7 @@ import {
 	resolveAgentThread,
 } from "./agentComments";
 import { PROPOSE_EDIT_TOOL, WATCH_EVENTS_TOOL } from "./agentHookTools";
+import { GET_SCREEN_TOOL } from "./agentScreenTool";
 import {
 	type AgentTool,
 	type AgentToolDescriptor,
@@ -335,6 +336,7 @@ export const AGENT_TOOLS: AgentTool[] = [
 	WATCH_EVENTS_TOOL,
 	LIST_VIEWS_TOOL,
 	CREATE_VIEW_TOOL,
+	GET_SCREEN_TOOL,
 	...DIAGRAM_AGENT_TOOLS,
 ];
 

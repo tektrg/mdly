@@ -104,6 +104,7 @@ describe("Slice 4 Plug A end-to-end", () => {
 			[
 				"create_thread",
 				"create_view",
+				"get_screen",
 				"listDiagramTypes",
 				"list_documents",
 				"list_threads",

@@ -17,6 +17,7 @@ import MingcuteLoading3Line from "~icons/mingcute/loading-3-line";
 import MingcutePaletteLine from "~icons/mingcute/palette-line";
 import MingcutePlugin2Line from "~icons/mingcute/plugin-2-line";
 import MingcuteRefresh2Line from "~icons/mingcute/refresh-2-line";
+import { useScreenSnapshotPublisher } from "./agent/useScreenSnapshotPublisher";
 import { AgentAccessSettings } from "./components/AgentAccessSettings";
 import {
 	HtmlAppsDialog,
@@ -249,6 +250,7 @@ function App() {
 			singleFileWorkspaceMatch.root !== null);
 	const [scrollContainerEl, setScrollContainerEl] =
 		useState<HTMLDivElement | null>(null);
+	useScreenSnapshotPublisher(scrollContainerEl);
 	const [settingsOpen, setSettingsOpen] = useState(false);
 	const isSwitcherOpen = useStoreValue(switcherOpenStore);
 	const [updateState, setUpdateState] = useState<DesktopUpdateState | null>(

@@ -631,6 +631,7 @@ describe("AGENT_TOOL_DESCRIPTORS annotations", () => {
 		);
 		expect(readOnly.map((descriptor) => descriptor.name).sort()).toEqual(
 			[
+				"get_screen",
 				"listDiagramTypes",
 				"list_documents",
 				"list_threads",
