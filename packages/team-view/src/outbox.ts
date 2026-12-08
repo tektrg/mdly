@@ -226,24 +226,30 @@ export function pendingCommentEvents(
 		}));
 }
 
-/** The newest unsent field change for a note (what the UI shows), or null. */
+/**
+ * The field change the UI should show for a note: a failed/conflicted one
+ * first (it holds back everything after it, so the person must see it),
+ * otherwise the newest unsent one; null when nothing is pending.
+ */
 export function pendingFieldChange(
 	state: OutboxState,
 	ws: string,
 	path: string,
 	key: string,
 ): (ReviewOp & OutboxEntry) | null {
-	let found: (ReviewOp & OutboxEntry) | null = null;
+	let newest: (ReviewOp & OutboxEntry) | null = null;
 	for (const e of state.entries) {
 		if (
-			e.kind === "field" &&
-			e.ws === ws &&
-			e.path === path &&
-			e.key.toLowerCase() === key.toLowerCase()
+			e.kind !== "field" ||
+			e.ws !== ws ||
+			e.path !== path ||
+			e.key.toLowerCase() !== key.toLowerCase()
 		)
-			found = e;
+			continue;
+		if (e.status.state === "failed" || e.status.state === "conflict") return e;
+		newest = e;
 	}
-	return found;
+	return newest;
 }
 
 /** The server's current copy of a file: null = it doesn't exist yet. */
@@ -287,4 +293,29 @@ export function planSend(op: OutboxOp, current: ServerCopy): SendPlan {
 		content: result.text,
 		expectedContentHash: current.contentHash,
 	};
+}
+
+/**
+ * How a failed send is handled, from the HTTP status (0 = no response):
+ * no network or a server hiccup (5xx, 408, 429) → `defer` and send again
+ * later; anything else the server refused → `fail` (shown, retry on request).
+ * A 409 write conflict is handled by re-planning before it ever gets here.
+ */
+export function sendFailureKind(status: number): "defer" | "fail" {
+	if (status === 0 || status === 408 || status === 429 || status >= 500)
+		return "defer";
+	return "fail";
+}
+
+/** Plain-language reason shown on a failed write. */
+export function sendFailureMessage(
+	status: number,
+	serverMessage: string,
+): string {
+	if (status === 401)
+		return "Your sign-in expired. Sign in again to send this.";
+	if (status === 403) return "You no longer have access to this workspace.";
+	if (status === 413) return "This is too large to save.";
+	if (status === 0) return "Can't reach the server.";
+	return serverMessage || `The server refused this (HTTP ${status}).`;
 }

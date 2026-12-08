@@ -25,6 +25,9 @@ import { authOf, type Session } from "./session";
  * the live WebSocket while foregrounded, and the retry timer. Screens read
  * the cache directly and subscribe here for "something changed" + status.
  */
+/** Synced workspace field settings (`review:` options); see @hubble.md/sync. */
+export const SCHEMA_PATH = ".hubble/schema.json";
+
 export type SyncListener = (state: SyncState, dataVersion: number) => void;
 
 export class WorkspaceSync {
@@ -125,7 +128,19 @@ export class WorkspaceSync {
 				if (file)
 					await cache.storeBody(ws, path, file.content, file.contentHash);
 			}
-			const evict = bodiesToEvict(rows);
+			// The workspace's field settings (review options): small, always kept fresh.
+			const schema = await cache.docBody(ws, SCHEMA_PATH);
+			if (schema && schema.bodyHash !== schema.contentHash) {
+				const file = await getFileContent(options, ws, SCHEMA_PATH);
+				if (file && !file.deleted)
+					await cache.storeBody(
+						ws,
+						SCHEMA_PATH,
+						file.content,
+						file.contentHash,
+					);
+			}
+			const evict = bodiesToEvict(rows).filter((p) => p !== SCHEMA_PATH);
 			if (evict.length) await cache.dropBodies(ws, evict);
 
 			this.running = false;
@@ -180,6 +195,12 @@ export class WorkspaceSync {
 
 	refresh(): void {
 		this.dispatch({ type: "changed" });
+	}
+
+	/** The cache changed locally (this phone's own write): re-read now, then catch up. */
+	written(): void {
+		this.notifyData();
+		this.refresh();
 	}
 
 	/** Fetch-on-open for one note; stores the body. Null = gone on the server. */

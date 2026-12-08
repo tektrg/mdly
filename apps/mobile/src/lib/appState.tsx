@@ -1,8 +1,14 @@
-import { INITIAL_SYNC, type SyncState } from "@mdly/team-view";
+import {
+	EMPTY_OUTBOX,
+	INITIAL_SYNC,
+	type OutboxState,
+	type SyncState,
+} from "@mdly/team-view";
 import NetInfo from "@react-native-community/netinfo";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { AppState } from "react-native";
 import { forgetEverything } from "./cache";
+import { Outbox } from "./outbox";
 import {
 	clearSession,
 	loadSession,
@@ -31,10 +37,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 			async signIn(next) {
 				await saveSession(next);
 				disposeAllSyncs();
+				disposeOutbox();
 				setSession(next);
 			},
 			async signOut() {
 				disposeAllSyncs();
+				disposeOutbox();
 				await clearSession();
 				// Another person may sign in on this phone next: no leftovers.
 				await forgetEverything();
@@ -58,6 +66,38 @@ const syncs = new Map<string, WorkspaceSync>();
 function disposeAllSyncs() {
 	for (const s of syncs.values()) s.dispose();
 	syncs.clear();
+}
+
+// One write outbox per signed-in person, shared by every screen.
+let outbox: Outbox | null = null;
+
+function disposeOutbox() {
+	outbox?.dispose();
+	outbox = null;
+}
+
+function outboxFor(session: Session): Outbox {
+	if (!outbox || outbox.session !== session) {
+		outbox?.dispose();
+		outbox = new Outbox(session);
+		// A landed write: catch up that workspace so every screen re-reads.
+		outbox.onWritten = (ws) => syncs.get(ws)?.written();
+	}
+	return outbox;
+}
+
+/** The person's write outbox + its live state (pending writes, failures, conflicts). */
+export function useOutbox(): {
+	outbox: Outbox | null;
+	outboxState: OutboxState;
+} {
+	const { session } = useSession();
+	const box = session ? outboxFor(session) : null;
+	const [outboxState, setState] = useState<OutboxState>(
+		box?.current ?? EMPTY_OUTBOX,
+	);
+	useEffect(() => box?.subscribe(setState), [box]);
+	return { outbox: box, outboxState };
 }
 
 function syncFor(session: Session, ws: string): WorkspaceSync {

@@ -32,6 +32,18 @@ function db(): Promise<SQLite.SQLiteDatabase> {
 				ws TEXT NOT NULL, path TEXT NOT NULL, storageId TEXT NOT NULL,
 				PRIMARY KEY (ws, path)
 			);
+			-- Unsent writes (comments, review changes), in enqueue order.
+			CREATE TABLE IF NOT EXISTS outbox (
+				id TEXT PRIMARY KEY, seq INTEGER NOT NULL, entry TEXT NOT NULL
+			);
+			-- Comment drafts, kept until sent or cleared by the person.
+			CREATE TABLE IF NOT EXISTS drafts (
+				key TEXT PRIMARY KEY, text TEXT NOT NULL, updatedAt INTEGER NOT NULL
+			);
+			-- This phone's comment-log slot per workspace (server device slots).
+			CREATE TABLE IF NOT EXISTS slots (
+				ws TEXT PRIMARY KEY, slot INTEGER NOT NULL
+			);
 		`);
 		return d;
 	})();
@@ -76,6 +88,7 @@ export async function replaceWorkspaces(
 async function forgetWorkspaceIn(d: SQLite.SQLiteDatabase, ws: string) {
 	await d.runAsync("DELETE FROM files WHERE ws = ?", ws);
 	await d.runAsync("DELETE FROM assets WHERE ws = ?", ws);
+	await d.runAsync("DELETE FROM slots WHERE ws = ?", ws);
 	await d.runAsync("DELETE FROM workspaces WHERE id = ?", ws);
 }
 
@@ -88,7 +101,111 @@ export async function forgetWorkspace(ws: string): Promise<void> {
 export async function forgetEverything(): Promise<void> {
 	const d = await db();
 	await d.execAsync(
-		"DELETE FROM files; DELETE FROM assets; DELETE FROM workspaces;",
+		"DELETE FROM files; DELETE FROM assets; DELETE FROM workspaces; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM slots;",
+	);
+}
+
+// --- Outbox, drafts, slots ------------------------------------------------
+
+export async function loadOutbox(): Promise<string[]> {
+	const rows = await (await db()).getAllAsync<{ entry: string }>(
+		"SELECT entry FROM outbox ORDER BY seq",
+	);
+	return rows.map((r) => r.entry);
+}
+
+/** Mirrors the in-memory outbox: upserts present entries (keeping order), deletes the rest. */
+export async function saveOutbox(
+	entries: { id: string; json: string }[],
+): Promise<void> {
+	const d = await db();
+	await d.withTransactionAsync(async () => {
+		const keep = new Set(entries.map((e) => e.id));
+		for (const row of await d.getAllAsync<{ id: string }>(
+			"SELECT id FROM outbox",
+		)) {
+			if (!keep.has(row.id))
+				await d.runAsync("DELETE FROM outbox WHERE id = ?", row.id);
+		}
+		let seq = 0;
+		for (const e of entries) {
+			await d.runAsync(
+				"INSERT INTO outbox (id, seq, entry) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET seq = excluded.seq, entry = excluded.entry",
+				e.id,
+				seq++,
+				e.json,
+			);
+		}
+	});
+}
+
+export async function loadDraft(key: string): Promise<string> {
+	const row = await (await db()).getFirstAsync<{ text: string }>(
+		"SELECT text FROM drafts WHERE key = ?",
+		key,
+	);
+	return row?.text ?? "";
+}
+
+export async function saveDraft(key: string, text: string): Promise<void> {
+	const d = await db();
+	if (text.length === 0)
+		await d.runAsync("DELETE FROM drafts WHERE key = ?", key);
+	else
+		await d.runAsync(
+			"INSERT INTO drafts (key, text, updatedAt) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET text = excluded.text, updatedAt = excluded.updatedAt",
+			key,
+			text,
+			Date.now(),
+		);
+}
+
+export async function cachedSlot(ws: string): Promise<number | null> {
+	const row = await (await db()).getFirstAsync<{ slot: number }>(
+		"SELECT slot FROM slots WHERE ws = ?",
+		ws,
+	);
+	return row?.slot ?? null;
+}
+
+export async function clearSlot(ws: string): Promise<void> {
+	await (await db()).runAsync("DELETE FROM slots WHERE ws = ?", ws);
+}
+
+export async function storeSlot(ws: string, slot: number): Promise<void> {
+	await (await db()).runAsync(
+		"INSERT INTO slots (ws, slot) VALUES (?, ?) ON CONFLICT(ws) DO UPDATE SET slot = excluded.slot",
+		ws,
+		slot,
+	);
+}
+
+/**
+ * Records a file this phone just wrote (comment log or note) so screens
+ * show it before the next catch-up. Bodies of sidecars and notes alike.
+ */
+export async function storeWritten(
+	ws: string,
+	path: string,
+	content: string,
+	contentHash: string,
+	updatedByName: string,
+): Promise<void> {
+	await (await db()).runAsync(
+		`INSERT INTO files (ws, path, contentHash, updatedAt, size, updatedByName, content, bodyHash)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		 ON CONFLICT(ws, path) DO UPDATE SET contentHash = excluded.contentHash,
+			updatedAt = excluded.updatedAt, size = excluded.size,
+			updatedByName = excluded.updatedByName, content = excluded.content,
+			bodyHash = excluded.bodyHash`,
+		ws,
+		path,
+		contentHash,
+		Date.now(),
+		content.length,
+		updatedByName,
+		content,
+		contentHash,
 	);
 }
 

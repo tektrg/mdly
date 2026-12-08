@@ -1,17 +1,43 @@
-import { type DocView, docView, noteTitle } from "@mdly/team-view";
+import {
+	anchorForUniqueQuote,
+	buildCommentEvent,
+	type DocView,
+	docView,
+	fieldOptions,
+	noteTitle,
+	pendingFieldChange,
+	REVIEW_FIELD_KEY,
+	readFieldValue,
+	type ThreadAction,
+} from "@mdly/team-view";
 import NetInfo from "@react-native-community/netinfo";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { Pin, PinOff } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
-import { useSession, useWorkspaceSync } from "../../../lib/appState";
+import { useOutbox, useSession, useWorkspaceSync } from "../../../lib/appState";
 import { docBody, markOpened, setPinned } from "../../../lib/cache";
+import {
+	newEventId,
+	phoneAuthor,
+	useDocComments,
+} from "../../../lib/docComments";
 import { describe } from "../../../lib/errors";
 import { authOf } from "../../../lib/session";
+import { SCHEMA_PATH } from "../../../lib/workspaceSync";
 import { openPlan } from "../../../model/cachePolicy";
-import { findQuoteBlock, parseBlocks } from "../../../model/markdownBlocks";
 import {
-	Chip,
+	blockText,
+	docPlainText,
+	findQuoteBlock,
+	parseBlocks,
+} from "../../../model/markdownBlocks";
+import {
+	NewThreadSheet,
+	ReviewControl,
+	ThreadCard,
+} from "../../../ui/comments";
+import {
 	Empty,
 	Screen,
 	SyncBanner,
@@ -30,8 +56,10 @@ type Load =
 /**
  * One note, rendered. Shows the cached body instantly; fetches only when it
  * has none (or refreshes a stale one in the background). Front matter shows
- * as properties, `review:` as a status chip. `quote` (from the Inbox)
- * scrolls to and highlights the commented passage.
+ * as properties; `review:` is a control (set it from the workspace's
+ * options). Comments sit below the note: reply, resolve, reopen; long-press
+ * a passage to start a thread. Every write goes through the outbox (works
+ * offline, optimistic). `quote` (from the Inbox) scrolls to the passage.
  */
 export default function Doc() {
 	const { ws, path, quote } = useLocalSearchParams<{
@@ -46,6 +74,21 @@ export default function Doc() {
 	const [load, setLoad] = useState<Load>({ kind: "loading" });
 	const [pinned, setPinnedState] = useState(false);
 	const list = useRef<FlatList>(null);
+	const { outbox, outboxState } = useOutbox();
+	const comments = useDocComments(ws, path, dataVersion, outboxState);
+	const [schemaText, setSchemaText] = useState<string | null>(null);
+	const [sheetBlock, setSheetBlock] = useState<string | null>(null);
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: dataVersion is the "cache changed" signal; re-read on it
+	useEffect(() => {
+		let live = true;
+		void docBody(ws, SCHEMA_PATH).then((row) => {
+			if (live) setSchemaText(row?.content ?? null);
+		});
+		return () => {
+			live = false;
+		};
+	}, [ws, dataVersion]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: dataVersion is the "cache changed" signal; re-read on it
 	useEffect(() => {
@@ -107,11 +150,66 @@ export default function Doc() {
 		return () => clearTimeout(id);
 	}, [target]);
 
+	const now = Date.now();
 	const reader = useMemo(
 		() =>
 			session ? { baseUrl: session.baseUrl, auth: authOf(session) } : null,
 		[session],
 	);
+
+	const me = useMemo(
+		() => (session ? phoneAuthor(session.user) : null),
+		[session],
+	);
+	const reviewOp = pendingFieldChange(outboxState, ws, path, REVIEW_FIELD_KEY);
+	const fileReview =
+		load.kind === "ready"
+			? readFieldValue(load.content, REVIEW_FIELD_KEY)
+			: null;
+	const shownReview =
+		reviewOp && reviewOp.status.state !== "conflict"
+			? reviewOp.value
+			: fileReview;
+	const reviewOptions = useMemo(() => fieldOptions(schemaText), [schemaText]);
+
+	function pickReview(value: string) {
+		if (!outbox) return;
+		outbox.enqueue({
+			id: `f-${newEventId()}`,
+			ws,
+			kind: "field",
+			path,
+			key: REVIEW_FIELD_KEY,
+			baseValue: shownReview,
+			value,
+			createdAt: Date.now(),
+		});
+	}
+
+	function commentAction(action: ThreadAction): boolean {
+		const docId = comments?.docId;
+		if (!outbox || !me || !docId) return false;
+		const event = buildCommentEvent(action, comments.events, me, newEventId);
+		outbox.enqueue({
+			id: `c-${event.id}`,
+			ws,
+			kind: "comment",
+			docId,
+			path,
+			event,
+			createdAt: Date.now(),
+		});
+		return true;
+	}
+
+	function startThread(quote: string, text: string): string | null {
+		if (!comments?.docId)
+			return "Comments on this note start on the Mac first.";
+		const result = anchorForUniqueQuote(docPlainText(blocks), quote);
+		if (!result.ok) return result.message;
+		commentAction({ kind: "open", anchor: result.anchor, text });
+		return null;
+	}
 
 	async function togglePin() {
 		const next = !pinned;
@@ -129,9 +227,24 @@ export default function Doc() {
 				borderBottomColor: theme.color.borderSubtle,
 			}}
 		>
-			{view.review ? (
-				<Chip label={`Review: ${view.review.value}`} tone={view.review.tone} />
-			) : null}
+			<ReviewControl
+				value={shownReview}
+				options={reviewOptions}
+				status={reviewOp?.status ?? null}
+				onPick={pickReview}
+				onKeepMine={() =>
+					reviewOp && outbox?.dispatch({ type: "keepMine", id: reviewOp.id })
+				}
+				onUseTheirs={() =>
+					reviewOp && outbox?.dispatch({ type: "discard", id: reviewOp.id })
+				}
+				onRetry={() =>
+					reviewOp && outbox?.dispatch({ type: "retry", id: reviewOp.id })
+				}
+				onDiscard={() =>
+					reviewOp && outbox?.dispatch({ type: "discard", id: reviewOp.id })
+				}
+			/>
 			{view.properties.map((p) => (
 				<View
 					key={p.key}
@@ -198,6 +311,8 @@ export default function Doc() {
 					ListHeaderComponent={header ?? undefined}
 					initialNumToRender={Math.max(30, target + 10)}
 					windowSize={9}
+					keyboardShouldPersistTaps="handled"
+					automaticallyAdjustKeyboardInsets
 					onScrollToIndexFailed={(info) =>
 						setTimeout(
 							() =>
@@ -210,16 +325,89 @@ export default function Doc() {
 					}
 					contentContainerStyle={{ paddingBottom: theme.space["16"] }}
 					renderItem={({ item, index }) => (
-						<MarkdownBlock
-							block={item}
-							notePath={path}
-							ws={ws}
-							reader={reader}
-							highlight={index === target}
-						/>
+						<Pressable
+							onLongPress={() => {
+								const text = blockText(item);
+								if (text.trim()) setSheetBlock(text);
+							}}
+							accessibilityHint="Long-press to comment on this passage"
+						>
+							<MarkdownBlock
+								block={item}
+								notePath={path}
+								ws={ws}
+								reader={reader}
+								highlight={index === target}
+							/>
+						</Pressable>
 					)}
+					ListFooterComponent={
+						me ? (
+							<View style={{ marginTop: theme.space["6"] }}>
+								<Text
+									style={[
+										t.title,
+										{
+											paddingHorizontal: theme.space["4"],
+											paddingVertical: theme.space["2"],
+										},
+									]}
+								>
+									Comments
+									{comments?.threads.length
+										? ` (${comments.threads.length})`
+										: ""}
+								</Text>
+								{comments && comments.docId === null ? (
+									<Text
+										style={[t.meta, { paddingHorizontal: theme.space["4"] }]}
+									>
+										Comments on this note start once it has been opened on a
+										Mac.
+									</Text>
+								) : (
+									<Text
+										style={[t.meta, { paddingHorizontal: theme.space["4"] }]}
+									>
+										Long-press a passage to comment on it.
+									</Text>
+								)}
+								{(comments?.threads ?? [])
+									.filter((th) => th.state !== "deleted")
+									.map((th) => (
+										<ThreadCard
+											key={th.id}
+											thread={th}
+											me={me}
+											now={now}
+											pending={comments?.pending ?? new Map()}
+											draftKey={`reply:${ws}:${th.id}`}
+											onReply={(text) =>
+												commentAction({ kind: "reply", threadId: th.id, text })
+											}
+											onResolve={() =>
+												commentAction({ kind: "resolve", threadId: th.id })
+											}
+											onReopen={() =>
+												commentAction({ kind: "reopen", threadId: th.id })
+											}
+											onRetry={(id) => outbox?.dispatch({ type: "retry", id })}
+											onDiscard={(id) =>
+												outbox?.dispatch({ type: "discard", id })
+											}
+										/>
+									))}
+							</View>
+						) : undefined
+					}
 				/>
 			) : null}
+			<NewThreadSheet
+				blockText={sheetBlock}
+				draftKey={`new:${ws}:${path}`}
+				onClose={() => setSheetBlock(null)}
+				onSubmit={startThread}
+			/>
 		</Screen>
 	);
 }

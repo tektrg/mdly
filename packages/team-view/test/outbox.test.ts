@@ -135,6 +135,13 @@ describe("outbox state machine", () => {
 			state: "conflict",
 			theirValue: "done",
 		});
+		// A later pick queues behind it; the blocker stays the one shown.
+		const behind = run(
+			[{ type: "enqueue", op: field("g", "done", "needs-review") }],
+			s,
+		);
+		expect(pendingFieldChange(behind, "w", "a.md", "review")?.id).toBe("f");
+		expect(nextToSend(behind, true)).toBeNull();
 		s = run([{ type: "keepMine", id: "f" }], s);
 		const e = s.entries[0];
 		expect(e?.kind === "field" && e.baseValue).toBe("done");
@@ -180,5 +187,28 @@ describe("planSend", () => {
 			theirValue: "done",
 		});
 		expect(planSend(op, null)).toEqual({ kind: "gone" });
+	});
+});
+
+describe("send failures", () => {
+	it("network and server hiccups defer, refusals fail", async () => {
+		const { sendFailureKind, sendFailureMessage } = await import(
+			"../src/outbox.js"
+		);
+		expect([0, 408, 429, 500, 503].map(sendFailureKind)).toEqual([
+			"defer",
+			"defer",
+			"defer",
+			"defer",
+			"defer",
+		]);
+		expect([400, 401, 403, 404, 413].map(sendFailureKind)).toEqual([
+			"fail",
+			"fail",
+			"fail",
+			"fail",
+			"fail",
+		]);
+		expect(sendFailureMessage(401, "x")).toContain("Sign in again");
 	});
 });

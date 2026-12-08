@@ -10,7 +10,11 @@ import {
 	normalizeServerUrl,
 	parseAuthParams,
 } from "../src/model/deepLink";
-import { findQuoteBlock, parseBlocks } from "../src/model/markdownBlocks";
+import {
+	docPlainText,
+	findQuoteBlock,
+	parseBlocks,
+} from "../src/model/markdownBlocks";
 
 const hex = "ab".repeat(32);
 
@@ -152,5 +156,16 @@ describe("cache policy", () => {
 			row({ path: "pin.md", openedAt: 0, pinned: true }),
 		];
 		expect(bodiesToEvict(rows, 1)).toEqual(["old.md"]);
+	});
+});
+
+describe("docPlainText (quote uniqueness space)", () => {
+	it("renders blocks as plain lines, markdown syntax stripped", () => {
+		const text = docPlainText(
+			parseBlocks(
+				"# Title\n\nSome **bold** and `code`.\n\n- item one\n\n---\n",
+			),
+		);
+		expect(text).toBe("Title\nSome bold and code.\nitem one");
 	});
 });

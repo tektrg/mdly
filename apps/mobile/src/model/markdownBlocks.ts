@@ -271,3 +271,16 @@ export function findQuoteBlock(
 function squash(text: string): string {
 	return text.replace(/\s+/g, " ").trim().toLowerCase();
 }
+
+/**
+ * The note as rendered plain text, one block per line: the text space a
+ * new comment's quote is checked against (unique-quote rule). Close to the
+ * Mac's `markdownToPlainText`; quote anchors re-search the quote on read,
+ * so offsets only need to be a good hint.
+ */
+export function docPlainText(blocks: readonly Block[]): string {
+	return blocks
+		.map(blockText)
+		.filter((t) => t.length > 0)
+		.join("\n");
+}

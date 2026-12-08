@@ -1,5 +1,6 @@
 export * from "./assets.js";
 export * from "./catchUp.js";
+export * from "./commentsApi.js";
 export * from "./commentWrites.js";
 export * from "./documents.js";
 export * from "./frontMatter.js";
