@@ -26,6 +26,40 @@ export function commentLogPath(workspaceRoot: string, docId: string): string {
 }
 
 /**
+ * THE one definition of comment-log file names, shared by every writer
+ * (desktop, web, phone), the server's slot invariant and every reader:
+ * - canonical `.mdly/comments/<docId>.jsonl` — desktop/CLI only;
+ * - slotted `.mdly/comments/<docId> <slot>.jsonl` — the browser/phone
+ *   registered for `slot` (server device slots start at 2).
+ * Never hand-build these strings: a parenthesised `<docId> (2).jsonl` once
+ * shipped from the web, the server refused it and no reader globbed it.
+ */
+export const COMMENT_LOG_PATTERN =
+	/^\.mdly\/comments\/(.+?)(?: (\d+))?\.jsonl$/i;
+
+/** Slot-suffixed sibling log written by the device registered for `slot`. */
+export function slotCommentLogPath(
+	workspaceRoot: string,
+	docId: string,
+	slot: number,
+): string {
+	if (!Number.isInteger(slot) || slot < 1) {
+		throw new Error(`invalid comment-log slot: ${slot}`);
+	}
+	return joinPath(commentsDirPath(workspaceRoot), `${docId} ${slot}.jsonl`);
+}
+
+/**
+ * Slot owning a workspace-relative comment-log path:
+ * `undefined` = not a comment log, `null` = canonical, `number` = slotted.
+ */
+export function commentLogSlotOf(path: string): number | null | undefined {
+	const match = COMMENT_LOG_PATTERN.exec(path.replace(/\\/g, "/"));
+	if (!match) return undefined;
+	return match[2] !== undefined ? Number(match[2]) : null;
+}
+
+/**
  * Appends one JSON line to a document's canonical comment log file (never a fork).
  * Rejects if the event has an unknown kind (R3) — nothing is written on rejection.
  */

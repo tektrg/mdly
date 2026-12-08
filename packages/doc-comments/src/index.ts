@@ -5,10 +5,13 @@ export {
 } from "./anchor.js";
 export {
 	appendCommentEvent,
+	COMMENT_LOG_PATTERN,
 	commentLogPath,
+	commentLogSlotOf,
 	commentsDirPath,
 	findCommentLogSiblings,
 	readCommentEvents,
+	slotCommentLogPath,
 } from "./commentLog.js";
 export {
 	type CommentStoreOptions,

@@ -226,8 +226,8 @@ describe("useCommentOptions", () => {
 				(call) => (call[0] as { path: string }).path,
 			);
 			expect(paths).toEqual([
-				".mdly/comments/doc-1 (3).jsonl",
-				".mdly/comments/doc-1 (3).jsonl",
+				".mdly/comments/doc-1 3.jsonl",
+				".mdly/comments/doc-1 3.jsonl",
 			]);
 			const lastContent = (
 				pushFileMock.mock.calls[1]?.[0] as { content: string }
@@ -236,7 +236,9 @@ describe("useCommentOptions", () => {
 				.trim()
 				.split("\n")
 				.map((line) => (JSON.parse(line) as { kind: string }).kind);
-			expect(kinds).toEqual(["replied", "resolved"]);
+			// The seeded slot-3 log already holds events; ours append after
+			// them (same file the readers glob), never a second file.
+			expect(kinds.slice(-2)).toEqual(["replied", "resolved"]);
 			// Slot registered exactly once across both mutations (cached).
 			expect(registerSlotMock).toHaveBeenCalledTimes(1);
 		} finally {

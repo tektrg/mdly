@@ -604,6 +604,9 @@ importers:
 
   packages/sync:
     dependencies:
+      '@mdly/doc-comments':
+        specifier: workspace:*
+        version: link:../doc-comments
       '@mdly/workspace-scan':
         specifier: workspace:*
         version: link:../workspace-scan

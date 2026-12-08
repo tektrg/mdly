@@ -1,3 +1,4 @@
+import { commentLogSlotOf } from "@mdly/doc-comments";
 /**
  * Step 1 fence (codename tombstone-then-403-fence): keeps hidden `.mdly`
  * sidecar rows out of the note/asset sync paths.
@@ -49,16 +50,6 @@ const COMMENTS_PREFIX = ".mdly/comments/";
 const HISTORY_PREFIX = ".mdly/history/";
 
 /**
- * Slot regex — MUST stay byte-identical to `COMMENT_LOG_PATTERN` in
- * `apps/www/worker/durableObject/files.ts` (currently line 208):
- * `/^\.mdly\/comments\/(.+?)(?: (\d+))?\.jsonl$/i`. The server polices who
- * may write which comment file with it; this module reads slot ownership
- * with it. If the server pattern changes, this one changes in lockstep —
- * do not "improve" one side alone.
- */
-const COMMENT_LOG_PATTERN = /^\.mdly\/comments\/(.+?)(?: (\d+))?\.jsonl$/i;
-
-/**
  * Narrow allowlist predicate: true only for the sidecar kinds cloud sync
  * will ever carry — comment logs at any depth under `.mdly/comments/` plus
  * the history index shards directly under `.mdly/history/`. Everything else
@@ -83,19 +74,11 @@ export function isSyncedSidecarPath(path: string): boolean {
 }
 
 /**
- * Slot owning a comment log, mirroring the server invariant exactly:
- * - `undefined` — not a comment log at all (history index, note, …).
- * - `null` — canonical unsuffixed log (`.mdly/comments/<base>.jsonl`),
- *   owned by callers that never registered a slot (desktop/CLI).
- * - `number` — slotted sibling (`<base> <n>.jsonl`), owned by the browser
- *   registered for slot `n`.
+ * Slot owning a comment log — the shared grammar the server invariant uses
+ * (`@mdly/doc-comments`): `undefined` not a comment log, `null` canonical
+ * (desktop/CLI), `number` the browser/phone registered for that slot.
  */
-export function commentLogSlotOf(path: string): number | null | undefined {
-	const normalized = path.replace(/\\/g, "/");
-	const match = COMMENT_LOG_PATTERN.exec(normalized);
-	if (!match) return undefined;
-	return match[2] !== undefined ? Number(match[2]) : null;
-}
+export { commentLogSlotOf };
 
 /**
  * True for the synced sidecars THIS device (desktop/CLI, slotless) may

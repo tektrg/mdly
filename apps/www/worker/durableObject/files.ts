@@ -1,3 +1,4 @@
+import { commentLogSlotOf } from "@mdly/doc-comments";
 import { slotForDevice } from "./devices.js";
 import { SlotInvariantViolationError } from "./errors.js";
 import { addWorkspaceBytes, ensureBytesCounter } from "./schema.js";
@@ -261,19 +262,17 @@ export function listFilesPage(
  * DO — structural `.`/`..`/slash collapsing only, byte-preserving within
  * segments), so the stored path is the checked path: `note.jsonl ` is simply
  * a different, harmless file from `note.jsonl`, never a bypass. The `.jsonl`
- * extension matches case-insensitively.
+ * extension matches case-insensitively. File-name grammar lives in ONE
+ * place, `@mdly/doc-comments` (`commentLogSlotOf`/`slotCommentLogPath`).
  */
-const COMMENT_LOG_PATTERN = /^\.mdly\/comments\/(.+?)(?: (\d+))?\.jsonl$/i;
 
 export function assertCommentLogSlotInvariant(
 	sql: SqlStorage,
 	path: string,
 	deviceId: string,
 ): void {
-	const match = COMMENT_LOG_PATTERN.exec(path);
-	if (!match) return; // not a comment log — no invariant to enforce
-
-	const suffixSlot = match[2] !== undefined ? Number(match[2]) : null;
+	const suffixSlot = commentLogSlotOf(path);
+	if (suffixSlot === undefined) return; // not a comment log — no invariant
 	const registeredSlot = slotForDevice(sql, deviceId);
 
 	if (suffixSlot === null) {

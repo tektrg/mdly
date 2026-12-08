@@ -3,6 +3,7 @@ import {
 	type AnyCommentEvent,
 	type CommentAuthor,
 	readCommentEvents,
+	slotCommentLogPath,
 } from "@mdly/doc-comments";
 import { generateId } from "@mdly/doc-history";
 import type { TextAnchor } from "@mdly/workspace-kit";
@@ -72,12 +73,13 @@ export async function ensureDeviceSlot(): Promise<number> {
 }
 
 /**
- * Slot-suffixed comment log path. The server's slot invariant enforces that
- * a registered browser writes ONLY its own suffixed log — never the Mac's
- * unsuffixed canonical log (which it would rightly reject).
+ * Slot-suffixed comment log path (`<docId> <slot>.jsonl`), from the shared
+ * `slotCommentLogPath` so the server invariant and every reader agree. The
+ * server enforces that a registered browser writes ONLY its own suffixed
+ * log — never the Mac's unsuffixed canonical log.
  */
 export function slotLogPath(docId: string, slot: number): string {
-	return `.mdly/comments/${docId} (${slot}).jsonl`;
+	return slotCommentLogPath("", docId, slot);
 }
 
 /**

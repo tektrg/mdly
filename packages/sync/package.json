@@ -34,6 +34,7 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
+		"@mdly/doc-comments": "workspace:*",
 		"@mdly/workspace-scan": "workspace:*",
 		"zod": "^4.3.6"
 	},

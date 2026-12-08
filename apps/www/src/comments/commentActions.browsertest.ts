@@ -49,7 +49,7 @@ import {
 
 const DOC_ID = "doc-1";
 const CANONICAL = `.mdly/comments/${DOC_ID}.jsonl`;
-const SLOT_PATH = `.mdly/comments/${DOC_ID} (3).jsonl`;
+const SLOT_PATH = `.mdly/comments/${DOC_ID} 3.jsonl`;
 
 function seedCanonicalLog(lines: string[]): void {
 	remoteRows.set(CANONICAL, {
