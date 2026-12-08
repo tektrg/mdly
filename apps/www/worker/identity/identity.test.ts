@@ -460,3 +460,106 @@ describe("invites + membership", () => {
 		);
 	});
 });
+
+describe("mdly Mobile writes as a signed-in member (slice 3)", () => {
+	it("a member's phone comments into its own slot log and edits review with the conflict guard, attributed to them", async () => {
+		await ownerCreatesWorkspace("team-phone");
+		const accepted = await acceptAsDevice(
+			await invite("team-phone", "phone@example.com"),
+		);
+		const device = accepted.body.deviceToken ?? "";
+		const reg = await asDevice(device, "/api/device/register", {
+			method: "POST",
+			...jsonBody({ workspaceId: "team-phone", deviceId: "phone-x" }),
+		});
+		expect(reg.status).toBe(200);
+		const { slot } = (await reg.json()) as { slot: number };
+		const log = `.mdly/comments/doc-1 ${slot}.jsonl`;
+		const push = (body: Record<string, unknown>) =>
+			asDevice(device, "/api/files", {
+				method: "POST",
+				...jsonBody({
+					workspaceId: "team-phone",
+					deviceId: "phone-x",
+					...body,
+				}),
+			});
+
+		// Create-guard ("" = must not exist), then a guarded append.
+		expect(
+			(
+				await push({
+					path: log,
+					content: "a\n",
+					contentHash: "c1",
+					expectedContentHash: "",
+				})
+			).status,
+		).toBe(200);
+		expect(
+			(
+				await push({
+					path: log,
+					content: "a\nb\n",
+					contentHash: "c2",
+					expectedContentHash: "c1",
+				})
+			).status,
+		).toBe(200);
+		// A stale guard is a 409 carrying the winner's copy (the phone re-plans on it).
+		const stale = await push({
+			path: log,
+			content: "a\nx\n",
+			contentHash: "c3",
+			expectedContentHash: "c1",
+		});
+		expect(stale.status).toBe(409);
+		expect(await stale.json()).toMatchObject({
+			code: "WRITE_CONFLICT",
+			currentContentHash: "c2",
+			content: "a\nb\n",
+		});
+		// The canonical (Mac) log stays off-limits to the phone.
+		expect(
+			(
+				await push({
+					path: ".mdly/comments/doc-1.jsonl",
+					content: "z",
+					contentHash: "z",
+				})
+			).status,
+		).toBe(403);
+
+		// Review change on a note the owner wrote: guarded on the owner's hash.
+		await fetchWithBearer("/api/files", {
+			method: "POST",
+			...jsonBody({
+				workspaceId: "team-phone",
+				path: "plan.md",
+				content: "---\nreview: needs-review\n---\n",
+				contentHash: "n1",
+				deviceId: "mac",
+			}),
+		});
+		expect(
+			(
+				await push({
+					path: "plan.md",
+					content: "---\nreview: approved\n---\n",
+					contentHash: "n2",
+					expectedContentHash: "n1",
+				})
+			).status,
+		).toBe(200);
+		const files = (await (
+			await fetchWithBearer("/api/files?workspaceId=team-phone")
+		).json()) as {
+			files: { path: string; updatedBy?: string; updatedByName?: string }[];
+		};
+		for (const path of [log, "plan.md"]) {
+			const row = files.files.find((f) => f.path === path);
+			expect(row?.updatedBy).toBe(accepted.body.user?.id);
+			expect(row?.updatedByName).toBe("phone");
+		}
+	});
+});
