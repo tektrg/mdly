@@ -128,7 +128,7 @@ Chrome's and we must not discover that on the 3rd.
 | Scope creep into sync / multi-user | Out of scope. No server, no auth, no accounts. Single browser, single human, one agent |
 | Model capability on a 6-day build | The build should not run on a flash-tier model |
 
-## What only Trung can do
+## What only the owner can do
 
 1. **Register on Devpost** before Sep 3 13:00 PDT — account creation is his.
 2. **Record the video** — it needs his voice and his framing of the problem.
