@@ -15,6 +15,7 @@ import {
 	type AgentToolResult,
 	errorResult,
 	textResult,
+	untrustedBlock,
 } from "./agentToolContract";
 import { resolveViewsWorkspace } from "./agentViewTools";
 import {
@@ -91,14 +92,14 @@ export const GET_THEME_TOOL: AgentTool = {
 		properties: { workspace: WORKSPACE_PROPERTY },
 		additionalProperties: false,
 	},
-	annotations: { readOnlyHint: true },
+	annotations: { readOnlyHint: true, untrustedContentHint: true },
 	async execute(input, ctx) {
 		return run(async () => {
 			const workspace = resolveViewsWorkspace(input, ctx);
 			const file = mergeThemePatch(await currentFileObject(workspace), {});
 			const report = normalizeTheme(file);
 			return textResult(
-				`${JSON.stringify(file, null, 2)}\n${describeThemeReport(report)}`,
+				`${untrustedBlock(JSON.stringify(file, null, 2))}\n${describeThemeReport(report)}`,
 				{ workspace, theme: file, ...reportPayload(report) },
 			);
 		});
