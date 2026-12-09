@@ -21,6 +21,7 @@ import {
 	resolveAgentThread,
 } from "./agentComments";
 import { PROPOSE_EDIT_TOOL, WATCH_EVENTS_TOOL } from "./agentHookTools";
+import { PLUGIN_AGENT_TOOLS } from "./agentPluginTools";
 import { GET_SCREEN_TOOL } from "./agentScreenTool";
 import { THEME_AGENT_TOOLS } from "./agentThemeTools";
 import {
@@ -340,6 +341,7 @@ export const AGENT_TOOLS: AgentTool[] = [
 	GET_SCREEN_TOOL,
 	...DIAGRAM_AGENT_TOOLS,
 	...THEME_AGENT_TOOLS,
+	...PLUGIN_AGENT_TOOLS,
 ];
 
 /** What every transport actually publishes — descriptors only, no `execute`. */

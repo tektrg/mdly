@@ -34,4 +34,10 @@ for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
 	});
 	count += 1;
 }
+// The authoring guide (served by MCP `plugin_guide`), staged beside the plugins;
+// the installer only copies folders with a plugin.json, so it stays put.
+const guide = path.join(source, "..", "spec", "plugins", "AUTHORING.md");
+if (fs.existsSync(guide))
+	fs.copyFileSync(guide, path.join(outDir, "AUTHORING.md"));
+else console.warn(`[plugins] ${guide} not found: plugin_guide will be empty`);
 console.log(`[plugins] staged ${count} plugin(s) -> ${outDir}`);
