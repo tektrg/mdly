@@ -2625,7 +2625,10 @@ function registerIpc() {
 		}
 		if (!stat.isFile()) return { opened: "none" as const };
 		if (/\.(md|markdown|mdown)$/i.test(target)) {
-			grantFile(target);
+			// Same grant as opening a file from Finder: comments and history keep
+			// their sidecar log in the file's folder, so a file-only grant made
+			// "Failed to load comment threads" for plugin-opened notes.
+			grantFileWithParent(target);
 			return { opened: "editor" as const, path: resolvePath(target) };
 		}
 		await shell.openPath(target);
