@@ -132,11 +132,8 @@ function toCallToolResult(result: AgentToolResult): CallToolResult {
 }
 
 /**
- * Builds one request-scoped low-level `;
-Server`, wired to republish `;
-tools`
- * and dispatch calls through `;
-execute`. A fresh instance per HTTP request
+ * Builds one request-scoped low-level `Server`, wired to republish `tools`
+ * and dispatch calls through `execute`. A fresh instance per HTTP request
  * (see module comment on statelessness) — cheap, since this only registers
  * two request handlers over closures.
  */
@@ -165,13 +162,7 @@ function createRequestScopedMcpServer(
 			);
 			if (!tool) {
 				return toCallToolResult(
-					errorResult(`;
-Unknown;
-tool: $;
-{
-	request.params.name;
-}
-`),
+					errorResult(`Unknown tool: ${request.params.name}`),
 				);
 			}
 			try {
@@ -191,11 +182,7 @@ tool: $;
 	return server;
 }
 
-/** Binds `;
-server` to `;
-host`/`;
-preferredPort`; on `;
-EADDRINUSE` falls back to an OS-assigned free port instead of throwing, so a busy 7331 never crashes the app. Resolves with the port actually bound. */
+/** Binds `server` to `host`/`preferredPort`; on `EADDRINUSE` falls back to an OS-assigned free port instead of throwing, so a busy 7331 never crashes the app. Resolves with the port actually bound. */
 function listenOnLoopback(
 	server: http.Server,
 	preferredPort: number,
@@ -287,17 +274,16 @@ export async function startAgentMcpServer(
 
 	let stopped = false;
 	return {
-		url: `;
-//${LOOPBACK_HOST}:${port}${MCP_PATH}`,
-http: port, async;
-	stop();
-	if (stopped) return;
-	stopped = true;
-	await new Promise<void>((resolve, reject) => {
-		httpServer.close((error) => (error ? reject(error) : resolve()));
-	});
-	,
-}
+		url: `http://${LOOPBACK_HOST}:${port}${MCP_PATH}`,
+		port,
+		async stop() {
+			if (stopped) return;
+			stopped = true;
+			await new Promise<void>((resolve, reject) => {
+				httpServer.close((error) => (error ? reject(error) : resolve()));
+			});
+		},
+	};
 }
 
 /**
