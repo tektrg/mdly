@@ -11,3 +11,10 @@ allowBuilds:
 
 onlyBuiltDependencies:
   - esbuild
+
+# One @types/react for the whole repo. Mobile (Expo) pins 19.3.0; with two
+# copies, pnpm's hoisted copy (which `~icons/*` types resolve through) was
+# picked arbitrarily per install and broke the desktop typecheck on one Mac
+# (2026-12-09: ForwardRefExoticComponent vs IconComponent `ref` mismatch).
+overrides:
+  "@types/react": 19.3.0
