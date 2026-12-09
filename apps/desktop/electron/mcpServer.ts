@@ -125,7 +125,7 @@ Working on a note with the human: call watch_events (scope "file", the note's pa
 
 Theme: set_theme restyles the app for a workspace (writes <workspace>/.hubble/theme.json; the app updates within ~1 s). Send only what changes; it merges, null removes a key, reset: true restores defaults. Keys: "light"/"dark" colour sets (accent, surface.canvas, surface.sidebar, surface.raised, surface.sunken, text.primary, text.muted, border.default; #rrggbb, rgb(r g b) or oklch(L C H)), "font.body"/"font.heading"/"font.code" (Inter, Fraunces, Instrument Serif, Lilex, Geist Mono, Georgia, system, system-serif, system-rounded, system-mono), "space.scale" 0.75-1.5, "radius.md" px 0-24. Text too close to its background is adjusted to WCAG AA; the result lists applied/adjusted/rejected. get_theme reads it.
 Example, calm blue: {"light": {"accent": "#2f6fed", "surface.canvas": "#f7f9fc"}, "dark": {"accent": "#7aa2ff", "surface.canvas": "#0f1420"}}
-Example, editorial: {"font.body": "Georgia", "font.heading": "Fraunces", "space.scale": 1.1, "radius.md": 4}\`;
+Example, editorial: {"font.body": "Georgia", "font.heading": "Fraunces", "space.scale": 1.1, "radius.md": 4}`;
 
 function toCallToolResult(result: AgentToolResult): CallToolResult {
 	return result as CallToolResult;
@@ -290,16 +290,14 @@ export async function startAgentMcpServer(
 		url: `;
 //${LOOPBACK_HOST}:${port}${MCP_PATH}`,
 http: port, async;
-stop();
-{
+	stop();
 	if (stopped) return;
 	stopped = true;
 	await new Promise<void>((resolve, reject) => {
 		httpServer.close((error) => (error ? reject(error) : resolve()));
 	});
+	,
 }
-,
-	}
 }
 
 /**
