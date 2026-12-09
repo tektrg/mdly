@@ -410,6 +410,8 @@ function InboxRowItem({
 			className={cn(
 				"group mx-1 flex cursor-default flex-col gap-1 rounded-mdly-control outline-hidden [padding-block:0.5rem] [padding-inline:0.75rem]",
 				selected ? "bg-selected text-selected-foreground" : "hover:bg-accent",
+				"transition-opacity duration-300 ease-snappy motion-reduce:transition-none",
+				row.state === "resolved" && !selected && "opacity-50 hover:opacity-100",
 			)}
 			onClick={(event) => {
 				onSelect();

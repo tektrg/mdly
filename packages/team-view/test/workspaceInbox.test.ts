@@ -109,7 +109,11 @@ describe("workspace inbox from synced sidecars", () => {
 			{ sort: "recent", state: "open", author: "anyone" },
 			null,
 		);
-		expect(open.map((r) => r.docId)).toEqual(["doc1"]);
+		// "Open" lists open threads first, resolved ones below (faded in the UI).
+		expect(open.map((r) => [r.docId, r.state])).toEqual([
+			["doc1", "open"],
+			["doc2", "resolved"],
+		]);
 		const all = visibleInboxRows(
 			rows,
 			{ sort: "recent", state: "all", author: "anyone" },

@@ -251,7 +251,8 @@ export function filterInboxRows(
 	me: CommentAuthor | null,
 ): InboxRow[] {
 	return rows.filter((row) => {
-		if (prefs.state !== "all" && row.state !== prefs.state) return false;
+		// "Open" keeps resolved threads too: they sink below, faded, instead of vanishing.
+		if (prefs.state === "resolved" && row.state !== "resolved") return false;
 		if (prefs.author === "me") return isMe(row.openedBy, me);
 		if (prefs.author === "agents") return row.openedBy.kind === "agent";
 		return true;
@@ -290,7 +291,12 @@ export function visibleInboxRows(
 	prefs: InboxPrefs,
 	me: CommentAuthor | null,
 ): InboxRow[] {
-	return sortInboxRows(filterInboxRows(rows, prefs, me), prefs.sort);
+	const sorted = sortInboxRows(filterInboxRows(rows, prefs, me), prefs.sort);
+	if (prefs.state !== "open") return sorted;
+	return [
+		...sorted.filter((row) => row.state === "open"),
+		...sorted.filter((row) => row.state !== "open"),
+	];
 }
 
 export function countOpenThreads(rows: readonly InboxRow[]): number {

@@ -132,6 +132,8 @@ export default function InboxScreen() {
 							backgroundColor: pressed ? theme.color.sunken : "transparent",
 							borderBottomWidth: 1,
 							borderBottomColor: theme.color.borderSubtle,
+							// Resolved threads stay listed below the open ones, faded.
+							opacity: item.state === "resolved" && !pressed ? 0.5 : 1,
 						})}
 					>
 						<View
