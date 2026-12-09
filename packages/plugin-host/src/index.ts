@@ -8,6 +8,7 @@ export * from "./manifest";
 export * from "./paths";
 export * from "./runLog";
 export * from "./runner";
+export * from "./screenCache";
 export * from "./screens";
 export * from "./screenView";
 export * from "./tools";

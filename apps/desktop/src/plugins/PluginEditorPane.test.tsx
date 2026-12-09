@@ -141,9 +141,28 @@ describe("reduceScreenLoad", () => {
 			rows: [],
 			title: undefined,
 		});
+		// A failed refresh keeps the last good rows and says so.
 		expect(reduceScreenLoad(ready, { type: "fail", error: "boom" })).toEqual({
-			status: "error",
-			error: "boom",
+			...ready,
+			refreshing: false,
+			refreshError: "boom",
 		});
+		expect(
+			reduceScreenLoad({ status: "loading" }, { type: "fail", error: "boom" }),
+		).toEqual({ status: "error", error: "boom" });
+	});
+
+	it("cached rows fill only an empty screen, as ready + refreshing", () => {
+		const cached = { type: "cached" as const, rows: [{ id: "c" }] };
+		expect(reduceScreenLoad({ status: "loading" }, cached)).toEqual({
+			status: "ready",
+			rows: [{ id: "c" }],
+			title: undefined,
+			refreshing: true,
+		});
+		const fresh: ScreenLoad = { status: "ready", rows: [{ id: "f" }] };
+		expect(reduceScreenLoad(fresh, cached)).toBe(fresh);
+		const error: ScreenLoad = { status: "error", error: "x" };
+		expect(reduceScreenLoad(error, cached)).toBe(error);
 	});
 });

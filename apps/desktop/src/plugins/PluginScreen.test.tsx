@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({
 	listPluginScreens: vi.fn(),
 	onPluginsChanged: vi.fn(() => () => {}),
+	peekPluginScreen: vi.fn(async () => null),
 	runPluginScreen: vi.fn(),
 	runPluginAction: vi.fn(),
 	openPluginPath: vi.fn(),

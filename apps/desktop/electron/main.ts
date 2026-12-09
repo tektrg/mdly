@@ -926,7 +926,11 @@ async function workspaceThemeState(root: string): Promise<WorkspaceThemeState> {
 	};
 }
 /** The theindie plugin host: plugins' tools join the one tool table below, their screens show in the sidebar. */
-const pluginHost = new PluginHost({ app: PLUGIN_APP_NAME });
+const pluginHost = new PluginHost({
+	app: PLUGIN_APP_NAME,
+	// Last good screen rows survive a relaunch, so a plugin screen opens instantly.
+	screenCacheDir: path.join(app.getPath("userData"), "plugin-screen-cache"),
+});
 /** Built-in tools plus the enabled plugins' tools, re-read per request (consent can change any time). */
 const getAgentTools = createAgentToolSource(pluginHost, AGENT_TOOLS);
 let agentAccessTokenPromise: Promise<string> | null = null;
@@ -2651,6 +2655,17 @@ function registerIpc() {
 	);
 
 	ipcMain.handle("desktop:plugin-screens", async () => pluginHost.screens());
+
+	ipcMain.handle(
+		"desktop:plugin-screen-peek",
+		async (_event, { pluginId, screenId, level, rowId }) =>
+			pluginHost.peekScreen(
+				String(pluginId),
+				String(screenId),
+				level === "open" ? "open" : "list",
+				rowId === undefined ? undefined : String(rowId),
+			),
+	);
 
 	ipcMain.handle(
 		"desktop:plugin-screen-run",

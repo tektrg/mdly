@@ -20,6 +20,7 @@ import {
 	TOOL_OUTPUT_CAP,
 	TOOL_TIMEOUT_MS,
 } from "./runner";
+import { ScreenCache } from "./screenCache";
 import {
 	type ActionOutcome,
 	parseActionOutput,
@@ -37,6 +38,9 @@ export interface PluginHostOptions {
 	env?: Record<string, string | undefined>;
 	home?: string;
 	now?: () => Date;
+	/** Folder for the on-disk screen cache (e.g. under the app's userData); omitted = memory only. */
+	screenCacheDir?: string;
+	screenCacheMaxBytes?: number;
 }
 
 export type ToolOutcome =
@@ -51,9 +55,14 @@ export class PluginHost {
 	readonly paths: ConfigPaths;
 	private readonly app: string;
 	private readonly now: () => Date;
+	private readonly screenCache: ScreenCache;
 
 	constructor(options: PluginHostOptions) {
 		this.app = options.app;
+		this.screenCache = new ScreenCache({
+			dir: options.screenCacheDir,
+			maxBytes: options.screenCacheMaxBytes,
+		});
 		this.paths = configPaths(options.env ?? process.env, options.home);
 		this.now = options.now ?? (() => new Date());
 	}
@@ -160,6 +169,28 @@ export class PluginHost {
 		return screen ? { plugin, screen } : null;
 	}
 
+	/**
+	 * The last good result of a screen level, without running the plugin
+	 * (stale-while-revalidate: show this, then `runScreen` for fresh rows).
+	 * Keyed by the manifest hash, so a plugin update never shows old rows.
+	 */
+	async peekScreen(
+		pluginId: string,
+		screenId: string,
+		level: "list" | "open",
+		rowId?: string,
+	): Promise<ScreenData | null> {
+		const found = await this.screenOf(pluginId, screenId);
+		if (!found?.plugin.sha256) return null;
+		return this.screenCache.peek({
+			pluginId,
+			manifestSha: found.plugin.sha256,
+			screenId,
+			level,
+			rowId,
+		});
+	}
+
 	/** `list` runs the screen's list command; `open` runs its drill-down with the row id on stdin. */
 	async runScreen(
 		pluginId: string,
@@ -176,6 +207,24 @@ export class PluginHost {
 		const spec: ListSpec | undefined =
 			level === "open" ? found.screen.open : found.screen.list;
 		if (!spec) return { ok: false, error: "This screen has no drill-down." };
+		const run = () =>
+			this.runScreenSpec(found.plugin, screenId, level, spec, rowId);
+		if (!found.plugin.sha256) return run();
+		return this.screenCache.run(
+			{ pluginId, manifestSha: found.plugin.sha256, screenId, level, rowId },
+			run,
+		);
+	}
+
+	private async runScreenSpec(
+		plugin: InstalledPlugin,
+		screenId: string,
+		level: "list" | "open",
+		spec: ListSpec,
+		rowId?: string,
+	): Promise<ScreenOutcome> {
+		const pluginId = plugin.id;
+		const found = { plugin };
 		const result = await this.run(
 			found.plugin,
 			`screen.${screenId}.${level}`,
@@ -225,6 +274,8 @@ export class PluginHost {
 		if (result.status !== "ok") {
 			return { ok: false, message: describeFailure(pluginId, result) };
 		}
+		// The action may have changed what the screen shows: drop its cached rows.
+		await this.screenCache.invalidate(pluginId, screenId);
 		return parseActionOutput(result.stdout);
 	}
 

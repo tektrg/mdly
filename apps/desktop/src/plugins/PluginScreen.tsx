@@ -668,7 +668,18 @@ function ScreenLevel({
 								: `${order.length.toLocaleString()} of ${rows.length.toLocaleString()}`
 							: ""}
 					{indexing && rows && rows.length > 0 ? " · indexing" : ""}
+					{state.status === "ready" && state.refreshing ? " · updating" : ""}
 				</span>
+				{state.status === "ready" && state.refreshError ? (
+					<button
+						type="button"
+						className="shrink-0 truncate text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+						title={state.refreshError}
+						onClick={reload}
+					>
+						Couldn't refresh · Retry
+					</button>
+				) : null}
 				<div className="relative ms-auto w-56">
 					<MingcuteSearchLine
 						aria-hidden="true"

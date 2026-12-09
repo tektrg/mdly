@@ -2,6 +2,7 @@
 import type {
 	ActionOutcome as PluginActionOutcome,
 	PluginIconPair,
+	ScreenData as PluginScreenData,
 	ScreenEntry as PluginScreenEntry,
 	ScreenOutcome as PluginScreenOutcome,
 } from "@mdly/plugin-host";
@@ -726,6 +727,13 @@ export type DesktopApi = {
 	listPlugins(): Promise<PluginSummary[]>;
 	setPluginEnabled(id: string, enabled: boolean): Promise<PluginSummary[]>;
 	listPluginScreens(): Promise<PluginScreenEntry[]>;
+	/** The last good rows of a screen level (no plugin run), or null: shown while `runPluginScreen` refreshes. */
+	peekPluginScreen(
+		pluginId: string,
+		screenId: string,
+		level: "list" | "open",
+		rowId?: string,
+	): Promise<PluginScreenData | null>;
 	runPluginScreen(
 		pluginId: string,
 		screenId: string,

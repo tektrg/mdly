@@ -12,11 +12,15 @@ export type ScreenLoad =
 			title?: string;
 			/** A reload is running: the old rows stay (selection, scroll and the open editor survive a refresh). */
 			refreshing?: boolean;
+			/** The last refresh failed; the rows shown are the last good ones. */
+			refreshError?: string;
 	  }
 	| { status: "error"; error: string };
 
 export type ScreenLoadEvent =
 	| { type: "start" }
+	/** Last good rows from the main-process cache, shown while the plugin runs. */
+	| { type: "cached"; rows: PluginScreenRow[]; title?: string }
 	| { type: "done"; rows: PluginScreenRow[]; title?: string }
 	| { type: "fail"; error: string };
 
@@ -27,12 +31,25 @@ export function reduceScreenLoad(
 	switch (event.type) {
 		case "start":
 			return state.status === "ready"
-				? { ...state, refreshing: true }
+				? { ...state, refreshing: true, refreshError: undefined }
 				: { status: "loading" };
+		case "cached":
+			// Only fills an empty screen: fresh rows (or an error) always win.
+			return state.status === "loading"
+				? {
+						status: "ready",
+						rows: event.rows,
+						title: event.title,
+						refreshing: true,
+					}
+				: state;
 		case "done":
 			return { status: "ready", rows: event.rows, title: event.title };
 		case "fail":
-			return { status: "error", error: event.error };
+			// Stale rows beat an error page: keep them and say the refresh failed.
+			return state.status === "ready"
+				? { ...state, refreshing: false, refreshError: event.error }
+				: { status: "error", error: event.error };
 	}
 }
 
@@ -40,6 +57,10 @@ export function reduceScreenLoad(
  * Runs one screen level (the list, or a row's drill-down) in the main process.
  * The newest request wins: a slow answer for an older request is dropped, so
  * Refresh or a quick Back never shows stale rows.
+ *
+ * Stale-while-revalidate: on a fresh mount the main process's last good rows
+ * (memory or disk cache) show at once as ready + refreshing, while the plugin
+ * runs; its answer then swaps in.
  */
 export function usePluginScreenData(
 	pluginId: string,
@@ -53,6 +74,13 @@ export function usePluginScreenData(
 	const load = useCallback(() => {
 		const request = ++latest.current;
 		dispatch({ type: "start" });
+		desktopApi
+			.peekPluginScreen(pluginId, screenId, level, rowId ?? undefined)
+			.then((cached) => {
+				if (request !== latest.current || !cached) return;
+				dispatch({ type: "cached", rows: cached.rows, title: cached.title });
+			})
+			.catch(() => {});
 		desktopApi
 			.runPluginScreen(pluginId, screenId, level, rowId ?? undefined)
 			.then((outcome) => {

@@ -218,6 +218,13 @@ const desktopApi = {
 	setPluginEnabled: (id, enabled) =>
 		ipcRenderer.invoke("desktop:plugins-set-enabled", { id, enabled }),
 	listPluginScreens: () => ipcRenderer.invoke("desktop:plugin-screens"),
+	peekPluginScreen: (pluginId, screenId, level, rowId) =>
+		ipcRenderer.invoke("desktop:plugin-screen-peek", {
+			pluginId,
+			screenId,
+			level,
+			rowId,
+		}),
 	runPluginScreen: (pluginId, screenId, level, rowId) =>
 		ipcRenderer.invoke("desktop:plugin-screen-run", {
 			pluginId,
