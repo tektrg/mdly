@@ -121,15 +121,22 @@ function isAuthorized(req: IncomingMessage, token: string): boolean {
 /** Sent to every client on connect: authoring extras + how to show the human you are on a note. */
 export const MCP_INSTRUCTIONS = `${MDLY_AUTHORING_NOTES}
 
-Working on a note with the human: call watch_events (scope "file", the note's path) when you start, and again with the returned cursor whenever you wait for them; it returns their new comments, "send edits to agent" requests and suggestion outcomes, and shows them a "watching" bar. From a shell, \`mdly watch <note.md>\` streams the same events (run it in the background).`;
+Working on a note with the human: call watch_events (scope "file", the note's path) when you start, and again with the returned cursor whenever you wait for them; it returns their new comments, "send edits to agent" requests and suggestion outcomes, and shows them a "watching" bar. From a shell, \`mdly watch <note.md>\` streams the same events (run it in the background).
+
+Theme: set_theme restyles the app for a workspace (writes <workspace>/.hubble/theme.json; the app updates within ~1 s). Send only what changes; it merges, null removes a key, reset: true restores defaults. Keys: "light"/"dark" colour sets (accent, surface.canvas, surface.sidebar, surface.raised, surface.sunken, text.primary, text.muted, border.default; #rrggbb, rgb(r g b) or oklch(L C H)), "font.body"/"font.heading"/"font.code" (Inter, Fraunces, Instrument Serif, Lilex, Geist Mono, Georgia, system, system-serif, system-rounded, system-mono), "space.scale" 0.75-1.5, "radius.md" px 0-24. Text too close to its background is adjusted to WCAG AA; the result lists applied/adjusted/rejected. get_theme reads it.
+Example, calm blue: {"light": {"accent": "#2f6fed", "surface.canvas": "#f7f9fc"}, "dark": {"accent": "#7aa2ff", "surface.canvas": "#0f1420"}}
+Example, editorial: {"font.body": "Georgia", "font.heading": "Fraunces", "space.scale": 1.1, "radius.md": 4}\`;
 
 function toCallToolResult(result: AgentToolResult): CallToolResult {
 	return result as CallToolResult;
 }
 
 /**
- * Builds one request-scoped low-level `Server`, wired to republish `tools`
- * and dispatch calls through `execute`. A fresh instance per HTTP request
+ * Builds one request-scoped low-level `;
+Server`, wired to republish `;
+tools`
+ * and dispatch calls through `;
+execute`. A fresh instance per HTTP request
  * (see module comment on statelessness) — cheap, since this only registers
  * two request handlers over closures.
  */
@@ -158,7 +165,13 @@ function createRequestScopedMcpServer(
 			);
 			if (!tool) {
 				return toCallToolResult(
-					errorResult(`Unknown tool: ${request.params.name}`),
+					errorResult(`;
+Unknown;
+tool: $;
+{
+	request.params.name;
+}
+`),
 				);
 			}
 			try {
@@ -178,7 +191,11 @@ function createRequestScopedMcpServer(
 	return server;
 }
 
-/** Binds `server` to `host`/`preferredPort`; on `EADDRINUSE` falls back to an OS-assigned free port instead of throwing, so a busy 7331 never crashes the app. Resolves with the port actually bound. */
+/** Binds `;
+server` to `;
+host`/`;
+preferredPort`; on `;
+EADDRINUSE` falls back to an OS-assigned free port instead of throwing, so a busy 7331 never crashes the app. Resolves with the port actually bound. */
 function listenOnLoopback(
 	server: http.Server,
 	preferredPort: number,
@@ -270,16 +287,19 @@ export async function startAgentMcpServer(
 
 	let stopped = false;
 	return {
-		url: `http://${LOOPBACK_HOST}:${port}${MCP_PATH}`,
-		port,
-		async stop() {
-			if (stopped) return;
-			stopped = true;
-			await new Promise<void>((resolve, reject) => {
-				httpServer.close((error) => (error ? reject(error) : resolve()));
-			});
-		},
-	};
+		url: `;
+//${LOOPBACK_HOST}:${port}${MCP_PATH}`,
+http: port, async;
+stop();
+{
+	if (stopped) return;
+	stopped = true;
+	await new Promise<void>((resolve, reject) => {
+		httpServer.close((error) => (error ? reject(error) : resolve()));
+	});
+}
+,
+	}
 }
 
 /**
