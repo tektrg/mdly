@@ -158,11 +158,12 @@ describe("filter + sort", () => {
 	const keys = (list: { threadId: string }[]) =>
 		list.map((r) => r.threadId.slice(9, -2));
 
-	it("defaults to open threads, newest activity first", () => {
+	it("defaults to open threads newest first, then resolved ones below", () => {
 		expect(keys(visibleInboxRows(rows, DEFAULT_INBOX_PREFS, me))).toEqual([
 			"gone",
 			"other",
 			"mine",
+			"agent",
 		]);
 	});
 	it("resolved / all", () => {
