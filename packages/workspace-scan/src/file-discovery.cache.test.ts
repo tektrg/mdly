@@ -107,6 +107,17 @@ describe("WorkspaceWalkCache", () => {
 		expect(cache.matchers.get(root)?.matcher).toBe(matcher);
 	});
 
+	it("forgets deleted directories", async () => {
+		const cache = new WorkspaceWalkCache(0);
+		await expectSameAsFresh(cache);
+		const deep = path.join(root, "sub/deep");
+		expect(cache.listings.has(deep)).toBe(true);
+		await fs.rm(deep, { recursive: true });
+		await tick();
+		await expectSameAsFresh(cache);
+		expect(cache.listings.has(deep)).toBe(false);
+	});
+
 	it("never caches entries inside the racy window", async () => {
 		const cache = new WorkspaceWalkCache(60_000);
 		await expectSameAsFresh(cache);

@@ -148,8 +148,10 @@ type CachedText = { fingerprint: string; content: string; hash: string };
 /** Per-workspace cache of the last snapshot's text, keyed by relative path. */
 export type TextSnapshotCache = Map<string, Map<string, CachedText>>;
 
+/** Later of mtime and ctime (fingerprint = `mtimeMs:ctimeMs:size:ino`): ctime also moves when a tool restores an old mtime. */
 function fingerprintMtimeMs(fingerprint: string): number {
-	return Number(fingerprint.slice(0, fingerprint.indexOf(":")));
+	const [mtime, ctime] = fingerprint.split(":", 2).map(Number);
+	return Math.max(mtime, ctime);
 }
 
 /**

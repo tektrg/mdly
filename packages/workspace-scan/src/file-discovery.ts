@@ -194,6 +194,8 @@ type DiscoveryContext = {
 	excludedEntries: readonly string[];
 	/** Identity of everything besides ignore files that decides a verdict. */
 	exclusionKey: string;
+	/** Every directory path this walk entered (cache sweep). */
+	walkedDirs: Set<string>;
 	startedAtMs: number;
 	stats: Omit<WorkspaceDiscoveryStats, "durationMs">;
 	errors: WorkspaceDiscoveryError[];
@@ -878,6 +880,7 @@ async function walkDirectory(
 		recordError(context, dir, error);
 		return;
 	}
+	context.walkedDirs.add(dir);
 	if (context.visitedRealPaths.has(realDir)) return;
 	context.visitedRealPaths.add(realDir);
 	context.canonicalPathByRealPath.set(realDir, dir);
@@ -1183,6 +1186,7 @@ export async function discoverWorkspaceFiles(
 		allIgnoreRules: [],
 		alwaysIgnoredDirectoryNames,
 		excludedEntries: [...(options.alwaysIgnoredDirectoryNames ?? [])],
+		walkedDirs: new Set(),
 		exclusionKey: JSON.stringify([
 			workspaceRoot,
 			[...alwaysIgnoredDirectoryNames],
@@ -1212,6 +1216,15 @@ export async function discoverWorkspaceFiles(
 			context.workspaceRealPath,
 			options.cache ? rootStatOrUndefined(workspaceRoot) : undefined,
 		);
+		// Forget directories this walk no longer reached (deleted, renamed,
+		// newly ignored), so the cache tracks the live tree, not its history.
+		if (options.cache) {
+			for (const map of [options.cache.listings, options.cache.matchers]) {
+				for (const dir of map.keys()) {
+					if (!context.walkedDirs.has(dir)) map.delete(dir);
+				}
+			}
+		}
 	} finally {
 		// Drop unconsumed read-ahead (ignored-by-limit/abort/pruned subtrees).
 		context.prefetch.close();
