@@ -1,4 +1,5 @@
 import path from "node:path";
+import { relativeWithin } from "../file-discovery.js";
 
 /**
  * Mirrors `apps/desktop/src/lib/filePath.ts`'s `isHiddenSidebarFolderName`.
@@ -14,5 +15,6 @@ export function toWorkspaceRelativePath(
 	absolutePath: string,
 	workspaceRoot: string,
 ): string {
-	return path.relative(workspaceRoot, absolutePath).split(path.sep).join("/");
+	const relative = relativeWithin(workspaceRoot, absolutePath);
+	return path.sep === "/" ? relative : relative.split(path.sep).join("/");
 }

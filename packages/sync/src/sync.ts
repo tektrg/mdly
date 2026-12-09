@@ -146,6 +146,11 @@ export async function plan(
 	const state = await readSyncState(fs, workspacePath);
 	const { workspaceId } = config.cloudSync;
 
+	// Asset listing starts first so the node file system can serve both
+	// listings from ONE tree walk (it joins an in-flight walk). Its failure
+	// still surfaces at the await below, in the same order as before.
+	const localAssetsPromise = fs.listAssetFiles(workspacePath);
+	localAssetsPromise.catch(() => {});
 	const localFiles = await fs.listMarkdownFiles(workspacePath);
 	const localByPath = new Map(localFiles.map((f) => [f.relativePath, f]));
 
@@ -270,7 +275,7 @@ export async function plan(
 
 	// --- Decide asset ops ---
 	const prevAssets = state.assets ?? {};
-	const localAssets = await fs.listAssetFiles(workspacePath);
+	const localAssets = await localAssetsPromise;
 	const localAssetByPath = new Map(localAssets.map((a) => [a.relativePath, a]));
 	const remoteAssets = await backend.getAssets(workspaceId);
 	const remoteAssetByPath = new Map(remoteAssets.map((a) => [a.path, a]));

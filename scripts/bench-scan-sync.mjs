@@ -95,9 +95,11 @@ for (const { label, dir } of targets) {
 	);
 	const fsys = createNodeFileSystem();
 	const sync = await median(async () => {
-		const [notes, assets, sidecars] = await Promise.all([
-			fsys.listMarkdownFiles(dir),
+		// Same call order as sync's plan(): assets first, so the notes
+		// listing joins its in-flight walk (one tree walk for both).
+		const [assets, notes, sidecars] = await Promise.all([
 			fsys.listAssetFiles(dir),
+			fsys.listMarkdownFiles(dir),
 			fsys.listSidecarFiles(dir),
 		]);
 		return notes.length + assets.length + sidecars.length;

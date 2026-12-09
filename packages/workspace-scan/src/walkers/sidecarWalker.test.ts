@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { statFingerprint } from "../file-discovery";
 import { sidecarWalker } from "./sidecarWalker.js";
 
 let workspaceRoot: string;
@@ -77,6 +78,7 @@ describe("sidecarWalker", () => {
 		expect(result.details?.[".mdly/comments/doc-1.jsonl"]).toEqual({
 			size: content.length,
 			modifiedAt: Math.floor(stat.mtimeMs / 1000),
+			fingerprint: statFingerprint(stat),
 		});
 		expect(result.stats).toMatchObject({
 			visitedEntryCount: expect.any(Number),

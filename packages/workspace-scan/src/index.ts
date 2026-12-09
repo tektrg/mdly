@@ -20,6 +20,7 @@ export {
 	type GitignoreEvaluator,
 } from "./gitignore-evaluator.js";
 export { assetsWalker, MAX_ASSET_SIZE } from "./walkers/assetsWalker.js";
+export { notesAndAssetsWalker } from "./walkers/notesAndAssetsWalker.js";
 export { notesWalker } from "./walkers/notesWalker.js";
 export { sidecarWalker } from "./walkers/sidecarWalker.js";
 export type { WalkerErrorEntry, WalkerResult } from "./walkers/types.js";

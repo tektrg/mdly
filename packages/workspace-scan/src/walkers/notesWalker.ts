@@ -1,5 +1,8 @@
 import path from "node:path";
-import { discoverWorkspaceFiles } from "../file-discovery.js";
+import {
+	discoverWorkspaceFiles,
+	type WorkspaceDiscoveryResult,
+} from "../file-discovery.js";
 import { SYNCED_NOTE_EXTENSION_RE as NOTE_EXTENSION_RE } from "../files-scope.js";
 import {
 	isHiddenSidebarFolderName,
@@ -37,7 +40,7 @@ export async function notesWalker(
 	const root = path.resolve(workspaceRoot);
 	const discovery = await discoverWorkspaceFiles({
 		workspaceRoot: root,
-		isSupportedFile: (candidatePath) => NOTE_EXTENSION_RE.test(candidatePath),
+		isSupportedFile: isNoteFile,
 		isVisibleFolderName: (name) => !isHiddenSidebarFolderName(name),
 		alwaysIgnoredDirectoryNames: options?.excludedFolders,
 		maxEntries: options?.maxEntries,
@@ -45,13 +48,25 @@ export async function notesWalker(
 		pruneNestedRepos: true,
 		onVisit: options?.onVisit,
 	});
+	return notesFromDiscovery(discovery, root);
+}
 
-	const details: Record<string, { size: number; modifiedAt: number }> = {};
+export function isNoteFile(candidatePath: string): boolean {
+	return NOTE_EXTENSION_RE.test(candidatePath);
+}
+
+/** Shapes a discovery (whose files are already note files) into the notes result. */
+export function notesFromDiscovery(
+	discovery: Pick<WorkspaceDiscoveryResult, "files" | "errors" | "stats">,
+	root: string,
+): WalkerResult {
+	const details: NonNullable<WalkerResult["details"]> = {};
 	for (const entry of discovery.files) {
 		if (entry.size !== undefined) {
 			details[toWorkspaceRelativePath(entry.path, root)] = {
 				size: entry.size,
 				modifiedAt: entry.modified_at,
+				fingerprint: entry.fingerprint,
 			};
 		}
 	}

@@ -52,10 +52,18 @@ async function run(
 		].map((rel) => result.isIgnoredPath(path.join(root, rel)));
 		return {
 			result: {
-				files: result.files,
+				// `fingerprint` is additive (newer than the frozen serial walk);
+				// equal-ness of everything else is the contract.
+				files: result.files.map(({ fingerprint: _fp, ...rest }) => rest),
 				folders: result.folders,
 				stats,
-				errors: result.errors,
+				// Same paths, same skips; the message may name the listing
+				// (`scandir`) where the serial walk named its ignore file
+				// (`open .gitignore`) — the walk now lists before reading rules.
+				errors: result.errors.map((e) => ({
+					path: e.path,
+					message: e.message.replace(/, (open|scandir) .*$/, ""),
+				})),
 				probes,
 			},
 			visits,

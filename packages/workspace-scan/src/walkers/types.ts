@@ -24,5 +24,8 @@ export type WalkerResult = {
 	 * without a second syscall per file. Absent when the walker was mocked
 	 * (callers must fall back to their own stat).
 	 */
-	details?: Record<string, { size: number; modifiedAt: number }>;
+	details?: Record<
+		string,
+		{ size: number; modifiedAt: number; fingerprint?: string }
+	>;
 };

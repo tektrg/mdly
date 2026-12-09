@@ -9,7 +9,12 @@ import {
 } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { assetsWalker, notesWalker, sidecarWalker } from "@mdly/workspace-scan";
+import {
+	notesAndAssetsWalker,
+	notesWalker,
+	sidecarWalker,
+	type WalkerResult,
+} from "@mdly/workspace-scan";
 import type { FileSystem, LocalFile } from "./fs.js";
 import { isSyncedSidecarPath, SYNCED_HUBBLE_FILES } from "./sidecarScope.js";
 
@@ -123,31 +128,82 @@ async function statHint(
 }
 
 type WalkDetails =
-	| Record<string, { modifiedAt?: number; size?: number } | undefined>
+	| Record<
+			string,
+			{ modifiedAt?: number; size?: number; fingerprint?: string } | undefined
+	  >
 	| undefined;
 
-/** Reads + hashes text files (notes, sidecars) — content is kept because plan()/execute() push and merge it. */
-function readTextSnapshot(
+/**
+ * Files whose mtime is this close to "now" are never served from the cache:
+ * a write landing in the same timestamp tick as our read would leave the
+ * fingerprint unchanged (git's "racily clean" problem).
+ */
+export const RACY_WINDOW_MS = 2000;
+/** Upper bound on cached text (UTF-16 code units) per listing kind and workspace. */
+export const TEXT_CACHE_MAX_CHARS = 64 * 1024 * 1024;
+
+type CachedText = { fingerprint: string; content: string; hash: string };
+/** Per-workspace cache of the last snapshot's text, keyed by relative path. */
+export type TextSnapshotCache = Map<string, Map<string, CachedText>>;
+
+function fingerprintMtimeMs(fingerprint: string): number {
+	return Number(fingerprint.slice(0, fingerprint.indexOf(":")));
+}
+
+/**
+ * Reads + hashes text files (notes, sidecars) — content is kept because
+ * plan()/execute() push and merge it. With a `cache`, a file whose walk
+ * fingerprint (mtime/ctime ms, size, inode) matches the previous snapshot
+ * reuses that content + hash instead of re-reading: a sync cycle over an
+ * unchanged workspace then costs only the walk.
+ */
+async function readTextSnapshot(
 	dir: string,
 	files: readonly string[],
 	details: WalkDetails,
+	cache?: TextSnapshotCache,
 ): Promise<LocalFile[]> {
-	return readInOrder(files, async (relativePath) => {
+	const previous = cache?.get(dir);
+	const next = new Map<string, CachedText>();
+	let cachedChars = 0;
+	const now = Date.now();
+	const result = await readInOrder(files, async (relativePath) => {
 		const absolute = join(dir, relativePath);
-		const content = await readFile(absolute, "utf-8");
-		const hint = await statHint(
-			absolute,
-			details?.[relativePath]?.modifiedAt,
-			details?.[relativePath]?.size,
-		);
+		const detail = details?.[relativePath];
+		const fingerprint = detail?.fingerprint;
+		const settled =
+			fingerprint !== undefined &&
+			now - fingerprintMtimeMs(fingerprint) > RACY_WINDOW_MS;
+		const hit = settled ? previous?.get(relativePath) : undefined;
+		let content: string;
+		let hash: string;
+		if (hit && hit.fingerprint === fingerprint) {
+			content = hit.content;
+			hash = hit.hash;
+		} else {
+			content = await readFile(absolute, "utf-8");
+			hash = nodeContentHash(content);
+		}
+		if (
+			settled &&
+			fingerprint !== undefined &&
+			cachedChars + content.length <= TEXT_CACHE_MAX_CHARS
+		) {
+			cachedChars += content.length;
+			next.set(relativePath, { fingerprint, content, hash });
+		}
+		const hint = await statHint(absolute, detail?.modifiedAt, detail?.size);
 		return {
 			relativePath,
 			content,
-			hash: nodeContentHash(content),
+			hash,
 			mtime: hint.mtime,
 			size: hint.size,
 		};
 	});
+	cache?.set(dir, next);
+	return result;
 }
 
 export interface CreateNodeFileSystemOptions {
@@ -171,6 +227,31 @@ export interface CreateNodeFileSystemOptions {
 export function createNodeFileSystem(
 	options?: CreateNodeFileSystemOptions,
 ): FileSystem {
+	// One per listing kind so notes and sidecars never evict each other.
+	const noteCache: TextSnapshotCache = new Map();
+	const sidecarCache: TextSnapshotCache = new Map();
+	const walkOptions = {
+		excludedFolders: options?.excludedFolders,
+		maxEntries: options?.maxEntries,
+		maxDirectories: options?.maxDirectories,
+		onVisit: options?.onScan,
+	};
+	// One tree walk serves both listings when they overlap: listAssetFiles
+	// starts a combined notes+assets walk, and a listMarkdownFiles for the
+	// same dir issued while it is in flight joins it instead of walking the
+	// tree again (sync's plan() issues the two together). Only in-flight walks
+	// are shared — a settled one is never reused, so nothing goes stale.
+	const inFlight = new Map<
+		string,
+		Promise<{ notes: WalkerResult; assets: WalkerResult }>
+	>();
+	function combinedWalk(dir: string) {
+		const walk = notesAndAssetsWalker(dir, walkOptions).finally(() => {
+			if (inFlight.get(dir) === walk) inFlight.delete(dir);
+		});
+		inFlight.set(dir, walk);
+		return walk;
+	}
 	return {
 		async readFile(path) {
 			return readFileSync(path, "utf-8");
@@ -192,18 +273,21 @@ export function createNodeFileSystem(
 		// Git negation, pruning .mdly/.hubble — replacing the old blanket
 		// "skip every dot-prefixed entry, honor no ignore file" rule (R12-R14).
 		async listMarkdownFiles(dir) {
-			const { files, details } = await notesWalker(dir, {
-				excludedFolders: options?.excludedFolders,
-				maxEntries: options?.maxEntries,
-				maxDirectories: options?.maxDirectories,
-				onVisit: options?.onScan,
-			});
+			const shared = inFlight.get(dir);
+			const { files, details } = shared
+				? (await shared).notes
+				: await notesWalker(dir, {
+						excludedFolders: options?.excludedFolders,
+						maxEntries: options?.maxEntries,
+						maxDirectories: options?.maxDirectories,
+						onVisit: options?.onScan,
+					});
 			// The walk above and this read are two separate passes, so a file
 			// (or its parent directory) deleted in between — a real race in a
 			// workspace with concurrently-churning content, e.g. active git
 			// worktrees — must not fail the whole sync run. Skipping it is
 			// safe: sync reconciles it as removed on the next cycle.
-			return readTextSnapshot(dir, files, details);
+			return readTextSnapshot(dir, files, details, noteCache);
 		},
 		async readBinaryFile(path) {
 			return new Uint8Array(readFileSync(path));
@@ -229,18 +313,15 @@ export function createNodeFileSystem(
 				...walked.files,
 				...SYNCED_HUBBLE_FILES.filter((f) => existsSync(join(dir, f))),
 			];
-			return readTextSnapshot(dir, files, details);
+			return readTextSnapshot(dir, files, details, sidecarCache);
 		},
 		// Same ignore rules as notes, except it still descends into
 		// `*.assets` folders — the sidebar hides those, sync cannot (R13).
 		// The 10MB cap is enforced inside assetsWalker itself.
 		async listAssetFiles(dir) {
-			const { files, details } = await assetsWalker(dir, {
-				excludedFolders: options?.excludedFolders,
-				maxEntries: options?.maxEntries,
-				maxDirectories: options?.maxDirectories,
-				onVisit: options?.onScan,
-			});
+			const { files, details } = (
+				await (inFlight.get(dir) ?? combinedWalk(dir))
+			).assets;
 			// Same walk-then-read race as listMarkdownFiles above — skip a file
 			// deleted between the two passes rather than failing the sync run.
 			return readInOrder(

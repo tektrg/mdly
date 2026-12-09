@@ -1,6 +1,7 @@
 import type { Dirent, Stats } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { statFingerprint } from "../file-discovery.js";
 import type { WalkerErrorEntry, WalkerResult } from "./types.js";
 
 const SIDECAR_DIR_NAME = ".mdly";
@@ -53,7 +54,7 @@ export async function sidecarWalker(
 	const sidecarRoot = path.join(root, SIDECAR_DIR_NAME);
 	const files: string[] = [];
 	const errors: WalkerErrorEntry[] = [];
-	const details: Record<string, { size: number; modifiedAt: number }> = {};
+	const details: NonNullable<WalkerResult["details"]> = {};
 	const stats = { visitedEntryCount: 0, visitedDirectoryCount: 0 };
 
 	await walk(
@@ -81,7 +82,7 @@ async function walk(
 	root: string,
 	files: string[],
 	errors: WalkerErrorEntry[],
-	details: Record<string, { size: number; modifiedAt: number }>,
+	details: NonNullable<WalkerResult["details"]>,
 	stats: { visitedEntryCount: number; visitedDirectoryCount: number },
 	include: SidecarWalkerOptions["include"],
 ): Promise<void> {
@@ -141,6 +142,7 @@ async function walk(
 				details[relativePath] = {
 					size: stat.size,
 					modifiedAt: Math.floor(stat.mtimeMs / 1000),
+					fingerprint: statFingerprint(stat),
 				};
 				files.push(relativePath);
 			} catch (error) {

@@ -1,6 +1,9 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { discoverWorkspaceFiles } from "../file-discovery.js";
+import {
+	discoverWorkspaceFiles,
+	type WorkspaceDiscoveryResult,
+} from "../file-discovery.js";
 import { toWorkspaceRelativePath } from "./shared.js";
 import type { WalkerResult } from "./types.js";
 
@@ -36,19 +39,35 @@ export async function assetsWalker(
 	const root = path.resolve(workspaceRoot);
 	const discovery = await discoverWorkspaceFiles({
 		workspaceRoot: root,
-		isSupportedFile: (candidatePath) => IMAGE_EXTENSION_RE.test(candidatePath),
-		isVisibleFolderName: (name) => name !== ".hubble" && name !== ".mdly",
+		isSupportedFile: isAssetFile,
+		isVisibleFolderName: isAssetsWalkVisibleFolderName,
 		alwaysIgnoredDirectoryNames: options?.excludedFolders,
 		maxEntries: options?.maxEntries,
 		maxDirectories: options?.maxDirectories,
 		pruneNestedRepos: true,
 		onVisit: options?.onVisit,
 	});
+	return assetsFromDiscovery(discovery, root);
+}
 
+export function isAssetFile(candidatePath: string): boolean {
+	return IMAGE_EXTENSION_RE.test(candidatePath);
+}
+
+export function isAssetsWalkVisibleFolderName(name: string): boolean {
+	return name !== ".hubble" && name !== ".mdly";
+}
+
+/** Shapes a discovery (whose files may include non-images) into the assets result. */
+export async function assetsFromDiscovery(
+	discovery: Pick<WorkspaceDiscoveryResult, "files" | "errors" | "stats">,
+	root: string,
+): Promise<WalkerResult> {
 	const files: string[] = [];
 	const errors = [...discovery.errors];
 	const details: Record<string, { size: number; modifiedAt: number }> = {};
 	for (const entry of discovery.files) {
+		if (!isAssetFile(entry.path)) continue;
 		// Prefer the size the walk already recorded; stat only when the
 		// entry predates it (one syscall either way, never two).
 		let size = entry.size;

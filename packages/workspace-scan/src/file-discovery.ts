@@ -1,4 +1,4 @@
-import type { Dirent } from "node:fs";
+import { type Dirent, Stats, statSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import ignore from "ignore";
@@ -24,7 +24,24 @@ export type WorkspaceFileEntry = WorkspaceSymlinkInfo & {
 	created_at?: number;
 	/** Raw byte size from the `stat` the walk already performed — lets sync use the stat hint without a second syscall per file. */
 	size?: number;
+	/** Opaque stat identity (`statFingerprint`): equal fingerprints mean the walk saw the same file bytes, up to filesystem timestamp resolution. */
+	fingerprint?: string;
 };
+
+/**
+ * Change-detection key from one stat: ms mtime + ms ctime + size + inode.
+ * Any write, rename-over or truncate moves at least one of these. Callers
+ * caching by it must still treat files modified within the last couple of
+ * seconds as unknown (git's "racily clean" rule).
+ */
+export function statFingerprint(stat: {
+	mtimeMs: number | bigint;
+	ctimeMs: number | bigint;
+	size: number | bigint;
+	ino: number | bigint;
+}): string {
+	return `${stat.mtimeMs}:${stat.ctimeMs}:${stat.size}:${stat.ino}`;
+}
 
 export type WorkspaceFolderEntry = WorkspaceFileEntry;
 
@@ -208,6 +225,36 @@ function cachedRealpath(context: DiscoveryContext, p: string) {
 function cachedStat(context: DiscoveryContext, p: string) {
 	return context.prefetch.take(fsKey.stat(p), () => fs.stat(p));
 }
+/**
+ * Max entries stat'ed synchronously before yielding the event loop. A sync
+ * `stat` is ~4x cheaper than a thread-pool round trip; 256 of them block for
+ * about a millisecond, so the Electron main process stays responsive.
+ */
+const SYNC_STAT_CHUNK = 256;
+
+/**
+ * Stats the given entries of one directory, synchronously in bounded chunks.
+ * Each slot holds the Stats or the error that stat threw (ENOENT included),
+ * so callers keep the per-entry error handling they had with async stat.
+ */
+async function statEntries(
+	paths: readonly (string | null)[],
+): Promise<(Stats | unknown)[]> {
+	const out: (Stats | unknown)[] = new Array(paths.length);
+	for (let index = 0; index < paths.length; index++) {
+		if (index > 0 && index % SYNC_STAT_CHUNK === 0)
+			await new Promise((resolve) => setImmediate(resolve));
+		const target = paths[index];
+		if (target === null) continue;
+		try {
+			out[index] = statSync(target);
+		} catch (error) {
+			out[index] = error;
+		}
+	}
+	return out;
+}
+
 function cachedLstat(context: DiscoveryContext, p: string) {
 	return context.prefetch.take(fsKey.lstat(p), () => fs.lstat(p));
 }
@@ -256,29 +303,8 @@ function prefetchEntries(
 				!options.isVisibleFolderName(entry.name)
 			)
 				continue;
-			prefetch.schedule(fsKey.stat(entryPath), () => fs.stat(entryPath));
-			prefetch.schedule(fsKey.realpath(entryPath), () =>
-				fs.realpath(entryPath),
-			);
-			if (options.pruneNestedRepos) {
-				const gitPath = path.join(entryPath, ".git");
-				prefetch.schedule(fsKey.stat(gitPath), () => fs.stat(gitPath));
-			}
-			if (!options.includeIgnoredWorkspaceFiles) {
-				for (const fileName of IGNORE_CONFIG_FILES) {
-					const ignorePath = path.join(entryPath, fileName);
-					prefetch.schedule(fsKey.readFile(ignorePath), () =>
-						fs.readFile(ignorePath, "utf8"),
-					);
-				}
-			}
 			prefetch.schedule(fsKey.readdir(entryPath), () =>
 				fs.readdir(entryPath, { withFileTypes: true }),
-			);
-		} else if (entry.isFile() && options.isSupportedFile(entryPath)) {
-			prefetch.schedule(fsKey.stat(entryPath), () => fs.stat(entryPath));
-			prefetch.schedule(fsKey.realpath(entryPath), () =>
-				fs.realpath(entryPath),
 			);
 		}
 	}
@@ -322,12 +348,26 @@ export class WorkspaceDirectoryLimitError extends Error {
 	}
 }
 
+/**
+ * `path.relative` for the walk's hot path. Every path here is built by
+ * `path.join`/`resolve` (already normalized), so when `to` sits under `from`
+ * the answer is a plain slice; anything else falls back to `path.relative`.
+ */
+export function relativeWithin(from: string, to: string): string {
+	if (to.startsWith(from)) {
+		if (to.length === from.length) return "";
+		if (from.endsWith(path.sep)) return to.slice(from.length);
+		if (to[from.length] === path.sep) return to.slice(from.length + 1);
+	}
+	return path.relative(from, to);
+}
+
 export function isAlwaysIgnoredWorkspacePath(
 	candidatePath: string,
 	workspaceRootPath: string,
 	directoryNames: ReadonlySet<string> = ALWAYS_IGNORED_WORKSPACE_DIRECTORY_NAMES,
 ): boolean {
-	const relative = path.relative(workspaceRootPath, candidatePath);
+	const relative = relativeWithin(workspaceRootPath, candidatePath);
 	if (
 		relative === "" ||
 		relative.startsWith("..") ||
@@ -382,7 +422,7 @@ function globMatcher(entry: string): ReturnType<typeof ignore> {
 }
 
 function toIgnorePath(input: string): string {
-	return input.split(path.sep).join("/");
+	return path.sep === "/" ? input : input.split(path.sep).join("/");
 }
 
 function isIgnoredByRules(
@@ -391,6 +431,13 @@ function isIgnoredByRules(
 	workspaceRootPath: string,
 	alwaysIgnoredDirectoryNames: ReadonlySet<string>,
 	excludedEntries?: readonly string[],
+	/**
+	 * Known entry type from the listing. A file only needs the plain-path
+	 * test and a directory only the trailing-slash test (which also matches
+	 * slash-less patterns), halving matcher calls. Unknown (symlinks, ad-hoc
+	 * `isIgnoredPath` probes) keeps testing both forms.
+	 */
+	kind?: "file" | "directory",
 ): boolean {
 	if (
 		isAlwaysIgnoredWorkspacePath(
@@ -403,7 +450,7 @@ function isIgnoredByRules(
 	}
 
 	if (excludedEntries && excludedEntries.length > 0) {
-		const relative = path.relative(workspaceRootPath, candidatePath);
+		const relative = relativeWithin(workspaceRootPath, candidatePath);
 		if (
 			relative !== "" &&
 			!relative.startsWith("..") &&
@@ -419,7 +466,7 @@ function isIgnoredByRules(
 
 	let ignored = false;
 	for (const { dir, matcher } of rules) {
-		const relative = path.relative(dir, candidatePath);
+		const relative = relativeWithin(dir, candidatePath);
 		if (
 			relative === "" ||
 			relative.startsWith("..") ||
@@ -428,6 +475,14 @@ function isIgnoredByRules(
 			continue;
 		}
 		const ignorePath = toIgnorePath(relative);
+		if (kind !== undefined) {
+			const result = matcher.test(
+				kind === "directory" ? `${ignorePath}/` : ignorePath,
+			);
+			if (result.ignored) ignored = true;
+			if (result.unignored) ignored = false;
+			continue;
+		}
 		const result = matcher.test(ignorePath);
 		const directoryResult = matcher.test(`${ignorePath}/`);
 		if (result.ignored || directoryResult.ignored) ignored = true;
@@ -549,10 +604,13 @@ async function rulesForDirectory(
 	dir: string,
 	inheritedRules: IgnoreRule[],
 	context: DiscoveryContext,
+	/** Names in `dir`'s listing: an ignore file absent from it is not opened (saves two failed opens per directory). */
+	entryNames: ReadonlySet<string>,
 ): Promise<IgnoreRule[]> {
 	const matcher = ignore();
 	let hasRules = false;
 	for (const fileName of IGNORE_CONFIG_FILES) {
+		if (!entryNames.has(fileName)) continue;
 		try {
 			matcher.add(await cachedReadText(context, path.join(dir, fileName)));
 			hasRules = true;
@@ -662,6 +720,12 @@ async function walkDirectory(
 	folders: WorkspaceFolderEntry[],
 	inheritedRules: IgnoreRule[],
 	context: DiscoveryContext,
+	/**
+	 * Real path of `dir` when the caller already knows it: a non-symlink
+	 * entry's real path is exactly `join(realpath(parent), name)`, so the
+	 * per-entry `realpath` syscall (about half the walk's cost) is skipped.
+	 */
+	knownRealDir?: string,
 ): Promise<void> {
 	if (options.signal?.aborted) {
 		throw (
@@ -672,7 +736,7 @@ async function walkDirectory(
 
 	let realDir: string;
 	try {
-		realDir = await cachedRealpath(context, dir);
+		realDir = knownRealDir ?? (await cachedRealpath(context, dir));
 	} catch (error) {
 		// The directory disappeared or is unreadable — skip this subtree, keep
 		// walking the rest of the workspace (R15).
@@ -694,7 +758,7 @@ async function walkDirectory(
 	if (options.pruneNestedRepos && dir !== context.workspaceRootPath) {
 		let isRepoBoundary = false;
 		try {
-			await cachedStat(context, path.join(dir, ".git"));
+			statSync(path.join(dir, ".git"));
 			isRepoBoundary = true;
 		} catch {
 			isRepoBoundary = false;
@@ -705,19 +769,6 @@ async function walkDirectory(
 		}
 	}
 
-	let rules: IgnoreRule[];
-	try {
-		rules = options.includeIgnoredWorkspaceFiles
-			? inheritedRules
-			: await rulesForDirectory(dir, inheritedRules, context);
-	} catch (error) {
-		// Reading this directory's own .gitignore/.ignore failed (e.g. the
-		// directory itself denies access) — skip this subtree rather than
-		// aborting the whole walk (R15).
-		recordError(context, dir, error);
-		return;
-	}
-
 	let entries: Dirent[];
 	try {
 		entries = (await cachedReaddir(context, dir)).sort((left, right) =>
@@ -726,6 +777,23 @@ async function walkDirectory(
 	} catch (error) {
 		// Permission denied (or similar) reading this directory's listing —
 		// report it and move on rather than aborting the whole walk (R15).
+		recordError(context, dir, error);
+		return;
+	}
+
+	let rules: IgnoreRule[];
+	try {
+		rules = options.includeIgnoredWorkspaceFiles
+			? inheritedRules
+			: await rulesForDirectory(
+					dir,
+					inheritedRules,
+					context,
+					new Set(entries.map((entry) => entry.name)),
+				);
+	} catch (error) {
+		// Reading this directory's own .gitignore/.ignore failed — skip this
+		// subtree rather than aborting the whole walk (R15).
 		recordError(context, dir, error);
 		return;
 	}
@@ -741,9 +809,27 @@ async function walkDirectory(
 			context.workspaceRootPath,
 			context.alwaysIgnoredDirectoryNames,
 			context.excludedEntries,
+			entry.isDirectory() ? "directory" : entry.isFile() ? "file" : undefined,
 		),
 	);
 	prefetchEntries(dir, entries, ignoredFlags, options, context);
+	// Plain dirs and supported files need a stat; symlinks keep their own
+	// lstat/stat path below.
+	const entryStats = await statEntries(
+		entries.map((entry, index) => {
+			if (ignoredFlags[index] || entry.isSymbolicLink()) return null;
+			if (entry.isDirectory()) {
+				return options.isVisibleFolderName &&
+					!options.isVisibleFolderName(entry.name)
+					? null
+					: path.join(dir, entry.name);
+			}
+			return entry.isFile() &&
+				options.isSupportedFile(path.join(dir, entry.name))
+				? path.join(dir, entry.name)
+				: null;
+		}),
+	);
 
 	for (let index = 0; index < entries.length; index++) {
 		const entry = entries[index];
@@ -812,6 +898,7 @@ async function walkDirectory(
 					modified_at: modifiedAtSeconds(targetStat),
 					created_at: createdAtSeconds(targetStat),
 					size: Number(targetStat.size),
+					fingerprint: statFingerprint(targetStat),
 					...symlinkInfo,
 				});
 				if (targetRealPath) {
@@ -845,11 +932,9 @@ async function walkDirectory(
 				!options.isVisibleFolderName(entry.name)
 			)
 				continue;
-			let stat: Awaited<ReturnType<typeof fs.stat>>;
-			try {
-				stat = await cachedStat(context, entryPath);
-			} catch (error) {
-				recordError(context, entryPath, error);
+			const stat = entryStats[index];
+			if (!(stat instanceof Stats)) {
+				recordError(context, entryPath, stat);
 				continue;
 			}
 			folders.push({
@@ -857,30 +942,33 @@ async function walkDirectory(
 				modified_at: modifiedAtSeconds(stat),
 				created_at: createdAtSeconds(stat),
 			});
-			await walkDirectory(entryPath, options, files, folders, rules, context);
+			await walkDirectory(
+				entryPath,
+				options,
+				files,
+				folders,
+				rules,
+				context,
+				path.join(realDir, entry.name),
+			);
 			continue;
 		}
 		if (!entry.isFile() || !options.isSupportedFile(entryPath)) continue;
-		let stat: Awaited<ReturnType<typeof fs.stat>>;
-		try {
-			stat = await cachedStat(context, entryPath);
-		} catch (error) {
-			recordError(context, entryPath, error);
+		const stat = entryStats[index];
+		if (!(stat instanceof Stats)) {
+			recordError(context, entryPath, stat);
 			continue;
 		}
-		try {
-			context.canonicalPathByRealPath.set(
-				await cachedRealpath(context, entryPath),
-				entryPath,
-			);
-		} catch (error) {
-			recordError(context, entryPath, error);
-		}
+		context.canonicalPathByRealPath.set(
+			path.join(realDir, entry.name),
+			entryPath,
+		);
 		files.push({
 			path: entryPath,
 			modified_at: modifiedAtSeconds(stat),
 			created_at: createdAtSeconds(stat),
 			size: Number(stat.size),
+			fingerprint: statFingerprint(stat),
 		});
 	}
 }
@@ -916,7 +1004,15 @@ export async function discoverWorkspaceFiles(
 	const files: WorkspaceFileEntry[] = [];
 	const folders: WorkspaceFolderEntry[] = [];
 	try {
-		await walkDirectory(workspaceRoot, options, files, folders, [], context);
+		await walkDirectory(
+			workspaceRoot,
+			options,
+			files,
+			folders,
+			[],
+			context,
+			context.workspaceRealPath,
+		);
 	} finally {
 		// Drop unconsumed read-ahead (ignored-by-limit/abort/pruned subtrees).
 		context.prefetch.close();
