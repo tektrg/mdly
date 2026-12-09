@@ -272,6 +272,9 @@ const desktopApi = {
 	getLaunchFilePath: () => ipcRenderer.invoke("desktop:get-launch-file-path"),
 	getLaunchWorkspacePath: () =>
 		ipcRenderer.invoke("desktop:get-launch-workspace-path"),
+	takePendingDeepLink: () =>
+		ipcRenderer.invoke("desktop:take-pending-deep-link"),
+	onDeepLink: (callback) => subscribe("desktop:deep-link", callback),
 	exitSingleFileMode: () => ipcRenderer.invoke("desktop:exit-single-file-mode"),
 	resolveWorkspaceRootForPath: (path) =>
 		ipcRenderer.invoke("desktop:resolve-workspace-root-for-path", { path }),

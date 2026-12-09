@@ -41,7 +41,16 @@ import {
 	UpdatesSection,
 } from "./components/UpdatesSection";
 import { desktopApi } from "./desktopApi";
-import type { DesktopUpdateState, HistoryRevision } from "./desktopApi/types";
+import type {
+	DeepLink,
+	DesktopUpdateState,
+	HistoryRevision,
+} from "./desktopApi/types";
+import {
+	selectBuiltInView,
+	selectSavedView,
+} from "./documentTable/documentTableStore";
+import { getSavedViews } from "./documentTable/documentViewsFileStore";
 import { NavViewBar } from "./documentTable/NavViewBar";
 import {
 	applyDocReimport,
@@ -57,6 +66,7 @@ import {
 } from "./fileActions";
 import { InboxScreen } from "./inbox/InboxScreen";
 import { useInboxSync } from "./inbox/inboxStore";
+import { applyDeepLink } from "./lib/deepLink";
 import { basename, joinPath } from "./lib/filePath";
 import { hasHubbleSkillsInstalled } from "./lib/hubbleSkills";
 import {
@@ -838,6 +848,10 @@ function App() {
 	}, []);
 
 	useEffect(() => {
+		return desktopApi.onDeepLink((link) => void runDeepLink(link));
+	}, []);
+
+	useEffect(() => {
 		const unlisten = desktopApi.onOpenFile((path) => {
 			void openSingleFile(path);
 		});
@@ -877,6 +891,9 @@ function App() {
 	useEffect(() => {
 		let active = true;
 		const init = async () => {
+			const deepLink = await desktopApi.takePendingDeepLink();
+			if (!active) return;
+			if (deepLink && (await runDeepLink(deepLink))) return;
 			const launchPath = await desktopApi.getLaunchFilePath();
 			if (!active) return;
 
@@ -1115,3 +1132,16 @@ function NotionLoadingIndicator({ label }: { label: string | null }) {
 }
 
 export default App;
+
+/** `mdly://open` (demo pipeline / external launchers) applied to this window. */
+function runDeepLink(link: DeepLink): Promise<boolean> {
+	return applyDeepLink(link, {
+		currentWorkspace: () => workspaceStore.get().workspacePath,
+		openWorkspace,
+		openDocument: loadPath,
+		savedViews: getSavedViews,
+		selectSavedView,
+		selectBuiltInView,
+		wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+	});
+}

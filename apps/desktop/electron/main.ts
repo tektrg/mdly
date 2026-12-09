@@ -21,6 +21,7 @@ import {
 	dialog,
 	ipcMain,
 	Menu,
+	nativeTheme,
 	protocol,
 	screen,
 	session,
@@ -91,6 +92,12 @@ import {
 } from "./comments";
 import { compareAndSwapWriteFile } from "./compareAndSwapWrite";
 import { recordCrashTraceEvent, startCrashTrace } from "./crashTrace";
+import {
+	type DeepLink,
+	firstDeepLinkArg,
+	parseDeepLink,
+	parseDemoLaunch,
+} from "./demoLaunch";
 import {
 	createSelfWriteEchoTracker,
 	getHistoryStoreForWorkspace,
@@ -250,8 +257,15 @@ const devHttpCacheSizeBytes = 10 * 1024 * 1024;
 const updateCheckIntervalMs = 4 * 60 * 60 * 1000;
 
 app.setName(appName);
+// Demo recording launch options (marketing/demo/shoot.sh in the parent repo).
+const demoLaunch = parseDemoLaunch(process.argv.slice(1), process.env);
 if (devAppName) {
 	app.setPath("userData", path.join(app.getPath("appData"), devAppName));
+} else if (demoLaunch.demo) {
+	// Isolated profile: no account, recent workspaces or grants from the
+	// owner's real profile can appear in a recording. Set before the
+	// single-instance lock, so a demo instance runs beside the daily app.
+	app.setPath("userData", path.join(app.getPath("appData"), "mdly Demo"));
 }
 
 if (isDev && process.env.HUBBLE_DESKTOP_ENABLE_CDP === "1") {
@@ -615,6 +629,8 @@ function isVisibleWindowBounds(bounds: WindowBounds) {
 }
 
 function saveWindowState(window: BrowserWindow) {
+	// A forced demo size must never overwrite the remembered window size.
+	if (demoLaunch.windowSize) return;
 	if (window.isDestroyed() || window.isMinimized()) return;
 	const bounds = window.getNormalBounds();
 	const parsed = windowStateSchema.safeParse({
@@ -831,6 +847,32 @@ function sendToRenderer(channel: string, ...args: unknown[]) {
 // user just triggered in a specific window), app-wide notices have no single
 // correct recipient once multiple windows exist — every open window needs to
 // see an update banner, a crash notice, or a comment change.
+/** A deep link not yet applied by a renderer (cold start), pulled on init. */
+let pendingDeepLink: DeepLink | null = null;
+
+/**
+ * Applies `mdly://open?...`. A workspace must already be granted (the user
+ * opened it once) unless this is an isolated demo profile — a link from a web
+ * page must never grant itself access to an arbitrary folder.
+ */
+function handleDeepLink(raw: string) {
+	const link = parseDeepLink(raw);
+	if (!link) return;
+	if (link.workspace) {
+		const granted = [...grantedRoots].some((root) => root === link.workspace);
+		if (!granted && !demoLaunch.demo) return;
+		if (!granted) grantRoot(link.workspace);
+	}
+	const window = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+	if (!app.isReady() || !window || window.webContents.isLoading()) {
+		pendingDeepLink = link;
+		return;
+	}
+	window.webContents.send("desktop:deep-link", link);
+	window.show();
+	window.focus();
+}
+
 function broadcastToRenderers(channel: string, ...args: unknown[]) {
 	for (const window of BrowserWindow.getAllWindows()) {
 		window.webContents.send(channel, ...args);
@@ -1563,8 +1605,8 @@ async function createWindow(openFilePath?: string) {
 		...(windowState.x !== undefined && windowState.y !== undefined
 			? { x: windowState.x, y: windowState.y }
 			: {}),
-		width: windowState.width,
-		height: windowState.height,
+		width: demoLaunch.windowSize?.width ?? windowState.width,
+		height: demoLaunch.windowSize?.height ?? windowState.height,
 		// A11: peek's 600px document floor (R13) can never be violated by
 		// dragging the window narrower, because the window cannot get there.
 		minWidth: WINDOW_MIN_WIDTH,
@@ -2959,6 +3001,12 @@ function registerIpc() {
 		() => launchWorkspacePath,
 	);
 
+	ipcMain.handle("desktop:take-pending-deep-link", () => {
+		const link = pendingDeepLink;
+		pendingDeepLink = null;
+		return link;
+	});
+
 	ipcMain.handle("desktop:get-update-state", () => updateState);
 
 	ipcMain.handle(
@@ -3090,6 +3138,11 @@ if (!singleInstanceLock) {
 			broadcastToRenderers("desktop:main-process-error", payload),
 	});
 	app.on("second-instance", (_event, argv) => {
+		const deepLinkArg = firstDeepLinkArg(argv.slice(1));
+		if (deepLinkArg) {
+			handleDeepLink(deepLinkArg);
+			return;
+		}
 		const openPath = firstExistingFileArg(argv.slice(1));
 		if (!openPath) return;
 		// Warm opens land in a NEW window with their own launch path — never
@@ -3100,6 +3153,11 @@ if (!singleInstanceLock) {
 			return;
 		}
 		void createWindow(openPath);
+	});
+
+	app.on("open-url", (event, url) => {
+		event.preventDefault();
+		handleDeepLink(url);
 	});
 
 	app.on("open-file", (event, filePath) => {
@@ -3133,6 +3191,12 @@ if (!singleInstanceLock) {
 		await loadGrants();
 		if (launchWorkspacePath) grantRoot(launchWorkspacePath);
 		await saveGrants();
+		if (demoLaunch.theme) nativeTheme.themeSource = demoLaunch.theme;
+		// Packaged builds only: an unpackaged run would register the bare
+		// Electron binary as the mdly:// handler.
+		if (!isDev) app.setAsDefaultProtocolClient("mdly");
+		const launchDeepLink = firstDeepLinkArg(process.argv.slice(1));
+		if (launchDeepLink) handleDeepLink(launchDeepLink);
 		// R27: opt-in survives quitting and relaunching. `grantedRoots` also
 		// holds incidental directories (asset folders, a picked file's parent)
 		// alongside real workspace roots, but resuming is safe and correct

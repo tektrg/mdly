@@ -763,6 +763,9 @@ export type DesktopApi = {
 	toAssetUrl(path: string): string;
 	getLaunchFilePath(): Promise<string | null>;
 	getLaunchWorkspacePath(): Promise<string | null>;
+	/** Cold-start `mdly://open` link waiting for this renderer, if any. */
+	takePendingDeepLink(): Promise<DeepLink | null>;
+	onDeepLink(callback: (link: DeepLink) => void): Unsubscribe;
 	/** A single-file window that just became a workspace window calls this so its saves record history again. */
 	exitSingleFileMode(): Promise<void>;
 	/**
@@ -927,3 +930,10 @@ export type WritingToolRunResult =
 	| { status: "sent-to-agent"; fallback?: string }
 	| { status: "cancelled" }
 	| { status: "failed"; error: string; engine?: WritingEngineStatus };
+
+/** Parsed `mdly://open?workspace=&path=&view=` (see electron/demoLaunch.ts). */
+export type DeepLink = {
+	workspace: string | null;
+	path: string | null;
+	view: string | null;
+};
