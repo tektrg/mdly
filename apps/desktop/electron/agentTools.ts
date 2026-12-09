@@ -22,6 +22,7 @@ import {
 } from "./agentComments";
 import { PROPOSE_EDIT_TOOL, WATCH_EVENTS_TOOL } from "./agentHookTools";
 import { GET_SCREEN_TOOL } from "./agentScreenTool";
+import { THEME_AGENT_TOOLS } from "./agentThemeTools";
 import {
 	type AgentTool,
 	type AgentToolDescriptor,
@@ -338,6 +339,7 @@ export const AGENT_TOOLS: AgentTool[] = [
 	CREATE_VIEW_TOOL,
 	GET_SCREEN_TOOL,
 	...DIAGRAM_AGENT_TOOLS,
+	...THEME_AGENT_TOOLS,
 ];
 
 /** What every transport actually publishes — descriptors only, no `execute`. */
