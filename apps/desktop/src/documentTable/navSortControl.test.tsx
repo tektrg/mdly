@@ -40,9 +40,7 @@ describe("nav sort control", () => {
 	});
 
 	function sortButton(): HTMLButtonElement | null {
-		return container.querySelector(
-			'[data-nav-list-header] button[aria-label="Sort documents"]',
-		);
+		return container.querySelector('button[aria-label="Sort documents"]');
 	}
 
 	it("renders in the full-width table", () => {

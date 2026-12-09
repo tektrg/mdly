@@ -1,4 +1,5 @@
 import { Button } from "@hubble.md/ui";
+import { useStoreValue } from "@simplestack/store/react";
 import {
 	type ComponentProps,
 	type DragEvent,
@@ -13,6 +14,7 @@ import MingcuteHistoryLine from "~icons/mingcute/history-line";
 import MingcuteLoading3Line from "~icons/mingcute/loading-3-line";
 import { useContentWidth } from "../lib/columnSizing";
 import { cn } from "../lib/utils";
+import { showViewBarStore } from "../store/state";
 import { ColumnResizeHandle } from "./ColumnResizeHandle";
 import { isBuiltinTableColumn, resolveColumnDrop } from "./columnOrder";
 import { DocumentFilterInput } from "./DocumentFilterInput";
@@ -42,7 +44,7 @@ import type {
 } from "./documentTableView";
 import { FilterEmptyMessage } from "./FilterEmptyMessage";
 import { NavFooterStrip } from "./NavFooterStrip";
-import { NavListHeader } from "./NavListHeader";
+import { NavListHeader, NavSortButton } from "./NavListHeader";
 import { addColumnMenuFields } from "./properties/builtinFields";
 import {
 	AddPropertyColumnItems,
@@ -627,6 +629,9 @@ export function DocumentTable({
 			view.propertyFilters.length > 0 ||
 			view.propertyGroupBy !== null ||
 			propertyColumns.length > 0);
+	// With the left view bar on, the tabs row would hold only "+", Save and
+	// sort, so those fold into the toolbar row and the tabs row goes away.
+	const showViewBar = useStoreValue(showViewBarStore);
 	const canResetColumns = isCustomized && layout.viewType !== "board";
 	// On a board with its own card list, "Add property" toggles that list.
 	const addMenuChecked =
@@ -653,20 +658,30 @@ export function DocumentTable({
 				)}
 			>
 				<h1 className="sr-only">{savedView?.name ?? "Documents"}</h1>
-				<NavListHeader
-					variant="tabs"
-					hasUnsavedChanges={hasUnsavedChanges}
-					trailing={<SaveViewButton variant="add" />}
-					end={<SaveViewButton variant="save" visible={hasUnsavedChanges} />}
-				/>
+				{showViewBar ? null : (
+					<NavListHeader
+						variant="tabs"
+						hasUnsavedChanges={hasUnsavedChanges}
+						trailing={<SaveViewButton variant="add" />}
+						end={<SaveViewButton variant="save" visible={hasUnsavedChanges} />}
+					/>
+				)}
 			</header>
 			<ScanAwarePropertyViewBar
 				view={view}
 				fields={propertyFields}
 				folders={folders}
-				leading={<ViewTypeSwitcher value={layout.viewType} />}
+				leading={
+					<>
+						{showViewBar ? <SaveViewButton variant="add" /> : null}
+						<ViewTypeSwitcher value={layout.viewType} />
+					</>
+				}
 				trailing={
 					<>
+						{showViewBar ? (
+							<SaveViewButton variant="save" visible={hasUnsavedChanges} />
+						) : null}
 						<DocumentFilterInput
 							value={view.filter}
 							onChange={onFilterChange}
@@ -692,6 +707,7 @@ export function DocumentTable({
 								Reset columns
 							</PropertyMenuItem>
 						</PropertyMenu>
+						{showViewBar ? <NavSortButton /> : null}
 					</>
 				}
 			/>

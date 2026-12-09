@@ -54,9 +54,7 @@ export function NavListHeader({
 	end?: ReactNode;
 }) {
 	const isTabs = variant === "tabs";
-	const workspacePath = useStoreValue(workspacePathStore) ?? null;
 	const {
-		activeView,
 		activeKey,
 		hidden,
 		entries,
@@ -77,33 +75,9 @@ export function NavListHeader({
 		onReorder: reorderSavedViews,
 	});
 	// The left view bar (Settings → Appearance) replaces the switcher here;
-	// the save controls, unsaved dot and sort stay.
+	// the strip keeps its sort. The wide table drops this row entirely then
+	// (DocumentTable folds its controls into the toolbar row).
 	const showViewBar = useStoreValue(showViewBarStore);
-	// A saved view owns its sort: the button shows and edits it, never the
-	// built-in view's persisted sort underneath.
-	const activeSavedViewId = useStoreValue(
-		documentTableViewStore,
-		(view) => view.activeSavedViewId,
-	);
-	const savedSort = useStoreValue(savedViewsStore, (all) =>
-		workspacePath && activeSavedViewId
-			? all[workspacePath]?.views.find((view) => view.id === activeSavedViewId)
-					?.sort
-			: undefined,
-	);
-	const navSort = useNavViewSort(activeView);
-	const sort = savedSort ?? navSort;
-	const isNameSort = sort.column === "name" && sort.direction === "asc";
-	const sortNext = isNameSort ? "recent" : "name";
-
-	const toggleSortMode = () => {
-		const next = isNameSort
-			? DEFAULT_NAV_VIEW_SORT
-			: ({ column: "name", direction: "asc" } as const);
-		if (savedSort) setDocumentTableSort(next);
-		else setNavViewSort(workspacePath, activeView, next);
-	};
-
 	const isRail = navTier === "rail";
 	const showDots = isRail && entries.length > 1;
 
@@ -258,23 +232,60 @@ export function NavListHeader({
 			) : null}
 			{menus}
 			{isTabs ? null : <ListShapeMenu />}
-			<Button
-				variant="ghost"
-				size="icon-xs"
-				aria-label="Sort documents"
-				aria-pressed={isNameSort}
-				title={`Sorted by ${describeNavViewSort(sort)} — select to sort by ${sortNext}`}
-				onClick={toggleSortMode}
-			>
-				{isNameSort ? (
-					<MingcuteAzSortAscendingLettersLine
-						aria-hidden="true"
-						className="size-3.5"
-					/>
-				) : (
-					<MingcuteSortDescendingLine aria-hidden="true" className="size-3.5" />
-				)}
-			</Button>
+			<NavSortButton />
 		</div>
+	);
+}
+
+/**
+ * Toggles the current view between its default (recent) sort and name A→Z.
+ * A saved view owns its sort: the button shows and edits it, never the
+ * built-in view's persisted sort underneath. Lives in the list header, or in
+ * the table's toolbar row when the left view bar replaces that header.
+ */
+export function NavSortButton() {
+	const workspacePath = useStoreValue(workspacePathStore) ?? null;
+	const { activeView } = useNavViewSwitcher();
+	const activeSavedViewId = useStoreValue(
+		documentTableViewStore,
+		(view) => view.activeSavedViewId,
+	);
+	const savedSort = useStoreValue(savedViewsStore, (all) =>
+		workspacePath && activeSavedViewId
+			? all[workspacePath]?.views.find((view) => view.id === activeSavedViewId)
+					?.sort
+			: undefined,
+	);
+	const navSort = useNavViewSort(activeView);
+	const sort = savedSort ?? navSort;
+	const isNameSort = sort.column === "name" && sort.direction === "asc";
+	const sortNext = isNameSort ? "recent" : "name";
+
+	const toggleSortMode = () => {
+		const next = isNameSort
+			? DEFAULT_NAV_VIEW_SORT
+			: ({ column: "name", direction: "asc" } as const);
+		if (savedSort) setDocumentTableSort(next);
+		else setNavViewSort(workspacePath, activeView, next);
+	};
+
+	return (
+		<Button
+			variant="ghost"
+			size="icon-xs"
+			aria-label="Sort documents"
+			aria-pressed={isNameSort}
+			title={`Sorted by ${describeNavViewSort(sort)} — select to sort by ${sortNext}`}
+			onClick={toggleSortMode}
+		>
+			{isNameSort ? (
+				<MingcuteAzSortAscendingLettersLine
+					aria-hidden="true"
+					className="size-3.5"
+				/>
+			) : (
+				<MingcuteSortDescendingLine aria-hidden="true" className="size-3.5" />
+			)}
+		</Button>
 	);
 }

@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { showViewBarStore } from "../store/state";
 import { DocumentGroupHeader } from "./DocumentGroupHeader";
 import { DocumentNarrowList } from "./DocumentNarrowList";
 import { DocumentTable } from "./DocumentTable";
@@ -29,7 +30,12 @@ describe("nav strips", () => {
 		container.remove();
 	});
 
-	it("DocumentTable renders both nav strip hooks", () => {
+	it.each([
+		false,
+		true,
+	])("DocumentTable nav strips (left view bar %s)", (viewBar) => {
+		const before = showViewBarStore.get();
+		showViewBarStore.set(viewBar);
 		act(() => {
 			root.render(
 				<DocumentTable
@@ -46,7 +52,15 @@ describe("nav strips", () => {
 
 		const listHeader = container.querySelector("[data-nav-list-header]");
 		const footerStrip = container.querySelector("[data-nav-footer-strip]");
-		expect(listHeader).not.toBeNull();
+		showViewBarStore.set(before);
+		// With the left view bar on, the tabs row folds into the toolbar row:
+		// no near-empty header row, but new note, Save and sort stay reachable.
+		if (viewBar) {
+			expect(listHeader).toBeNull();
+			expect(
+				container.querySelector('button[aria-label="Sort documents"]'),
+			).not.toBeNull();
+		} else expect(listHeader).not.toBeNull();
 		expect(footerStrip).not.toBeNull();
 	});
 
