@@ -217,6 +217,111 @@ export function buildListModel(
 	return { items, visibleRows };
 }
 
+// ------------------------------------------------------ expandable rows
+
+/** One row's lazily fetched `open`-level rows (its children in the list). */
+export type ChildLoad =
+	| { status: "loading" }
+	| { status: "error"; error: string }
+	| { status: "ready"; rows: readonly ScreenRowData[] };
+
+/** A list item plus the inline children of expanded rows. */
+export type DisplayItem =
+	| ListItem
+	| {
+			kind: "child";
+			parentId: string;
+			parentRowIndex: number;
+			row: ScreenRowData;
+	  }
+	| {
+			kind: "childStatus";
+			parentId: string;
+			status: "loading" | "error" | "empty";
+	  };
+
+/** Selection key of a child row (parents use their own id). */
+export const childKey = (parentId: string, childId: string) =>
+	`${parentId}\u0000${childId}`;
+
+/**
+ * Inserts each expanded row's children (or a loading / error / empty status
+ * row) right under it. No expanded rows = the same array back (no copy at 50k).
+ */
+export function withExpandedChildren(
+	items: readonly ListItem[],
+	rows: readonly ScreenRowData[],
+	expanded: ReadonlySet<string>,
+	children: ReadonlyMap<string, ChildLoad>,
+): readonly DisplayItem[] {
+	if (expanded.size === 0) return items;
+	const out: DisplayItem[] = [];
+	for (const item of items) {
+		out.push(item);
+		if (item.kind !== "row") continue;
+		const parentId = (rows[item.rowIndex] as ScreenRowData).id;
+		if (!expanded.has(parentId)) continue;
+		const load = children.get(parentId) ?? { status: "loading" as const };
+		if (load.status !== "ready") {
+			out.push({ kind: "childStatus", parentId, status: load.status });
+		} else if (load.rows.length === 0) {
+			out.push({ kind: "childStatus", parentId, status: "empty" });
+		} else {
+			for (const row of load.rows)
+				out.push({
+					kind: "child",
+					parentId,
+					parentRowIndex: item.rowIndex,
+					row,
+				});
+		}
+	}
+	return out;
+}
+
+/** Selection key of an item: a row's id, a child's `childKey`, else null (headers, status rows). */
+export function displayItemKey(
+	item: DisplayItem,
+	rows: readonly ScreenRowData[],
+): string | null {
+	if (item.kind === "row") return (rows[item.rowIndex] as ScreenRowData).id;
+	if (item.kind === "child") return childKey(item.parentId, item.row.id);
+	return null;
+}
+
+/** Index of the next selectable item (row or child) from `at`; null when there is none. */
+export function stepDisplayItem(
+	items: readonly DisplayItem[],
+	at: number,
+	step: "down" | "up" | "first" | "last",
+): number | null {
+	const ok = (i: number) => {
+		const k = items[i]?.kind;
+		return k === "row" || k === "child";
+	};
+	if (step === "first" || (step === "down" && at < 0)) {
+		for (let i = 0; i < items.length; i++) if (ok(i)) return i;
+		return null;
+	}
+	if (step === "last") {
+		for (let i = items.length - 1; i >= 0; i--) if (ok(i)) return i;
+		return null;
+	}
+	if (step === "down") {
+		for (let i = at + 1; i < items.length; i++) if (ok(i)) return i;
+		return at >= 0 && ok(at) ? at : null;
+	}
+	for (let i = Math.min(at, items.length) - 1; i >= 0; i--) if (ok(i)) return i;
+	return at >= 0 && ok(at) ? at : stepDisplayItem(items, -1, "first");
+}
+
+/** A child row's file: its `path`, else its id, when absolute. */
+export function childFilePath(row: ScreenRowData): string | null {
+	for (const v of [row.path, row.id])
+		if (typeof v === "string" && v.startsWith("/")) return v;
+	return null;
+}
+
 // ------------------------------------------------------------------- board
 
 export const BOARD_LANE_CARD_LIMIT = 100;

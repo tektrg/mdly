@@ -273,6 +273,89 @@ describe("PluginScreen", () => {
 		expect(container.querySelector('[aria-selected="true"]')).toBeNull();
 	});
 
+	it("rows of a screen with an open level expand inline: lazy, cached, keyboard, retry, child opens in the editor", async () => {
+		await mount({ type: "table", groupBy: "status" }, baseRows, true);
+		const children = [
+			{ id: "/k/a/SKILL.md", title: "SKILL.md", status: "" },
+			{ id: "/k/a/run.sh", title: "run.sh", status: "" },
+		];
+		api.runPluginScreen.mockResolvedValue({
+			ok: true,
+			data: { rows: children },
+		});
+		const listCalls = api.runPluginScreen.mock.calls.length;
+		const toggle = rowEl("a")?.querySelector("[data-expand-toggle]");
+		expect(toggle).not.toBeNull();
+		await act(async () => {
+			(toggle as HTMLElement).click();
+			await new Promise((r) => setTimeout(r, 10));
+		});
+		expect(api.runPluginScreen).toHaveBeenLastCalledWith("p", "s", "open", "a");
+		expect(api.runPluginScreen.mock.calls.length).toBe(listCalls + 1);
+		const child = container.querySelector<HTMLElement>(
+			'[data-child-row-id="/k/a/SKILL.md"]',
+		);
+		expect(child).not.toBeNull();
+		// Clicking a .md child shows it in the editor beside the list.
+		click(child);
+		expect(
+			container.querySelector('[data-plugin-editor-pane="/k/a/SKILL.md"]'),
+		).not.toBeNull();
+		// Left on a child selects its parent; Left again collapses; Right re-expands from cache.
+		const screenEl = container.querySelector<HTMLElement>(
+			"[data-plugin-screen]",
+		);
+		const key = (k: string) =>
+			act(() => {
+				screenEl?.dispatchEvent(
+					new KeyboardEvent("keydown", { key: k, bubbles: true }),
+				);
+			});
+		key("ArrowLeft");
+		expect(rowEl("a")?.getAttribute("aria-selected")).toBe("true");
+		key("ArrowLeft");
+		expect(container.querySelector("[data-child-row-id]")).toBeNull();
+		key("ArrowRight");
+		expect(
+			container.querySelector('[data-child-row-id="/k/a/run.sh"]'),
+		).not.toBeNull();
+		expect(api.runPluginScreen.mock.calls.length).toBe(listCalls + 1);
+		// Down walks into the children.
+		key("ArrowDown");
+		expect(
+			container
+				.querySelector('[data-child-row-id="/k/a/SKILL.md"]')
+				?.getAttribute("aria-selected"),
+		).toBe("true");
+
+		// A failed child fetch shows the error row; retry fetches again.
+		api.runPluginScreen.mockResolvedValueOnce({ ok: false, error: "nope" });
+		await act(async () => {
+			(
+				rowEl("b")?.querySelector("[data-expand-toggle]") as HTMLElement
+			).click();
+			await new Promise((r) => setTimeout(r, 10));
+		});
+		const err = container.querySelector('[data-child-status="error"] button');
+		expect(err).not.toBeNull();
+		await act(async () => {
+			(err as HTMLElement).click();
+			await new Promise((r) => setTimeout(r, 10));
+		});
+		expect(container.querySelector('[data-child-status="error"]')).toBeNull();
+
+		// Double click on a row still drills down.
+		act(() => {
+			rowEl("a")?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+		});
+		expect(activePluginScreenStore.get()?.drillRowId).toBe("a");
+	});
+
+	it("a screen without an open level has no expand chevrons", async () => {
+		await mount();
+		expect(container.querySelector("[data-expand-toggle]")).toBeNull();
+	});
+
 	it("a missing screen shows the calm notice", async () => {
 		api.listPluginScreens.mockResolvedValue([]);
 		openPluginScreen({ pluginId: "gone", screenId: "x" });

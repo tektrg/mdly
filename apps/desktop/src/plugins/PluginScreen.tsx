@@ -51,18 +51,27 @@ import {
 	boardMove,
 	buildBoardModel,
 	buildListModel,
+	childFilePath,
+	childKey,
+	type DisplayItem,
+	displayItemKey,
 	initialSort,
 	lockedReason,
 	previewPlan,
 	reconcileSelection,
+	stepDisplayItem,
 	stepRow,
+	withExpandedChildren,
 } from "./pluginScreenModel";
 import {
 	activePluginScreenStore,
 	closePluginScreen,
 	openPluginScreen,
 } from "./pluginScreenStore";
-import { usePluginScreenData } from "./usePluginScreenData";
+import {
+	usePluginRowChildren,
+	usePluginScreenData,
+} from "./usePluginScreenData";
 import { usePluginScreens } from "./usePluginScreens";
 
 /** The main area while a plugin screen is open: finds the screen's manifest entry and shows the list or the drill-down. */
@@ -209,10 +218,71 @@ function ScreenLevel({
 		[table, columns, order, isBoard, view.boardBy],
 	);
 
-	const [selectedId, setSelectedId] = useState<string | null>(selectRowId);
+	// Rows of a screen with an `open` level expand inline (table/list only, never the board).
+	const expandable = level === "list" && screen.open !== undefined && !isBoard;
+	const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+	const rowChildren = usePluginRowChildren(
+		pluginId,
+		screen.id,
+		expanded,
+		expandable,
+	);
+	const setRowExpanded = useCallback((id: string, open: boolean) => {
+		setExpanded((prev) => {
+			if (prev.has(id) === open) return prev;
+			const next = new Set(prev);
+			if (open) next.add(id);
+			else next.delete(id);
+			return next;
+		});
+	}, []);
+	const toggleExpand = useCallback(
+		(id: string) =>
+			setExpanded((prev) => {
+				const next = new Set(prev);
+				if (!next.delete(id)) next.add(id);
+				return next;
+			}),
+		[],
+	);
+	const displayItems = useMemo(
+		() =>
+			table && expandable
+				? withExpandedChildren(
+						listModel.items,
+						table.rows,
+						expanded,
+						rowChildren.children,
+					)
+				: listModel.items,
+		[table, expandable, listModel.items, expanded, rowChildren.children],
+	);
+	// A selected child: its parent's id + the child row (cleared when it leaves the list).
+	const [selectedChild, setSelectedChild] = useState<{
+		parentId: string;
+		row: PluginScreenRow;
+	} | null>(null);
+	useEffect(() => {
+		setSelectedChild((c) => {
+			if (!c) return c;
+			const load = rowChildren.children.get(c.parentId);
+			if (!expanded.has(c.parentId) || load?.status !== "ready") return null;
+			return (load.rows.find((r) => r.id === c.row.id) ?? null) ? c : null;
+		});
+	}, [expanded, rowChildren.children]);
+
+	const [selectedId, setSelectedIdRaw] = useState<string | null>(selectRowId);
+	const setSelectedId = useCallback((id: string | null) => {
+		setSelectedChild(null);
+		setSelectedIdRaw(id);
+	}, []);
+	const selectChild = useCallback((parentId: string, row: PluginScreenRow) => {
+		setSelectedIdRaw(null);
+		setSelectedChild({ parentId, row });
+	}, []);
 	// A reload that drops the selected row clears the selection (no ghost preview).
 	useEffect(() => {
-		setSelectedId((id) => reconcileSelection(id, rows));
+		setSelectedIdRaw((id) => reconcileSelection(id, rows));
 	}, [rows]);
 	const selectedRow = useMemo(
 		() =>
@@ -221,7 +291,13 @@ function ScreenLevel({
 				: null,
 		[table, selectedId],
 	);
-	const plan = previewPlan(level === "list" ? selectedRow : null);
+	const childPath = selectedChild ? childFilePath(selectedChild.row) : null;
+	const previewRow: PluginScreenRow | null = selectedChild
+		? { ...selectedChild.row, path: childPath ?? undefined }
+		: selectedRow;
+	const plan = previewPlan(
+		level === "list" || selectedChild ? previewRow : null,
+	);
 	const editorOpen = plan.kind === "editor";
 
 	// Shape: Auto follows the list's width beside an editor, else the full table.
@@ -254,12 +330,12 @@ function ScreenLevel({
 	const scrollToItemRef = useRef<((itemIndex: number) => void) | null>(null);
 	const scrollToRow = useCallback(
 		(rowIndex: number) => {
-			const at = listModel.items.findIndex(
+			const at = displayItems.findIndex(
 				(i) => i.kind === "row" && i.rowIndex === rowIndex,
 			);
 			if (at >= 0) scrollToItemRef.current?.(at);
 		},
-		[listModel.items],
+		[displayItems],
 	);
 
 	// Back from a drill-down / a row link: bring the wanted row into view once rows exist.
@@ -290,7 +366,7 @@ function ScreenLevel({
 				);
 			} else scrollToRow(rowIndex);
 		},
-		[table, isBoard, scrollToRow],
+		[table, isBoard, scrollToRow, setSelectedId],
 	);
 
 	const openPath = useCallback(async (row: PluginScreenRow) => {
@@ -340,6 +416,14 @@ function ScreenLevel({
 		[level, screen.open, drillInto, openPath],
 	);
 
+	const activateChild = useCallback(
+		(row: PluginScreenRow) => {
+			const path = childFilePath(row);
+			if (path) void openPath({ ...row, path });
+		},
+		[openPath],
+	);
+
 	const back = useCallback(() => {
 		if (level === "open") {
 			openPluginScreen({
@@ -355,8 +439,75 @@ function ScreenLevel({
 			? table.rows.findIndex((r) => r.id === selectedId)
 			: -1;
 
+	const selectItemAt = (at: number | null) => {
+		if (!table || at === null) return false;
+		const item = displayItems[at] as DisplayItem | undefined;
+		if (item?.kind === "row") select(item.rowIndex);
+		else if (item?.kind === "child") {
+			selectChild(item.parentId, item.row);
+			scrollToItemRef.current?.(at);
+		} else return false;
+		return true;
+	};
+
+	/** Keys of the expandable list: arrows walk rows and children, Right/Left expand/collapse. */
+	const onExpandableKey = (event: KeyboardEvent<HTMLDivElement>): boolean => {
+		if (!table) return false;
+		const key = selectedChild
+			? childKey(selectedChild.parentId, selectedChild.row.id)
+			: selectedId;
+		const at =
+			key === null
+				? -1
+				: displayItems.findIndex((i) => displayItemKey(i, table.rows) === key);
+		const item = at >= 0 ? displayItems[at] : undefined;
+		const move = (next: number | null) => {
+			event.preventDefault();
+			selectItemAt(next);
+			return true;
+		};
+		switch (event.key) {
+			case "ArrowDown":
+				return move(stepDisplayItem(displayItems, at, "down"));
+			case "ArrowUp":
+				return move(stepDisplayItem(displayItems, at, "up"));
+			case "Home":
+				return move(stepDisplayItem(displayItems, at, "first"));
+			case "End":
+				return move(stepDisplayItem(displayItems, at, "last"));
+			case "ArrowRight":
+				if (item?.kind !== "row") return false;
+				event.preventDefault();
+				if (selectedId !== null && !expanded.has(selectedId))
+					setRowExpanded(selectedId, true);
+				else if (displayItems[at + 1]?.kind === "child") selectItemAt(at + 1);
+				return true;
+			case "ArrowLeft":
+				if (item?.kind === "child") {
+					event.preventDefault();
+					select(item.parentRowIndex);
+					return true;
+				}
+				if (item?.kind === "row" && selectedId !== null) {
+					event.preventDefault();
+					setRowExpanded(selectedId, false);
+					return true;
+				}
+				return false;
+			case "Enter":
+				if (selectedChild) {
+					event.preventDefault();
+					activateChild(selectedChild.row);
+					return true;
+				}
+				return false;
+		}
+		return false;
+	};
+
 	const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
 		if (!table || isForeignKeyTarget(event.target)) return;
+		if (expandable && onExpandableKey(event)) return;
 		const current = selectedRowIndex >= 0 ? selectedRowIndex : null;
 		const arrow = (next: number | null) => {
 			if (next === null) return;
@@ -455,7 +606,19 @@ function ScreenLevel({
 		<PluginList
 			rows={table.rows}
 			columns={columns}
-			items={listModel.items}
+			items={displayItems}
+			expandable={expandable}
+			expanded={expanded}
+			onToggleExpand={toggleExpand}
+			childColumns={(screen.open?.columns ?? []) as ScreenColumn[]}
+			selectedChildKey={
+				selectedChild
+					? childKey(selectedChild.parentId, selectedChild.row.id)
+					: null
+			}
+			onSelectChild={selectChild}
+			onActivateChild={activateChild}
+			onRetryChildren={rowChildren.retry}
 			density={density}
 			cardTitle={view.cardTitle}
 			selectedId={selectedId}
@@ -559,7 +722,14 @@ function ScreenLevel({
 						{action.title}
 					</Button>
 				))}
-				<Button size="sm" variant="ghost" onClick={reload}>
+				<Button
+					size="sm"
+					variant="ghost"
+					onClick={() => {
+						rowChildren.reset();
+						reload();
+					}}
+				>
 					Refresh
 				</Button>
 			</header>
@@ -590,7 +760,7 @@ function ScreenLevel({
 					>
 						{listPane}
 					</div>
-					{plan.kind === "editor" && selectedRow ? (
+					{plan.kind === "editor" && previewRow ? (
 						<>
 							<PeekListDivider
 								splitRef={splitRef}
@@ -600,13 +770,23 @@ function ScreenLevel({
 							<PluginEditorPane
 								path={plan.path}
 								detail={
-									typeof selectedRow.detail === "string"
-										? selectedRow.detail
+									typeof previewRow.detail === "string"
+										? previewRow.detail
 										: undefined
 								}
 								pane={documentPane}
 							/>
 						</>
+					) : selectedChild ? (
+						<PluginScreenDetail
+							row={previewRow ?? selectedChild.row}
+							columns={(screen.open?.columns ?? []) as ScreenColumn[]}
+							locked={lockedReason(selectedChild.row)}
+							filePath={plan.kind === "file" ? plan.path : null}
+							onOpenPath={openPath}
+							canDrill={false}
+							onDrill={drillInto}
+						/>
 					) : selectedRow ? (
 						<PluginScreenDetail
 							row={selectedRow}

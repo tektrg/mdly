@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { desktopApi } from "../desktopApi";
 import type { PluginScreenRow } from "../desktopApi/types";
+import type { ChildLoad } from "./pluginScreenModel";
 
 /** One status owner per load: exactly one of these at a time. */
 export type ScreenLoad =
@@ -83,4 +84,73 @@ export function usePluginScreenData(
 	}, [load]);
 
 	return { state, reload: load };
+}
+
+/**
+ * Children of expanded list rows: each row's `open` level, fetched once on
+ * first expand and cached while the screen is open. `reset` drops the cache
+ * (a list refresh); expanded rows then fetch again.
+ */
+export function usePluginRowChildren(
+	pluginId: string,
+	screenId: string,
+	expanded: ReadonlySet<string>,
+	enabled: boolean,
+) {
+	const [children, setChildren] = useState<ReadonlyMap<string, ChildLoad>>(
+		() => new Map(),
+	);
+	const generation = useRef(0);
+	const set = useCallback(
+		(id: string, load: ChildLoad | null) =>
+			setChildren((prev) => {
+				const next = new Map(prev);
+				if (load) next.set(id, load);
+				else next.delete(id);
+				return next;
+			}),
+		[],
+	);
+
+	useEffect(() => {
+		if (!enabled) return;
+		for (const id of expanded) {
+			if (children.has(id)) continue;
+			const gen = generation.current;
+			set(id, { status: "loading" });
+			desktopApi
+				.runPluginScreen(pluginId, screenId, "open", id)
+				.then((outcome) => {
+					if (gen !== generation.current) return;
+					set(
+						id,
+						outcome.ok === true
+							? { status: "ready", rows: outcome.data.rows }
+							: { status: "error", error: outcome.error },
+					);
+				})
+				.catch((error: unknown) => {
+					if (gen !== generation.current) return;
+					set(id, {
+						status: "error",
+						error: error instanceof Error ? error.message : String(error),
+					});
+				});
+		}
+	}, [enabled, expanded, children, pluginId, screenId, set]);
+
+	useEffect(
+		() => () => {
+			generation.current++;
+		},
+		[],
+	);
+
+	/** Fetch one row's children again (the error row's retry). */
+	const retry = useCallback((id: string) => set(id, null), [set]);
+	const reset = useCallback(() => {
+		generation.current++;
+		setChildren(new Map());
+	}, []);
+	return { children, retry, reset };
 }

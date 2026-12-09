@@ -8,6 +8,10 @@ import {
 	boardMove,
 	buildBoardModel,
 	buildListModel,
+	type ChildLoad,
+	childFilePath,
+	childKey,
+	displayItemKey,
 	evaluateScreenForTest,
 	headingColumn,
 	lockedReason,
@@ -16,7 +20,9 @@ import {
 	reconcileSelection,
 	screenColumnWidths,
 	screenFields,
+	stepDisplayItem,
 	stepRow,
+	withExpandedChildren,
 } from "./pluginScreenModel";
 
 const columns: ScreenColumn[] = [
@@ -244,5 +250,131 @@ describe("50,000 rows: grouping and lanes are derived inside the 100 ms budget",
 			`50k model: group text ${group.toFixed(1)} ms, group number ${groupNum.toFixed(1)} ms, board ${board.toFixed(1)} ms`,
 		);
 		for (const ms of [group, groupNum, board]) expect(ms).toBeLessThan(100);
+	});
+});
+
+describe("expandable rows", () => {
+	const rows = [{ id: "p1" }, { id: "p2" }, { id: "p3" }];
+	const base = buildListModel(rows, [], [0, 1, 2], undefined).items;
+
+	it("no expanded rows returns the same items (no copy)", () => {
+		expect(withExpandedChildren(base, rows, new Set(), new Map())).toBe(base);
+	});
+
+	it("inserts children, loading, error and empty rows right under their parent", () => {
+		const children = new Map<string, ChildLoad>([
+			["p1", { status: "ready", rows: [{ id: "/a/x.md" }, { id: "/a/y" }] }],
+			["p2", { status: "error", error: "boom" }],
+			["p3", { status: "ready", rows: [] }],
+		]);
+		const out = withExpandedChildren(
+			base,
+			rows,
+			new Set(["p1", "p2", "p3"]),
+			children,
+		);
+		expect(
+			out.map((i) =>
+				i.kind === "row"
+					? rows[i.rowIndex]?.id
+					: i.kind === "child"
+						? i.row.id
+						: `${i.kind}:${"status" in i ? i.status : ""}`,
+			),
+		).toEqual([
+			"p1",
+			"/a/x.md",
+			"/a/y",
+			"p2",
+			"childStatus:error",
+			"p3",
+			"childStatus:empty",
+		]);
+		const unfetched = withExpandedChildren(
+			base,
+			rows,
+			new Set(["p2"]),
+			new Map(),
+		);
+		expect(unfetched[2]).toEqual({
+			kind: "childStatus",
+			parentId: "p2",
+			status: "loading",
+		});
+	});
+
+	it("children stay hidden under a collapsed group", () => {
+		const grouped = [
+			{ id: "a", g: "x" },
+			{ id: "b", g: "y" },
+		];
+		const cols = [{ key: "g", title: "G" }];
+		const items = buildListModel(
+			grouped,
+			cols,
+			[0, 1],
+			"g",
+			new Set(["g:x"]),
+		).items;
+		const out = withExpandedChildren(
+			items,
+			grouped,
+			new Set(["a", "b"]),
+			new Map([
+				["a", { status: "ready" as const, rows: [{ id: "a1" }] }],
+				["b", { status: "ready" as const, rows: [{ id: "b1" }] }],
+			]),
+		);
+		expect(
+			out
+				.filter((i) => i.kind === "child")
+				.map((i) => i.kind === "child" && i.row.id),
+		).toEqual(["b1"]);
+	});
+
+	it("steps over headers and status rows; keys identify rows and children", () => {
+		const out = withExpandedChildren(
+			base,
+			rows,
+			new Set(["p1", "p2"]),
+			new Map<string, ChildLoad>([
+				["p1", { status: "ready", rows: [{ id: "c" }] }],
+			]),
+		);
+		// p1, c, p2, loading, p3
+		expect(stepDisplayItem(out, -1, "down")).toBe(0);
+		expect(stepDisplayItem(out, 0, "down")).toBe(1);
+		expect(stepDisplayItem(out, 2, "down")).toBe(4);
+		expect(stepDisplayItem(out, 4, "up")).toBe(2);
+		expect(stepDisplayItem(out, 4, "down")).toBe(4);
+		expect(stepDisplayItem(out, 0, "up")).toBe(0);
+		expect(stepDisplayItem(out, 2, "last")).toBe(4);
+		expect(displayItemKey(out[1] as never, rows)).toBe(childKey("p1", "c"));
+		expect(displayItemKey(out[3] as never, rows)).toBeNull();
+	});
+
+	it("50k rows with one expanded row flattens fast", () => {
+		const big = Array.from({ length: 50_000 }, (_, i) => ({ id: `r${i}` }));
+		const items = buildListModel(
+			big,
+			[],
+			Uint32Array.from(big.keys()),
+			undefined,
+		).items;
+		const t = performance.now();
+		const out = withExpandedChildren(
+			items,
+			big,
+			new Set(["r10"]),
+			new Map([["r10", { status: "ready" as const, rows: [{ id: "k" }] }]]),
+		);
+		expect(out.length).toBe(50_001);
+		expect(performance.now() - t).toBeLessThan(100);
+	});
+
+	it("a child's file is its absolute path, else its absolute id", () => {
+		expect(childFilePath({ id: "/s/SKILL.md" })).toBe("/s/SKILL.md");
+		expect(childFilePath({ id: "x", path: "/p/a.md" })).toBe("/p/a.md");
+		expect(childFilePath({ id: "rel/a.md", path: "rel" })).toBeNull();
 	});
 });
