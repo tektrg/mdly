@@ -30,6 +30,10 @@ import {
 } from "../lib/theme";
 import { cn } from "../lib/utils";
 import {
+	resetWorkspaceTheme,
+	workspaceThemeStore,
+} from "../lib/workspaceThemeApply";
+import {
 	setContrastPreference,
 	setEditorFontPreference,
 	setHeadingFontPreference,
@@ -438,7 +442,44 @@ export function AppearanceSettings() {
 					onChange={(event) => setShowViewBar(event.currentTarget.checked)}
 				/>
 			</label>
+			<WorkspaceThemeRow />
 		</SettingsSection>
+	);
+}
+
+/** Shown only when the active workspace has `.hubble/theme.json` (written by an agent's set_theme or by hand). */
+function WorkspaceThemeRow() {
+	const theme = useStoreValue(workspaceThemeStore);
+	const [busy, setBusy] = useState(false);
+	if (!theme?.exists) return null;
+	const notes = theme.adjusted.length + theme.rejected.length;
+	return (
+		<div className="flex items-start justify-between gap-4 rounded-mdly-control bg-foreground/[0.04] [padding-block:0.625rem] [padding-inline:0.75rem] [margin-block-start:0.5rem]">
+			<span className="flex min-w-0 flex-col gap-1">
+				<span className="text-[11px] font-medium text-foreground">
+					Theme from workspace file
+				</span>
+				<span className="text-[11px] leading-4 text-muted-foreground">
+					.hubble/theme.json sets {theme.applied.length} value
+					{theme.applied.length === 1 ? "" : "s"}
+					{notes > 0
+						? ` (${theme.adjusted.length} adjusted for contrast, ${theme.rejected.length} ignored)`
+						: ""}
+					. Reset deletes the file.
+				</span>
+			</span>
+			<button
+				className="h-7 shrink-0 rounded-full bg-mdly-control px-3 text-[11px] text-foreground outline-hidden disabled:opacity-50"
+				disabled={busy}
+				onClick={() => {
+					setBusy(true);
+					void resetWorkspaceTheme().finally(() => setBusy(false));
+				}}
+				type="button"
+			>
+				Reset
+			</button>
+		</div>
 	);
 }
 

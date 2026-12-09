@@ -38,6 +38,7 @@ import type {
 	DirectoryListing,
 	FrontMatterPropertyScanOptions,
 	WorkspaceConfig,
+	WorkspaceThemeState,
 } from "../src/desktopApi/types";
 import {
 	hasDocumentExtension,
@@ -46,6 +47,7 @@ import {
 	withMarkdownExtension,
 } from "../src/lib/filePath";
 import { WINDOW_MIN_WIDTH, windowWidthWithFloor } from "../src/lib/navLayout";
+import { themeToCss } from "../src/lib/workspaceTheme";
 import {
 	readAgentAccessEnabled,
 	readOrCreateAgentAccessToken,
@@ -159,6 +161,11 @@ import {
 } from "./propertyChangeWiring";
 import { detectLanguage } from "./textLanguage";
 import { readPackageMetadata, resolveUpdateGate } from "./updateGate";
+import {
+	deleteThemeFile,
+	readWorkspaceTheme,
+	themeFilePath,
+} from "./workspaceThemeFile";
 import { createWorkspaceViewStore } from "./workspaceViewsFile";
 import {
 	createAppleEngine,
@@ -894,6 +901,30 @@ let agentOpenDocumentPath: string | null = null;
 /** Latest "what the human sees" report from the renderer, for `get_screen`. */
 let agentScreenSnapshot: ScreenSnapshot | null = null;
 let agentMcpServer: RunningAgentMcpServer | null = null;
+
+/** Workspace-theme watchers, one per window (webContents id). */
+const themeWatches = new Map<number, FSWatcher>();
+const themeWatchCleanup = new Set<number>();
+async function stopThemeWatch(senderId: number) {
+	const watcher = themeWatches.get(senderId);
+	themeWatches.delete(senderId);
+	await watcher?.close();
+}
+async function workspaceThemeState(root: string): Promise<WorkspaceThemeState> {
+	const report = await readWorkspaceTheme(root);
+	const exists = await fs
+		.stat(themeFilePath(root))
+		.then(() => true)
+		.catch(() => false);
+	return {
+		workspacePath: root,
+		exists,
+		css: themeToCss(report.theme),
+		applied: report.applied,
+		adjusted: report.adjusted,
+		rejected: report.rejected,
+	};
+}
 /** The theindie plugin host: plugins' tools join the one tool table below, their screens show in the sidebar. */
 const pluginHost = new PluginHost({ app: PLUGIN_APP_NAME });
 /** Built-in tools plus the enabled plugins' tools, re-read per request (consent can change any time). */
@@ -1898,6 +1929,57 @@ function registerIpc() {
 			await fs.writeFile(configPath, `${JSON.stringify(merged, null, 2)}\n`);
 			grantFile(configPath);
 		},
+	);
+
+	// Workspace theme (`.hubble/theme.json`): one watch per window, on the
+	// window's active workspace. Any add/change/unlink re-reads, validates and
+	// pushes the generated CSS; agents (set_theme) or editors writing the file
+	// restyle the app live.
+	ipcMain.handle(
+		"desktop:workspace-theme-watch",
+		async (event, { workspacePath }) => {
+			const root = assertGrantedRoot(workspacePath);
+			const sender = event.sender;
+			await stopThemeWatch(sender.id);
+			const watcher = chokidar.watch(themeFilePath(root), {
+				ignoreInitial: true,
+				depth: 0,
+			});
+			let timer: ReturnType<typeof setTimeout> | null = null;
+			const push = () => {
+				if (timer) clearTimeout(timer);
+				timer = setTimeout(() => {
+					void workspaceThemeState(root).then(
+						(state) => {
+							if (!sender.isDestroyed()) {
+								sender.send("desktop:workspace-theme-changed", state);
+							}
+						},
+						(error) => console.error("Theme read failed:", error),
+					);
+				}, 120);
+			};
+			watcher.on("add", push);
+			watcher.on("change", push);
+			watcher.on("unlink", push);
+			watcher.on("error", (error) =>
+				console.error("Theme watcher failed:", error),
+			);
+			themeWatches.set(sender.id, watcher);
+			if (!themeWatchCleanup.has(sender.id)) {
+				themeWatchCleanup.add(sender.id);
+				sender.once("destroyed", () => {
+					themeWatchCleanup.delete(sender.id);
+					void stopThemeWatch(sender.id);
+				});
+			}
+			return workspaceThemeState(root);
+		},
+	);
+	ipcMain.handle(
+		"desktop:workspace-theme-reset",
+		async (_event, { workspacePath }) =>
+			deleteThemeFile(assertGrantedRoot(workspacePath)),
 	);
 
 	// Saved views (R11/R13/R18/R21): `<workspace>/.hubble/views.json` through

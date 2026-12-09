@@ -256,6 +256,10 @@ function fixContrast(
 
 // --- validation ------------------------------------------------------------
 
+/** `Object.hasOwn` without needing the es2022 lib (desktop tsconfig targets older). */
+const hasOwnKey = (object: object, key: string) =>
+	Object.keys(object).includes(key);
+
 const isRecord = (v: unknown): v is Record<string, unknown> =>
 	typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -325,7 +329,7 @@ export function normalizeTheme(input: unknown): ThemeReport {
 			continue;
 		}
 		if ((THEME_FONT_KEYS as readonly string[]).includes(key)) {
-			if (typeof value === "string" && Object.hasOwn(THEME_FONTS, value)) {
+			if (typeof value === "string" && hasOwnKey(THEME_FONTS, value)) {
 				theme.fonts[key as ThemeFontKey] = value;
 				applied.push(key);
 			} else {
@@ -444,7 +448,7 @@ export function mergeThemePatch(
 		if (Object.keys(kept).length > 0) merged[mode] = kept;
 	}
 	for (const key of [...THEME_FONT_KEYS, "space.scale", "radius.md"]) {
-		const value = Object.hasOwn(patch, key) ? patch[key] : base[key];
+		const value = hasOwnKey(patch, key) ? patch[key] : base[key];
 		if (value === null || value === undefined) continue;
 		if (normalizeTheme({ [key]: value }).applied.includes(key))
 			merged[key] = value;

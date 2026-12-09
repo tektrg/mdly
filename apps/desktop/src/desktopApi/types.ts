@@ -559,6 +559,10 @@ export type DesktopApi = {
 	/** Field settings: raw `<workspace>/.hubble/schema.json`, null when absent. */
 	readFieldSettings?(workspacePath: string): Promise<string | null>;
 	/** Saved views: strict read of `<workspace>/.hubble/views.json` (never error → empty). */
+	/** Reads `<workspace>/.hubble/theme.json` and watches it for this window (replacing any earlier theme watch); changes arrive via `onWorkspaceThemeChanged`. */
+	watchWorkspaceTheme?(workspacePath: string): Promise<WorkspaceThemeState>;
+	/** Deletes the workspace theme file (app defaults). */
+	resetWorkspaceTheme?(workspacePath: string): Promise<void>;
 	readWorkspaceViews(workspacePath: string): Promise<ViewStoreReadResult>;
 	/** Compare-and-swap write; `expected` null = the file must not exist yet. */
 	writeWorkspaceViews(
@@ -847,6 +851,9 @@ export type DesktopApi = {
 	 * app kept running. The payload carries only a short line for the UI —
 	 * the stack stays in the log.
 	 */
+	onWorkspaceThemeChanged?(
+		callback: (state: WorkspaceThemeState) => void,
+	): Unsubscribe;
 	onMainProcessError(
 		callback: (payload: MainProcessErrorNoticePayload) => void,
 	): Unsubscribe;
@@ -939,3 +946,13 @@ export type DeepLink = {
 	path: string | null;
 	view: string | null;
 };
+
+/** The validated workspace theme for one workspace (`src/lib/workspaceTheme.ts`). `css` is generated from validated values only. */
+export interface WorkspaceThemeState {
+	workspacePath: string;
+	exists: boolean;
+	css: string;
+	applied: string[];
+	adjusted: { key: string; from: string; to: string; reason: string }[];
+	rejected: { key: string; reason: string }[];
+}

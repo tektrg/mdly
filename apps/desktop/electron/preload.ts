@@ -6,6 +6,7 @@ import type {
 	DesktopApi,
 	MainProcessErrorNoticePayload,
 	SyncProgress,
+	WorkspaceThemeState,
 } from "../src/desktopApi/types";
 
 function subscribe<T extends unknown[]>(
@@ -49,6 +50,10 @@ const desktopApi = {
 		}),
 	readFieldSettings: (workspacePath) =>
 		ipcRenderer.invoke("desktop:field-settings-read", { workspacePath }),
+	watchWorkspaceTheme: (workspacePath) =>
+		ipcRenderer.invoke("desktop:workspace-theme-watch", { workspacePath }),
+	resetWorkspaceTheme: (workspacePath) =>
+		ipcRenderer.invoke("desktop:workspace-theme-reset", { workspacePath }),
 	readWorkspaceViews: (workspacePath) =>
 		ipcRenderer.invoke("desktop:views-read", { workspacePath }),
 	writeWorkspaceViews: (workspacePath, file, expected) =>
@@ -348,6 +353,11 @@ const desktopApi = {
 	onWorkspaceViewsChanged: (callback) =>
 		subscribe("desktop:workspace-views-changed", (workspacePath: string) =>
 			callback(workspacePath),
+		),
+	onWorkspaceThemeChanged: (callback) =>
+		subscribe(
+			"desktop:workspace-theme-changed",
+			(payload: WorkspaceThemeState) => callback(payload),
 		),
 	onMainProcessError: (callback) =>
 		subscribe(

@@ -6,10 +6,17 @@ import { Toaster } from "./components/Toaster";
 import "./components/toast.css";
 import "./index.css";
 import { applyStoredAppearancePreferences } from "./lib/theme";
+import {
+	applyCachedWorkspaceTheme,
+	startWorkspaceThemeSync,
+} from "./lib/workspaceThemeApply";
 import { STORAGE_KEY } from "./store/storage";
 import { setupWebmcpBridge } from "./webmcp";
 
 applyStoredAppearancePreferences(STORAGE_KEY);
+// Before first paint: last launch's workspace theme, then follow the live file.
+applyCachedWorkspaceTheme();
+startWorkspaceThemeSync();
 
 // WebMCP bridge (Slice 4): publish the agent comment tools and connect the
 // local relay embed. Registers nothing when the user has agent access turned
