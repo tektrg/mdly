@@ -14,6 +14,7 @@ import {
 	notesWalker,
 	sidecarWalker,
 	type WalkerResult,
+	WorkspaceWalkCache,
 } from "@mdly/workspace-scan";
 import type { FileSystem, LocalFile } from "./fs.js";
 import { isSyncedSidecarPath, SYNCED_HUBBLE_FILES } from "./sidecarScope.js";
@@ -230,11 +231,15 @@ export function createNodeFileSystem(
 	// One per listing kind so notes and sidecars never evict each other.
 	const noteCache: TextSnapshotCache = new Map();
 	const sidecarCache: TextSnapshotCache = new Map();
+	// Unchanged directories skip readdir + ignore evaluation on the next
+	// cycle; results are identical with or without it.
+	const walkCache = new WorkspaceWalkCache();
 	const walkOptions = {
 		excludedFolders: options?.excludedFolders,
 		maxEntries: options?.maxEntries,
 		maxDirectories: options?.maxDirectories,
 		onVisit: options?.onScan,
+		cache: walkCache,
 	};
 	// One tree walk serves both listings when they overlap: listAssetFiles
 	// starts a combined notes+assets walk, and a listMarkdownFiles for the
@@ -276,12 +281,7 @@ export function createNodeFileSystem(
 			const shared = inFlight.get(dir);
 			const { files, details } = shared
 				? (await shared).notes
-				: await notesWalker(dir, {
-						excludedFolders: options?.excludedFolders,
-						maxEntries: options?.maxEntries,
-						maxDirectories: options?.maxDirectories,
-						onVisit: options?.onScan,
-					});
+				: await notesWalker(dir, walkOptions);
 			// The walk above and this read are two separate passes, so a file
 			// (or its parent directory) deleted in between — a real race in a
 			// workspace with concurrently-churning content, e.g. active git

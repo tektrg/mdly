@@ -3,6 +3,7 @@ import path from "node:path";
 import {
 	discoverWorkspaceFiles,
 	type WorkspaceDiscoveryResult,
+	type WorkspaceWalkCache,
 } from "../file-discovery.js";
 import { toWorkspaceRelativePath } from "./shared.js";
 import type { WalkerResult } from "./types.js";
@@ -30,6 +31,8 @@ export interface AssetsWalkerOptions {
 		visitedEntryCount: number;
 		visitedDirectoryCount: number;
 	}) => void;
+	/** Reuse unchanged listings/ignore rules from earlier walks (`WorkspaceWalkCache`). */
+	cache?: WorkspaceWalkCache;
 }
 
 export async function assetsWalker(
@@ -46,6 +49,7 @@ export async function assetsWalker(
 		maxDirectories: options?.maxDirectories,
 		pruneNestedRepos: true,
 		onVisit: options?.onVisit,
+		cache: options?.cache,
 	});
 	return assetsFromDiscovery(discovery, root);
 }

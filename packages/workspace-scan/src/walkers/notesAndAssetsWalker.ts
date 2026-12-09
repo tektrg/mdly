@@ -34,6 +34,7 @@ export async function notesAndAssetsWalker(
 		maxDirectories: options?.maxDirectories,
 		pruneNestedRepos: true,
 		onVisit: options?.onVisit,
+		cache: options?.cache,
 	});
 	const underHiddenFolder = (absolute: string) =>
 		path

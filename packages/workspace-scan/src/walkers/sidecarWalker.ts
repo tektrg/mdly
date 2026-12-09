@@ -1,7 +1,7 @@
 import type { Dirent, Stats } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { statFingerprint } from "../file-discovery.js";
+import { compareNames, statFingerprint } from "../file-discovery.js";
 import type { WalkerErrorEntry, WalkerResult } from "./types.js";
 
 const SIDECAR_DIR_NAME = ".mdly";
@@ -89,7 +89,7 @@ async function walk(
 	let entries: Dirent[];
 	try {
 		entries = (await fs.readdir(dir, { withFileTypes: true })).sort((a, b) =>
-			a.name.localeCompare(b.name),
+			compareNames(a.name, b.name),
 		);
 	} catch (error) {
 		// No .mdly folder at all is normal (not every workspace has comments

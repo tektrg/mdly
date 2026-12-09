@@ -106,7 +106,70 @@ export type WorkspaceDiscoveryOptions = {
 		visitedEntryCount: number;
 		visitedDirectoryCount: number;
 	}) => void;
+	/**
+	 * Reuse work from earlier walks of the same tree (see
+	 * `WorkspaceWalkCache`). Results are identical with or without it.
+	 */
+	cache?: WorkspaceWalkCache;
 };
+
+/** Anything modified this close to "now" is not trusted from a cache: a change in the same timestamp tick would keep its fingerprint (git's "racily clean" rule). */
+const RACY_WINDOW_MS = 2000;
+
+/**
+ * Carries work between walks of the same workspace, so a re-walk (sidebar
+ * refresh, sync cycle) pays for what changed rather than for the whole tree:
+ * - a directory whose stat fingerprint is unchanged reuses its listing
+ *   (adding, removing or renaming an entry always moves the dir's mtime);
+ * - a directory whose ignore files are unchanged reuses the SAME compiled
+ *   matcher, and with it the matcher's own per-path verdict cache.
+ * Entries modified within RACY_WINDOW_MS are never stored. Files are still
+ * stat'ed on every walk (an edit doesn't touch its directory's mtime).
+ */
+export class WorkspaceWalkCache {
+	/** Tests pass 0 so entries they just wrote are cacheable. */
+	constructor(readonly racyWindowMs: number = RACY_WINDOW_MS) {}
+	readonly listings = new Map<
+		string,
+		{
+			fingerprint: string;
+			entries: Dirent[];
+			/** Ignore verdicts for `entries`, valid while the same rule objects and exclusions apply. */
+			verdicts?: {
+				rules: readonly IgnoreRule[];
+				exclusionKey: string;
+				flags: boolean[];
+			};
+		}
+	>();
+	readonly matchers = new Map<
+		string,
+		{ key: string; matcher: ReturnType<typeof ignore> | null }
+	>();
+}
+
+/** Which of IGNORE_CONFIG_FILES the listing contains (without building a Set of every name). */
+function ignoreFileNamesIn(entries: readonly Dirent[]): ReadonlySet<string> {
+	const present = new Set<string>();
+	for (const entry of entries)
+		if (IGNORE_CONFIG_FILES.includes(entry.name)) present.add(entry.name);
+	return present;
+}
+
+function sameRules(a: readonly IgnoreRule[], b: readonly IgnoreRule[]) {
+	if (a.length !== b.length) return false;
+	for (let i = 0; i < a.length; i++)
+		if (a[i].matcher !== b[i].matcher || a[i].dir !== b[i].dir) return false;
+	return true;
+}
+
+function isSettled(
+	stat: Stats,
+	now: number,
+	cache: WorkspaceWalkCache,
+): boolean {
+	return now - Math.max(stat.mtimeMs, stat.ctimeMs) > cache.racyWindowMs;
+}
 
 type IgnoreRule = {
 	dir: string;
@@ -129,6 +192,8 @@ type DiscoveryContext = {
 	alwaysIgnoredDirectoryNames: ReadonlySet<string>;
 	/** Full exclusion list (names + anchored paths) for `isExcludedByEntries`. */
 	excludedEntries: readonly string[];
+	/** Identity of everything besides ignore files that decides a verdict. */
+	exclusionKey: string;
 	startedAtMs: number;
 	stats: Omit<WorkspaceDiscoveryStats, "durationMs">;
 	errors: WorkspaceDiscoveryError[];
@@ -276,18 +341,34 @@ function cachedReadText(context: DiscoveryContext, p: string) {
  * subdirectory its realpath, `.git` probe, ignore files and listing. Pure
  * read-ahead — it makes no decisions and mutates nothing the walk reads.
  */
+/**
+ * `path.join(dir, name)` for a listing entry: `dir` is already normalized
+ * and a readdir name never contains a separator, so plain concatenation is
+ * exact (and ~10x cheaper than `path.join` on the walk's hottest line).
+ */
+/**
+ * Same order as `String.prototype.localeCompare` with default options (one
+ * shared collator instead of resolving the locale on every comparison).
+ */
+export const compareNames = new Intl.Collator().compare;
+
+function childPath(dir: string, name: string): string {
+	return dir.endsWith(path.sep) ? dir + name : dir + path.sep + name;
+}
+
 function prefetchEntries(
-	dir: string,
+	entryPaths: readonly string[],
 	entries: Dirent[],
 	ignoredFlags: boolean[],
 	options: WorkspaceDiscoveryOptions,
 	context: DiscoveryContext,
+	entryStats: readonly unknown[],
 ): void {
 	const prefetch = context.prefetch;
 	for (let index = 0; index < entries.length; index++) {
 		if (ignoredFlags[index]) continue;
 		const entry = entries[index];
-		const entryPath = path.join(dir, entry.name);
+		const entryPath = entryPaths[index];
 		if (entry.isSymbolicLink()) {
 			prefetch.schedule(fsKey.lstat(entryPath), () => fs.lstat(entryPath));
 			prefetch.schedule(fsKey.readlink(entryPath), () =>
@@ -303,6 +384,14 @@ function prefetchEntries(
 				!options.isVisibleFolderName(entry.name)
 			)
 				continue;
+			const st = entryStats[index];
+			const cached = options.cache?.listings.get(entryPath);
+			if (
+				cached &&
+				st instanceof Stats &&
+				cached.fingerprint === statFingerprint(st)
+			)
+				continue; // listing comes from the cache, nothing to read ahead
 			prefetch.schedule(fsKey.readdir(entryPath), () =>
 				fs.readdir(entryPath, { withFileTypes: true }),
 			);
@@ -606,7 +695,51 @@ async function rulesForDirectory(
 	context: DiscoveryContext,
 	/** Names in `dir`'s listing: an ignore file absent from it is not opened (saves two failed opens per directory). */
 	entryNames: ReadonlySet<string>,
+	cache?: WorkspaceWalkCache,
 ): Promise<IgnoreRule[]> {
+	const candidates = [
+		...IGNORE_CONFIG_FILES.filter((name) => entryNames.has(name)).map((name) =>
+			path.join(dir, name),
+		),
+		...(dir === context.workspaceRootPath ? rootExtraIgnoreFiles(context) : []),
+	];
+	if (cache) {
+		// Key = every candidate rule file's stat fingerprint. Unchanged key →
+		// same rules → reuse the compiled matcher (and its verdict cache).
+		const now = Date.now();
+		let key = "";
+		let settled = true;
+		for (const file of candidates) {
+			let st: Stats | undefined;
+			try {
+				st = statSync(file, { throwIfNoEntry: false });
+			} catch {
+				settled = false; // let the uncached path report the real error
+				break;
+			}
+			key += `${file}\0${st ? statFingerprint(st) : "-"}\0`;
+			if (st && !isSettled(st, now, cache)) settled = false;
+		}
+		const hit = settled ? cache.matchers.get(dir) : undefined;
+		if (hit && hit.key === key) {
+			if (!hit.matcher) return inheritedRules;
+			const reused = { dir, matcher: hit.matcher };
+			context.allIgnoreRules.push(reused);
+			return [...inheritedRules, reused];
+		}
+		const rules = await rulesForDirectory(
+			dir,
+			inheritedRules,
+			context,
+			entryNames,
+		);
+		if (settled) {
+			const own =
+				rules.length > inheritedRules.length ? rules[rules.length - 1] : null;
+			cache.matchers.set(dir, { key, matcher: own?.matcher ?? null });
+		} else cache.matchers.delete(dir);
+		return rules;
+	}
 	const matcher = ignore();
 	let hasRules = false;
 	for (const fileName of IGNORE_CONFIG_FILES) {
@@ -726,6 +859,8 @@ async function walkDirectory(
 	 * per-entry `realpath` syscall (about half the walk's cost) is skipped.
 	 */
 	knownRealDir?: string,
+	/** `dir`'s own stat when the parent already took it (cache key). */
+	knownStat?: Stats,
 ): Promise<void> {
 	if (options.signal?.aborted) {
 		throw (
@@ -769,11 +904,31 @@ async function walkDirectory(
 		}
 	}
 
+	const cache = options.cache;
+	const dirFingerprint = knownStat ? statFingerprint(knownStat) : undefined;
+	const cachedListing = cache?.listings.get(dir);
 	let entries: Dirent[];
 	try {
-		entries = (await cachedReaddir(context, dir)).sort((left, right) =>
-			left.name.localeCompare(right.name),
-		);
+		if (
+			cachedListing &&
+			dirFingerprint !== undefined &&
+			cachedListing.fingerprint === dirFingerprint
+		) {
+			entries = cachedListing.entries;
+		} else {
+			entries = (await cachedReaddir(context, dir)).sort((left, right) =>
+				compareNames(left.name, right.name),
+			);
+			if (cache) {
+				if (
+					knownStat &&
+					dirFingerprint &&
+					isSettled(knownStat, Date.now(), cache)
+				)
+					cache.listings.set(dir, { fingerprint: dirFingerprint, entries });
+				else cache.listings.delete(dir);
+			}
+		}
 	} catch (error) {
 		// Permission denied (or similar) reading this directory's listing —
 		// report it and move on rather than aborting the whole walk (R15).
@@ -789,7 +944,8 @@ async function walkDirectory(
 					dir,
 					inheritedRules,
 					context,
-					new Set(entries.map((entry) => entry.name)),
+					ignoreFileNamesIn(entries),
+					cache,
 				);
 	} catch (error) {
 		// Reading this directory's own .gitignore/.ignore failed — skip this
@@ -802,17 +958,37 @@ async function walkDirectory(
 	// ignored names and caller exclusions (Files-scope rules) apply. Pure in
 	// (path, rules), so evaluating it for the whole listing up front yields
 	// the same verdicts the loop used to compute one entry at a time.
-	const ignoredFlags = entries.map((entry) =>
-		isIgnoredByRules(
-			path.join(dir, entry.name),
+	const entryPaths = entries.map((entry) => childPath(dir, entry.name));
+	// Verdicts are pure in (entries, rule objects, exclusions): with the
+	// listing and every matcher reused from the cache, so are the verdicts.
+	const listingEntry = cache?.listings.get(dir);
+	const reusable =
+		listingEntry?.entries === entries ? listingEntry.verdicts : undefined;
+	const ignoredFlags =
+		reusable &&
+		reusable.exclusionKey === context.exclusionKey &&
+		sameRules(reusable.rules, rules)
+			? reusable.flags
+			: entries.map((entry, index) =>
+					isIgnoredByRules(
+						entryPaths[index],
+						rules,
+						context.workspaceRootPath,
+						context.alwaysIgnoredDirectoryNames,
+						context.excludedEntries,
+						entry.isDirectory()
+							? "directory"
+							: entry.isFile()
+								? "file"
+								: undefined,
+					),
+				);
+	if (listingEntry?.entries === entries && ignoredFlags !== reusable?.flags)
+		listingEntry.verdicts = {
 			rules,
-			context.workspaceRootPath,
-			context.alwaysIgnoredDirectoryNames,
-			context.excludedEntries,
-			entry.isDirectory() ? "directory" : entry.isFile() ? "file" : undefined,
-		),
-	);
-	prefetchEntries(dir, entries, ignoredFlags, options, context);
+			exclusionKey: context.exclusionKey,
+			flags: ignoredFlags,
+		};
 	// Plain dirs and supported files need a stat; symlinks keep their own
 	// lstat/stat path below.
 	const entryStats = await statEntries(
@@ -822,19 +998,26 @@ async function walkDirectory(
 				return options.isVisibleFolderName &&
 					!options.isVisibleFolderName(entry.name)
 					? null
-					: path.join(dir, entry.name);
+					: entryPaths[index];
 			}
-			return entry.isFile() &&
-				options.isSupportedFile(path.join(dir, entry.name))
-				? path.join(dir, entry.name)
+			return entry.isFile() && options.isSupportedFile(entryPaths[index])
+				? entryPaths[index]
 				: null;
 		}),
+	);
+	prefetchEntries(
+		entryPaths,
+		entries,
+		ignoredFlags,
+		options,
+		context,
+		entryStats,
 	);
 
 	for (let index = 0; index < entries.length; index++) {
 		const entry = entries[index];
 		throwIfTraversalStopped(options, context);
-		const entryPath = path.join(dir, entry.name);
+		const entryPath = entryPaths[index];
 		const ignored = ignoredFlags[index];
 		if (ignored) {
 			if (entry.isDirectory()) context.stats.ignoredDirectoryCount += 1;
@@ -949,18 +1132,20 @@ async function walkDirectory(
 				folders,
 				rules,
 				context,
-				path.join(realDir, entry.name),
+				childPath(realDir, entry.name),
+				stat,
 			);
 			continue;
 		}
-		if (!entry.isFile() || !options.isSupportedFile(entryPath)) continue;
+		// A supported plain file is exactly what statEntries stat'ed above.
+		if (!entry.isFile() || entryStats[index] === undefined) continue;
 		const stat = entryStats[index];
 		if (!(stat instanceof Stats)) {
 			recordError(context, entryPath, stat);
 			continue;
 		}
 		context.canonicalPathByRealPath.set(
-			path.join(realDir, entry.name),
+			realDir === dir ? entryPath : childPath(realDir, entry.name),
 			entryPath,
 		);
 		files.push({
@@ -970,6 +1155,14 @@ async function walkDirectory(
 			size: Number(stat.size),
 			fingerprint: statFingerprint(stat),
 		});
+	}
+}
+
+function rootStatOrUndefined(root: string): Stats | undefined {
+	try {
+		return statSync(root);
+	} catch {
+		return undefined; // the walk reports the real error itself
 	}
 }
 
@@ -990,6 +1183,11 @@ export async function discoverWorkspaceFiles(
 		allIgnoreRules: [],
 		alwaysIgnoredDirectoryNames,
 		excludedEntries: [...(options.alwaysIgnoredDirectoryNames ?? [])],
+		exclusionKey: JSON.stringify([
+			workspaceRoot,
+			[...alwaysIgnoredDirectoryNames],
+			[...(options.alwaysIgnoredDirectoryNames ?? [])],
+		]),
 		startedAtMs: Date.now(),
 		stats: {
 			visitedEntryCount: 0,
@@ -1012,6 +1210,7 @@ export async function discoverWorkspaceFiles(
 			[],
 			context,
 			context.workspaceRealPath,
+			options.cache ? rootStatOrUndefined(workspaceRoot) : undefined,
 		);
 	} finally {
 		// Drop unconsumed read-ahead (ignored-by-limit/abort/pruned subtrees).

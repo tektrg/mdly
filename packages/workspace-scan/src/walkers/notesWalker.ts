@@ -2,6 +2,7 @@ import path from "node:path";
 import {
 	discoverWorkspaceFiles,
 	type WorkspaceDiscoveryResult,
+	type WorkspaceWalkCache,
 } from "../file-discovery.js";
 import { SYNCED_NOTE_EXTENSION_RE as NOTE_EXTENSION_RE } from "../files-scope.js";
 import {
@@ -31,6 +32,8 @@ export interface NotesWalkerOptions {
 		visitedEntryCount: number;
 		visitedDirectoryCount: number;
 	}) => void;
+	/** Reuse unchanged listings/ignore rules from earlier walks (`WorkspaceWalkCache`). */
+	cache?: WorkspaceWalkCache;
 }
 
 export async function notesWalker(
@@ -47,6 +50,7 @@ export async function notesWalker(
 		maxDirectories: options?.maxDirectories,
 		pruneNestedRepos: true,
 		onVisit: options?.onVisit,
+		cache: options?.cache,
 	});
 	return notesFromDiscovery(discovery, root);
 }

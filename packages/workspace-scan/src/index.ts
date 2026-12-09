@@ -13,6 +13,7 @@ export {
 	type WorkspaceFolderEntry,
 	type WorkspaceSymlinkInfo,
 	WorkspaceTraversalLimitError,
+	WorkspaceWalkCache,
 } from "./file-discovery.js";
 export * from "./files-scope.js";
 export {

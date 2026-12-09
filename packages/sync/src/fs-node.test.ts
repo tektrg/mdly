@@ -108,10 +108,13 @@ describe("createNodeFileSystem (walker-backed, R12-R14)", () => {
 			maxEntries: 5,
 		}).listMarkdownFiles(workspaceRoot);
 
-		expect(notesWalker).toHaveBeenCalledWith(workspaceRoot, {
-			excludedFolders: ["node_modules"],
-			maxEntries: 5,
-		});
+		expect(notesWalker).toHaveBeenCalledWith(
+			workspaceRoot,
+			expect.objectContaining({
+				excludedFolders: ["node_modules"],
+				maxEntries: 5,
+			}),
+		);
 	});
 
 	it("propagates WorkspaceTraversalLimitError when the walk exceeds maxEntries, rather than swallowing it", async () => {

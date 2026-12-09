@@ -10,7 +10,7 @@ import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const { discoverWorkspaceFiles } = await import(
+const { discoverWorkspaceFiles, WorkspaceWalkCache } = await import(
 	path.join(root, "packages/workspace-scan/dist/index.js")
 );
 const { createNodeFileSystem } = await import(
@@ -93,6 +93,16 @@ for (const { label, dir } of targets) {
 			isSupportedFile: (p) => p.endsWith(".md"),
 		}),
 	);
+	// The desktop sidebar re-walks with a per-root cache (every refresh
+	// after the first): unchanged directories skip readdir + ignore work.
+	const walkCache = new WorkspaceWalkCache();
+	const cachedScan = await median(() =>
+		discoverWorkspaceFiles({
+			workspaceRoot: dir,
+			isSupportedFile: (p) => p.endsWith(".md"),
+			cache: walkCache,
+		}),
+	);
 	const fsys = createNodeFileSystem();
 	const sync = await median(async () => {
 		// Same call order as sync's plan(): assets first, so the notes
@@ -108,6 +118,7 @@ for (const { label, dir } of targets) {
 		target: label,
 		files: scan.last.files.length,
 		"scan ms": scan.ms.toFixed(1),
+		"re-scan ms (cached)": cachedScan.ms.toFixed(1),
 		"sync snapshot ms": sync.ms.toFixed(1),
 		"sync items": sync.last,
 	});
