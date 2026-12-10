@@ -51,6 +51,7 @@ import {
 	moveBoardCard,
 } from "./boardActions";
 import { BOARD_COLOR_CLASSES } from "./boardColors";
+import { playBoardFlip, snapshotBoardCards } from "./boardFlip";
 import {
 	BOARD_COLUMN_CARD_LIMIT,
 	type BoardColumn,
@@ -67,7 +68,6 @@ import {
 	shareBoardColumns,
 } from "./boardModel";
 import { ReadingPropertiesNotice, ViewFieldPicker } from "./NoteCard";
-import { playBoardFlip, snapshotBoardCards } from "./boardFlip";
 import { READ_ONLY_MOVE_TARGETS, useNoteDropTarget } from "./viewDrag";
 
 /** Drag payload for a column header (or a hidden-rail entry): its column key. */

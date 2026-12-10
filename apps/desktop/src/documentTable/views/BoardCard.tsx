@@ -152,11 +152,15 @@ export const BoardCard = memo(function BoardCard({
 							startNoteDrag(event, row);
 							// Set after the browser grabs the drag image, so only the left-behind spot fades.
 							const card = event.currentTarget;
-							requestAnimationFrame(() => card.setAttribute("data-dragging", ""));
+							requestAnimationFrame(() =>
+								card.setAttribute("data-dragging", ""),
+							);
 						}
 					: undefined
 			}
-			onDragEnd={(event) => event.currentTarget.removeAttribute("data-dragging")}
+			onDragEnd={(event) =>
+				event.currentTarget.removeAttribute("data-dragging")
+			}
 			aria-current={row.isActive ? "page" : undefined}
 			onClick={() => actions.onOpen(row)}
 			onContextMenu={(event) => {
