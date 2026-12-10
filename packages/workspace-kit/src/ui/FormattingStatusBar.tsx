@@ -1,11 +1,7 @@
 import type { Editor } from "@tiptap/core";
 import { useEffect, useState } from "react";
-import MingcuteBoldLine from "~icons/mingcute/bold-line";
 import MingcuteDownSmallLine from "~icons/mingcute/down-small-line";
 import MingcuteHistoryLine from "~icons/mingcute/history-line";
-import MingcuteItalicLine from "~icons/mingcute/italic-line";
-import MingcuteLinkLine from "~icons/mingcute/link-line";
-import MingcuteStrikethroughLine from "~icons/mingcute/strikethrough-line";
 import { getCaretFormattingState } from "../engine/index.js";
 import { fileNameFromPath } from "../lib/filePath";
 import { ActionsMenu } from "../nav/Sidebar";
@@ -129,7 +125,6 @@ export function FormattingStatusBar({
 		countMode === "words"
 			? `${paletteState.wordCount} words`
 			: `${paletteState.charCount} characters`;
-	const hasActiveFormatting = paletteState.activeMarkNames.length > 0;
 
 	// z-20 sits above the desktop window drag strip (z-10, fixed, 2.75rem tall):
 	// beneath it the top-left file chip renders but every click lands on the strip.
@@ -193,32 +188,7 @@ export function FormattingStatusBar({
 						{countLabel}
 					</Button>
 				)}
-				{paletteState.canEscapeBoundary && (
-					<span
-						className={`${floatingChipClass} inline-flex h-6 items-center rounded-full px-2 text-[11px] leading-none`}
-					>
-						esc
-					</span>
-				)}
 			</div>
-			{hasActiveFormatting ? (
-				<div
-					className={`${floatingChipClass} absolute bottom-3 end-3 flex h-7 items-center gap-2 rounded-full px-2`}
-				>
-					{paletteState.activeMarkNames.includes("bold") && (
-						<MingcuteBoldLine className="size-4" />
-					)}
-					{paletteState.activeMarkNames.includes("italic") && (
-						<MingcuteItalicLine className="size-4" />
-					)}
-					{paletteState.activeMarkNames.includes("strike") && (
-						<MingcuteStrikethroughLine className="size-4" />
-					)}
-					{paletteState.activeMarkNames.includes("link") && (
-						<MingcuteLinkLine className="size-4" />
-					)}
-				</div>
-			) : null}
 		</div>
 	);
 }
