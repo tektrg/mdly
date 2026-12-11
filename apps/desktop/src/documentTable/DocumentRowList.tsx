@@ -410,16 +410,17 @@ export function DocumentRowList({
 		);
 		if (start < 0) return null;
 		const header = navRows[start];
-		const depth = header.kind === "group" ? header.depth : 0;
+		// Header + its own rows only: a flat list has no next group header to
+		// stop at, so walk the rows the section actually shows (none when closed).
 		let end = start + 1;
-		while (
-			end < navRows.length &&
-			!(
-				navRows[end].kind === "group" &&
-				(navRows[end] as { depth: number }).depth <= depth
+		if (header.kind === "group" && header.expanded) {
+			while (
+				end < navRows.length &&
+				end - start - 1 < header.count &&
+				navRows[end].kind !== "group"
 			)
-		)
-			end++;
+				end++;
+		}
 		return { start, end };
 	}, [navRows]);
 
