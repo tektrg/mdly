@@ -24,8 +24,8 @@ describe("resolveNavDensity (R9 on table-core's shared list-density rule)", () =
 		expect(densityTier(180)).toBe("rail");
 		expect(densityTier(259)).toBe("rail");
 		expect(densityTier(260)).toBe("list");
-		expect(densityTier(399)).toBe("list");
-		expect(densityTier(400)).toBe("card");
+		expect(densityTier(319)).toBe("list");
+		expect(densityTier(320)).toBe("card");
 		expect(densityTier(439)).toBe("card");
 		expect(densityTier(440)).toBe("table");
 		expect(densityTier(1600)).toBe("table");
@@ -191,13 +191,13 @@ describe("clampPeekListWidth (R13, EC-28..EC-31, EC-69)", () => {
 
 describe("navLockedMinWidth (locked tiers never squeeze below their rung)", () => {
 	it("each locked tier keeps its own threshold; Table uses MDLY's 440", () => {
-		expect(navLockedMinWidth("card")).toBe(400);
+		expect(navLockedMinWidth("card")).toBe(320);
 		expect(navLockedMinWidth("list")).toBe(260);
 		expect(navLockedMinWidth("table")).toBe(NAV_TABLE_MIN_WIDTH);
 		expect(navLockedMinWidth("rail")).toBe(0);
 	});
 	it("matches the shared rule's minWidth on a locked result", () => {
-		expect(resolveNavDensity({ width: 100, mode: "card" }).minWidth).toBe(400);
+		expect(resolveNavDensity({ width: 100, mode: "card" }).minWidth).toBe(320);
 		expect(resolveNavDensity({ width: 100 }).minWidth).toBe(0);
 	});
 });

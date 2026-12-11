@@ -32,11 +32,17 @@ export type NavColumn = (typeof COLUMN_PRIORITY)[number];
  * Table (one line under column headers) starts here instead of table-core's
  * default 560: the peek list can only grow to the split minus the document's
  * minimum, so on a 1280px window with the sidebar open it tops out at 460 and
- * 560 would never be reached. 440 keeps the ladder non-decreasing (card 400).
+ * 560 would never be reached. 440 keeps the ladder non-decreasing (card 320).
  */
 export const NAV_TABLE_MIN_WIDTH = 440;
 
-const NAV_DENSITY_THRESHOLDS = { table: NAV_TABLE_MIN_WIDTH } as const;
+/** Card starts at 320 (table-core default 400): cards fit a narrow peek list (owner, 2026-12-11). */
+export const NAV_CARD_MIN_WIDTH = 320;
+
+const NAV_DENSITY_THRESHOLDS = {
+	card: NAV_CARD_MIN_WIDTH,
+	table: NAV_TABLE_MIN_WIDTH,
+} as const;
 
 /**
  * R9 on the shared rule: tier from the measured CONTAINER width (never the
@@ -62,7 +68,7 @@ export function resolveNavDensity({
 
 /**
  * Min width the rows keep under a LOCKED tier (shared rule's `minWidth`): Card
- * 400, List 260, Table {@link NAV_TABLE_MIN_WIDTH}, Rail 0. Below it the list
+ * 320, List 260, Table {@link NAV_TABLE_MIN_WIDTH}, Rail 0. Below it the list
  * scrolls sideways instead of squeezing.
  */
 export function navLockedMinWidth(tier: NavDensityTier): number {

@@ -142,7 +142,7 @@ describe("DocumentNarrowList stacked -> grid switch", () => {
 	});
 
 	it.each([
-		["card", 400],
+		["card", 320],
 		["list", 260],
 	] as const)("a locked %s keeps its own min width and scrolls sideways", (tier, min) => {
 		render(tier, true);
