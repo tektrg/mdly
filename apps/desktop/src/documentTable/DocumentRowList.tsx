@@ -403,6 +403,26 @@ export function DocumentRowList({
 		tagsReady,
 	]);
 
+	// Row range [start, end) of the Pinned section (header + its rows), or null.
+	const pinnedBand = useMemo(() => {
+		const start = navRows.findIndex(
+			(row) => row.kind === "group" && row.groupId === PINNED_GROUP_ID,
+		);
+		if (start < 0) return null;
+		const header = navRows[start];
+		const depth = header.kind === "group" ? header.depth : 0;
+		let end = start + 1;
+		while (
+			end < navRows.length &&
+			!(
+				navRows[end].kind === "group" &&
+				(navRows[end] as { depth: number }).depth <= depth
+			)
+		)
+			end++;
+		return { start, end };
+	}, [navRows]);
+
 	const toggleGroup = useCallback(
 		(groupId: string) => {
 			// Property groups (and the Pinned section beside them) default open;
@@ -820,6 +840,19 @@ export function DocumentRowList({
 						: {}),
 				}}
 			>
+				{pinnedBand ? (
+					// The Pinned section reads as its own block: a faint tint behind
+					// its header + rows and a divider under the last one.
+					<div
+						aria-hidden="true"
+						data-pinned-band=""
+						className="pointer-events-none absolute start-1 end-1 rounded-mdly-control border-b border-border/70 bg-foreground/[0.03]"
+						style={{
+							insetBlockStart: pinnedBand.start * rowHeight,
+							blockSize: (pinnedBand.end - pinnedBand.start) * rowHeight,
+						}}
+					/>
+				) : null}
 				{items.map(({ index, row: navRow }) =>
 					navRow.kind === "group" ? (
 						<DocumentGroupHeader

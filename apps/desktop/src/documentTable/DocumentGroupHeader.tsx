@@ -1,9 +1,11 @@
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import MingcutePinLine from "~icons/mingcute/pin-line";
 import MingcuteRightLine from "~icons/mingcute/right-line";
 import { cn } from "../lib/utils";
 import { DOCUMENT_TABLE_ROW_HEIGHT } from "./DocumentListRow";
 import { MiddleTruncatedPath } from "./MiddleTruncatedPath";
 import { navIndentRem } from "./navDensity";
+import { PINNED_GROUP_ID } from "./navGroupTree";
 
 export type DocumentGroupHeaderProps = {
 	label: string;
@@ -101,6 +103,12 @@ export function DocumentGroupHeader({
 						)}
 					/>
 				</span>
+				{groupId === PINNED_GROUP_ID ? (
+					<MingcutePinLine
+						aria-hidden="true"
+						className="size-3 shrink-0 text-muted-foreground"
+					/>
+				) : null}
 				<MiddleTruncatedPath
 					path={label}
 					className="min-w-0 flex-1 truncate text-[length:var(--font-size-sidebar)] font-medium"
