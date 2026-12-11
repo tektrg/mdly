@@ -570,6 +570,16 @@ export function previewPlan(row: ScreenRowData | null): PreviewPlan {
 		: { kind: "file", path };
 }
 
+/** What to ask before running an action: its `confirm` text; a `destructive` action without one still asks. */
+export function actionConfirmText(action: {
+	title: string;
+	confirm?: string;
+	destructive?: boolean;
+}): string | null {
+	if (action.confirm) return action.confirm;
+	return action.destructive ? `${action.title}?` : null;
+}
+
 /** A row is locked when it carries a non-empty `locked` reason (spec); its actions are off. */
 export function lockedReason(row: ScreenRowData | null): string | null {
 	if (!row) return null;

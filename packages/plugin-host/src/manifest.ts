@@ -89,7 +89,7 @@ export function manifestHash(bytes: Uint8Array | string): string {
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const HOOK_NAME = /^[a-z]+(\.[a-z][a-z_]*)+$/;
 const PERMISSION =
-	/^files\.(read|annotate|trash|replace|frontmatter|move|restore)$/;
+	/^files\.(read|annotate|trash|replace|frontmatter|move|restore|trash_folders)$/;
 const FIELD_KEY = /^[A-Za-z0-9_.-]{1,64}$/;
 const COLUMN_KEY = /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/;
 const COLUMN_TYPE = /^(text|number|bytes|date|badge|link|links)$/;

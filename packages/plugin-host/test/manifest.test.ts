@@ -102,6 +102,45 @@ describe("parseManifest", () => {
 		expect(parseManifest(JSON.stringify(dash)).ok).toBe(false);
 	});
 
+	it("accepts files.trash_folders and a destructive action with confirm text (the Skills plugin's Move to Trash)", () => {
+		const m = {
+			id: "x",
+			version: 1,
+			permissions: ["files.read", "files.trash_folders"],
+			contributes: {
+				sidebar: [
+					{
+						id: "s",
+						title: "S",
+						list: {
+							run: ["./a.sh"],
+							columns: [{ key: "name", title: "Name" }],
+							actions: [
+								{
+									id: "trash",
+									title: "Move to Trash",
+									run: ["./a.sh"],
+									confirm: "Move to Trash?",
+									destructive: true,
+								},
+							],
+						},
+					},
+				],
+			},
+		};
+		expect(parseManifest(JSON.stringify(m)).ok).toBe(true);
+		const edit = { ...m, permissions: ["files.edit"] };
+		expect(parseManifest(JSON.stringify(edit)).ok).toBe(false);
+	});
+
+	it("accepts the shipped Skills plugin manifest", () => {
+		const f = path.join(SPEC, "..", "..", "plugins", "skills", "plugin.json");
+		if (!fs.existsSync(f)) return;
+		const r = parseManifest(fs.readFileSync(f, "utf8"), "skills");
+		expect(r.ok ? true : r.error).toBe(true);
+	});
+
 	it("accepts contributes-only and ignores nothing unknown at the top level", () => {
 		const ok = { id: "x", version: 1, contributes: {} };
 		expect(parseManifest(JSON.stringify(ok)).ok).toBe(true);

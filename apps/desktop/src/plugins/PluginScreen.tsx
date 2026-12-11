@@ -48,6 +48,7 @@ import {
 	type SortState,
 } from "./pluginScreenEngine";
 import {
+	actionConfirmText,
 	boardMove,
 	buildBoardModel,
 	buildListModel,
@@ -563,7 +564,8 @@ function ScreenLevel({
 	const runAction = async (actionId: string) => {
 		const action = actions.find((a) => a.id === actionId);
 		if (!action || !selectedRow || lockedReason(selectedRow)) return;
-		if (action.confirm && !window.confirm(action.confirm)) return;
+		const ask = actionConfirmText(action);
+		if (ask && !window.confirm(ask)) return;
 		const outcome = await desktopApi.runPluginAction({
 			pluginId,
 			screenId: screen.id,

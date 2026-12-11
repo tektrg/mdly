@@ -8,6 +8,7 @@ const PERMISSION_LABELS: Record<string, string> = {
 	"files.frontmatter": "Edit front matter fields in Markdown files",
 	"files.move": "Move files to another folder",
 	"files.restore": "Restore earlier versions of files",
+	"files.trash_folders": "Move whole folders to the Trash",
 };
 
 /** Plain-English permission name; an unknown key shows as written, so nothing is ever hidden from the person. */

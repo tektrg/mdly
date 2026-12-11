@@ -5,6 +5,7 @@ import {
 	ScreenTable,
 } from "./pluginScreenEngine";
 import {
+	actionConfirmText,
 	boardMove,
 	buildBoardModel,
 	buildListModel,
@@ -376,5 +377,17 @@ describe("expandable rows", () => {
 		expect(childFilePath({ id: "/s/SKILL.md" })).toBe("/s/SKILL.md");
 		expect(childFilePath({ id: "x", path: "/p/a.md" })).toBe("/p/a.md");
 		expect(childFilePath({ id: "rel/a.md", path: "rel" })).toBeNull();
+	});
+});
+
+describe("actionConfirmText", () => {
+	it("uses confirm text, asks for destructive actions without one, skips plain ones", () => {
+		expect(actionConfirmText({ title: "Trash", confirm: "Sure?" })).toBe(
+			"Sure?",
+		);
+		expect(
+			actionConfirmText({ title: "Move to Trash", destructive: true }),
+		).toBe("Move to Trash?");
+		expect(actionConfirmText({ title: "Mark" })).toBeNull();
 	});
 });

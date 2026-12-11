@@ -72,7 +72,7 @@ const SPEC_ONLY_HINTS: Array<[RegExp, string]> = [
 	[/unknown key "progress"/, "action `progress`"],
 	[/unknown key "editors"/, "`contributes.editors`"],
 	[/selection: "none"/, 'selection "none"'],
-	[/files\.(trash_folders|edit)/, "that permission"],
+	[/files\.edit/, "that permission"],
 ];
 
 const SHELLS = /^(\/(usr\/)?bin\/)?(sh|bash|zsh|dash|fish)$/;
