@@ -48,18 +48,41 @@ export async function listInboxDocuments(
 	}));
 }
 
-/** One note's threads, for an incremental Inbox refresh. Null when the path is outside every granted workspace. */
+/**
+ * One note's threads, for an incremental Inbox refresh. Null when the path is
+ * outside every granted workspace. The docId comes from the note's own
+ * comment store (the longest granted root); `relativePath` is relative to the
+ * Inbox's workspace when given, so a note in a granted sub-folder shows the
+ * same path as in the full listing.
+ */
 export async function inboxDocumentForPath(
 	absolutePath: string,
 	grantedRoots: Iterable<string>,
+	inboxWorkspaceRoot?: string | null,
 ): Promise<InboxDocumentPayload | null> {
 	const roots = [...grantedRoots];
-	const workspaceRoot = resolveHistoryWorkspaceRoot(absolutePath, roots);
-	if (!workspaceRoot) return null;
-	const relativePath = toWorkspaceRelativePath(workspaceRoot, absolutePath);
+	const storeRoot = resolveHistoryWorkspaceRoot(absolutePath, roots);
+	if (!storeRoot) return null;
 	const [docId, threads] = await Promise.all([
-		resolveCommentDocId(workspaceRoot, relativePath),
+		resolveCommentDocId(
+			storeRoot,
+			toWorkspaceRelativePath(storeRoot, absolutePath),
+		),
 		resolveThreadsForDocument(absolutePath, roots),
 	]);
-	return { docId, path: absolutePath, relativePath, threads };
+	const displayRoot =
+		inboxWorkspaceRoot && isInsideRoot(inboxWorkspaceRoot, absolutePath)
+			? inboxWorkspaceRoot
+			: storeRoot;
+	return {
+		docId,
+		path: absolutePath,
+		relativePath: toWorkspaceRelativePath(displayRoot, absolutePath),
+		threads,
+	};
+}
+
+function isInsideRoot(root: string, absolutePath: string): boolean {
+	const relative = nodePath.relative(root, absolutePath);
+	return !relative.startsWith("..") && !nodePath.isAbsolute(relative);
 }

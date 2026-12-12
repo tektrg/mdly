@@ -2600,8 +2600,12 @@ function registerIpc() {
 	);
 	ipcMain.handle(
 		"desktop:comment-inbox-document",
-		async (_event, { path: filePath }) =>
-			inboxDocumentForPath(assertGranted(filePath), grantedRoots),
+		async (_event, { path: filePath, workspacePath }) =>
+			inboxDocumentForPath(
+				assertGranted(filePath),
+				grantedRoots,
+				typeof workspacePath === "string" ? resolvePath(workspacePath) : null,
+			),
 	);
 
 	ipcMain.handle(

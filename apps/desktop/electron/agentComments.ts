@@ -647,12 +647,41 @@ export interface WorkspaceCommentDocument {
 }
 
 /**
+ * The comment stores a workspace listing must read: the workspace root plus
+ * every granted root nested inside it. Comments live under the LONGEST
+ * granted root containing the note (`resolveHistoryWorkspaceRoot`), and
+ * grants persist, so a sub-folder that was ever opened on its own keeps its
+ * notes' comments in its own `.mdly/comments` forever. Using the grants (not
+ * a disk walk) keeps this exact — the same rule decides where the editor
+ * reads/writes — and free of any tree scan.
+ */
+export function commentStoreRootsWithin(
+	workspaceRoot: string,
+	grantedRoots: Iterable<string>,
+): string[] {
+	const nested = new Set<string>();
+	for (const root of grantedRoots) {
+		const relative = nodePath.relative(workspaceRoot, root);
+		if (
+			relative !== "" &&
+			!relative.startsWith("..") &&
+			!nodePath.isAbsolute(relative)
+		) {
+			nested.add(root);
+		}
+	}
+	return [workspaceRoot, ...[...nested].sort()];
+}
+
+/**
  * Every document in `workspaceRoot` that has a comment log, with its threads
- * (anchors resolved against the saved body). Shared by the agent's
- * `list_threads` (which drops deleted notes) and the renderer's Inbox (which
- * shows them as "note deleted"). Each document is isolated: a single
- * unreadable or tampered log is skipped and logged, never fatal — skipping
- * degrades the answer, throwing would erase it.
+ * (anchors resolved against the saved body) — including logs kept in granted
+ * sub-roots (see `commentStoreRootsWithin`); `relativePath` is always
+ * relative to `workspaceRoot`. Shared by the agent's `list_threads` (which
+ * drops deleted notes) and the renderer's Inbox (which shows them as "note
+ * deleted"). Each document is isolated: a single unreadable or tampered log
+ * is skipped and logged, never fatal — skipping degrades the answer,
+ * throwing would erase it.
  */
 export async function listWorkspaceCommentDocuments(
 	workspaceRoot: string,
@@ -660,20 +689,50 @@ export async function listWorkspaceCommentDocuments(
 	options: { includeDeleted: boolean },
 ): Promise<WorkspaceCommentDocument[]> {
 	const roots = [...grantedRoots];
+	const storeRoots = commentStoreRootsWithin(workspaceRoot, roots);
+	const perStore = await Promise.all(
+		storeRoots.map((storeRoot) =>
+			listStoreCommentDocuments(workspaceRoot, storeRoot, roots, options),
+		),
+	);
+	return perStore.flat();
+}
+
+async function listStoreCommentDocuments(
+	workspaceRoot: string,
+	storeRoot: string,
+	roots: readonly string[],
+	options: { includeDeleted: boolean },
+): Promise<WorkspaceCommentDocument[]> {
 	const [docIds, pathByDocId] = await Promise.all([
-		listCommentLogDocIds(workspaceRoot),
-		currentPathByDocId(workspaceRoot),
+		listCommentLogDocIds(storeRoot),
+		currentPathByDocId(storeRoot),
 	]);
 
 	const documents: WorkspaceCommentDocument[] = [];
 	for (const docId of docIds) {
-		const relativePath = pathByDocId.get(docId) ?? null;
+		const storePath = pathByDocId.get(docId) ?? null;
+		const absolutePath = storePath
+			? nodePath.join(storeRoot, ...storePath.split("/"))
+			: null;
+		// A note now under a deeper granted root reads its comments from that
+		// root's store; this older log is shadowed (the editor never shows it),
+		// and listing it would duplicate the deeper store's document.
+		if (
+			absolutePath &&
+			resolveHistoryWorkspaceRoot(absolutePath, roots) !== storeRoot
+		) {
+			continue;
+		}
+		const relativePath = absolutePath
+			? toWorkspaceRelativePath(workspaceRoot, absolutePath)
+			: null;
 		if (!relativePath && !options.includeDeleted) continue;
 		try {
-			if (!relativePath) {
+			if (!absolutePath) {
 				const threads = await listThreads(
 					agentFileSystem,
-					workspaceRoot,
+					storeRoot,
 					docId,
 					"",
 					{
@@ -684,10 +743,6 @@ export async function listWorkspaceCommentDocuments(
 				documents.push({ docId, relativePath: null, threads });
 				continue;
 			}
-			const absolutePath = nodePath.join(
-				workspaceRoot,
-				...relativePath.split("/"),
-			);
 			documents.push({
 				docId,
 				relativePath,

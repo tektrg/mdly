@@ -680,7 +680,10 @@ export type DesktopApi = {
 	/** Inbox: every comment thread in a workspace (read-only, runs off the render path in main). */
 	listCommentInbox(workspacePath: string): Promise<CommentInboxListResult>;
 	/** Inbox incremental refresh: one note's threads; null when the path is outside every workspace. */
-	getCommentInboxDocument(path: string): Promise<CommentInboxDocument | null>;
+	getCommentInboxDocument(
+		path: string,
+		workspacePath?: string | null,
+	): Promise<CommentInboxDocument | null>;
 	openCommentThread(
 		path: string,
 		anchor: CommentTextAnchor,

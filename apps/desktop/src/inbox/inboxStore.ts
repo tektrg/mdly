@@ -106,7 +106,10 @@ async function refreshOne(path: string): Promise<void> {
 	if (!workspacePath || !isInside(workspacePath, path)) return;
 	const mySeq = ++seq;
 	try {
-		const document = await desktopApi.getCommentInboxDocument(path);
+		const document = await desktopApi.getCommentInboxDocument(
+			path,
+			workspacePath,
+		);
 		if (!document || inboxStore.get().workspacePath !== workspacePath) return;
 		inboxStore.set((state) => {
 			const existing = state.byDocId[document.docId];
