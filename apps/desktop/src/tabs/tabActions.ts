@@ -2,6 +2,7 @@ import { stepTarget } from "../documentTable/viewReorderDrag";
 import { loadPath } from "../store/actions";
 import { closeDocumentToTable } from "../store/closeDocument";
 import { viewerStore } from "../store/state";
+import { dropMounted } from "./mountedDocs";
 import { activeTab, newTabId, type TabAction } from "./tabModel";
 import {
 	dispatchTab,
@@ -53,8 +54,20 @@ export function reopenClosedTab() {
 }
 
 export function closeTab(id: string) {
-	const wasCurrent = tabsStore.get().activeId === id;
+	const state = tabsStore.get();
+	const wasCurrent = state.activeId === id;
+	const closing = state.tabs.find((t) => t.id === id);
 	dispatchTab({ type: "close", id });
+	// A closed background tab's warm editor goes too (unless another tab or
+	// the screen still shows that note).
+	const path = closing?.path;
+	if (
+		path &&
+		path !== viewerStore.get().currentPath &&
+		!tabsStore.get().tabs.some((t) => t.path === path)
+	) {
+		dropMounted(path);
+	}
 	// Closing a background tab, or the current one while the list is showing,
 	// leaves the screen alone.
 	if (wasCurrent && documentShowing()) showCurrentTab();

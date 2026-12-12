@@ -33,6 +33,7 @@ import { cn } from "../lib/utils";
 import { Button } from "../primitives/button";
 import { Input } from "../primitives/input";
 import { Separator } from "../primitives/separator";
+import { editorIsHidden } from "./hiddenHost";
 import { linkCreationGhostKey } from "./LinkCreationGhostExtension";
 import styles from "./LinkPopover.module.css";
 import {
@@ -1066,6 +1067,7 @@ export function LinkPopover({
 	useEffect(() => {
 		if (!editor || machineState.mode !== "creating") return;
 		const onKeyDown = (event: KeyboardEvent) => {
+			if (editorIsHidden(editor)) return;
 			const isInputFocused = document.activeElement === inputRef.current;
 
 			if (
@@ -1137,6 +1139,7 @@ export function LinkPopover({
 		if (!editor || !activeLink) return;
 		if (machineState.mode === "creating") return;
 		const onKeyDown = (event: KeyboardEvent) => {
+			if (editorIsHidden(editor)) return;
 			const isInputFocused = document.activeElement === inputRef.current;
 			const isVisible =
 				machineState.mode !== "hidden" || machineState.pendingCreation;

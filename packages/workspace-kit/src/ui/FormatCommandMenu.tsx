@@ -25,6 +25,7 @@ import MingcuteStrikethroughLine from "~icons/mingcute/strikethrough-line";
 import MingcuteTextLine from "~icons/mingcute/text-line";
 import { cn } from "../lib/utils";
 import { useCommandMenuPosition } from "./commandMenuPosition";
+import { editorIsHidden } from "./hiddenHost";
 
 type FormatCommandKind =
 	| "paragraph"
@@ -195,6 +196,7 @@ export function FormatCommandMenu({
 
 		const handleKeyDown = (event: KeyboardEvent) => {
 			if (!keymatch(event, "CmdOrCtrl+/")) return;
+			if (editorIsHidden(editor)) return;
 			if (!editor.isFocused && !open) return;
 			event.preventDefault();
 			if (open) {

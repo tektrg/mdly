@@ -32,6 +32,15 @@ import type {
 	ThemePreference,
 } from "../lib/theme";
 import { closePluginScreen } from "../plugins/pluginScreenStore";
+import {
+	activateMounted,
+	applyParkedDiskChange,
+	dropMounted,
+	isMounted,
+	parkedDoc,
+	parkMounted,
+	resetMounted,
+} from "../tabs/mountedDocs";
 import { takeOpenIntent } from "../tabs/openIntent";
 import { newTabId } from "../tabs/tabModel";
 import {
@@ -185,6 +194,7 @@ function handleFileError(err: unknown) {
 /** A renamed/moved note (or folder) keeps its tab and scroll position. */
 function tabsFollowRename(from: string, to: string, isFolder: boolean) {
 	dispatchTab({ type: "renamePath", from, to, isFolder });
+	dropMounted(from, isFolder);
 	if (!isFolder) renameTabScroll(from, to);
 }
 
@@ -497,6 +507,7 @@ export async function openSingleFile(path: string): Promise<void> {
 	uiStore.set((state) => ({ ...state, singleFileWindow: true }));
 	workspaceStore.set(() => getEmptyWorkspaceState());
 	void attachTabs(null);
+	resetMounted();
 	await loadPath(path);
 }
 
@@ -544,6 +555,7 @@ export async function openWorkspace(path?: string): Promise<boolean> {
 		loadPinnedNotes(nextPath),
 		attachTabs(nextPath),
 	]);
+	resetMounted();
 	return true;
 }
 
@@ -1083,6 +1095,7 @@ export async function deleteMarkdownFile(
 		}));
 		removeDocNavigationPath(path);
 		dispatchTab({ type: "deletePath", path });
+		dropMounted(path);
 		await syncPinnedNotes();
 		await refreshFiles();
 
@@ -1194,6 +1207,7 @@ export async function deleteFolder(path: string) {
 		}));
 		removeDocNavigationPath(path);
 		dispatchTab({ type: "deletePath", path, isFolder: true });
+		dropMounted(path, true);
 		await syncPinnedNotes();
 		await refreshFiles();
 	} catch (err) {
@@ -1206,6 +1220,12 @@ export function handleExternalFileChange(
 	path: string,
 	nextDiskContent: string,
 ) {
+	if (viewerStore.get().currentPath !== path) {
+		// A hidden warm tab: its editor takes the new text now; the fade-in
+		// plays when it is shown.
+		applyParkedDiskChange(path, nextDiskContent);
+		return;
+	}
 	flushEditorDraft();
 	viewerStore.set((state) => {
 		if (state.currentPath !== path) return state;
@@ -1309,6 +1329,28 @@ export async function flushOutgoingEdits(nextPath: string | null = null) {
 	}
 }
 
+/**
+ * The note being left keeps its editor mounted (hidden) while it is among the
+ * most recent few; its viewer fields are parked so coming back restores them.
+ * Runs after `flushOutgoingEdits`, so the parked note is saved.
+ */
+function parkOutgoing(nextPath: string) {
+	const previous = viewerStore.get();
+	if (
+		!previous.currentPath ||
+		previous.currentPath === nextPath ||
+		previous.status !== "ready" ||
+		!isMounted(previous.currentPath)
+	) {
+		return;
+	}
+	parkMounted(previous.currentPath, {
+		content: previous.content,
+		diskContent: previous.diskContent,
+		externalChange: previous.externalChange,
+	});
+}
+
 export const loadPath = latest(
 	async ({ isStale }, path: string, options?: LoadPathOptions) => {
 		// ⌘-click / ⌘⇧-click on any surface (see tabs/openIntent.ts): a new tab.
@@ -1348,6 +1390,38 @@ export const loadPath = latest(
 		if (flipsLayout) void runLayoutTransition(claim, path);
 		else claim();
 		await flushOutgoingEdits(path);
+		if (isStale()) return;
+		parkOutgoing(path);
+		// A warm tab (editor still mounted, hidden): show it now, no disk read
+		// in front of it. Cursor, scroll, undo and panels are all still there.
+		const parked = parkedDoc(path);
+		if (parked) {
+			appStore.set((state) => {
+				const opened = withOpenedDoc(state, path, parked.diskContent);
+				return {
+					...opened,
+					document: {
+						...opened.document,
+						content: parked.content,
+						externalChange: parked.externalChange,
+					},
+				};
+			});
+			activateMounted(path);
+			if (options?.historyAction !== "skip") {
+				recordDocNavigation(path, {
+					replace: options?.historyAction === "replace",
+				});
+			}
+			// Catch a disk change the watcher missed while it was hidden.
+			void desktopApi
+				.readFileText(path)
+				.then((disk) => {
+					if (!isStale()) handleExternalFileChange(path, disk);
+				})
+				.catch(() => undefined);
+			return;
+		}
 
 		const timer = window.setTimeout(() => {
 			if (isStale()) return;
@@ -1362,6 +1436,7 @@ export const loadPath = latest(
 			const content = await desktopApi.readFileText(path);
 			if (isStale()) return;
 			appStore.set((state) => withOpenedDoc(state, path, content));
+			activateMounted(path);
 			restoreTabScroll(path);
 			if (options?.historyAction !== "skip") {
 				recordDocNavigation(path, {
@@ -1373,6 +1448,7 @@ export const loadPath = latest(
 			const message = handleFileError(err);
 			if (missingPathErrorPattern.test(message)) {
 				dispatchTab({ type: "deletePath", path });
+				dropMounted(path);
 			}
 			toast.error("Failed to open file", { description: message });
 			viewerStore.set((state) => ({

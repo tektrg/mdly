@@ -1510,6 +1510,80 @@ describe("desktop loadPath", () => {
 	});
 });
 
+describe("desktop loadPath — warm tabs", () => {
+	beforeEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	async function setup() {
+		const api = createDesktopApi();
+		const disk: Record<string, string> = {
+			"/workspace/a.md": "a v1",
+			"/workspace/b.md": "b v1",
+		};
+		api.readFileText.mockImplementation(async (path: string) => disk[path]);
+		const loaded = await loadStoreActions(api);
+		const mounted = await import("../tabs/mountedDocs");
+		loaded.appStore.set((current) => ({
+			...current,
+			workspace: { ...current.workspace, workspacePath: "/workspace" },
+		}));
+		return { api, disk, ...loaded, mounted };
+	}
+
+	it("parks the note being left and brings it back without resetting its editor", async () => {
+		const { api, loadPath, viewerStore, mounted } = await setup();
+		await loadPath("/workspace/a.md");
+		await loadPath("/workspace/b.md");
+		expect(mounted.mountedDocsStore.get().paths).toEqual([
+			"/workspace/b.md",
+			"/workspace/a.md",
+		]);
+		expect(mounted.parkedDoc("/workspace/a.md")?.content).toBe("a v1");
+
+		const reads = api.readFileText.mock.calls.length;
+		const back = loadPath("/workspace/a.md");
+		await back;
+		// Shown from the parked state (same text => the editor is not reset).
+		expect(viewerStore.get().currentPath).toBe("/workspace/a.md");
+		expect(viewerStore.get().content).toBe("a v1");
+		expect(viewerStore.get().status).toBe("ready");
+		expect(mounted.parkedDoc("/workspace/a.md")).toBeUndefined();
+		expect(mounted.parkedDoc("/workspace/b.md")?.content).toBe("b v1");
+		// One background disk check, not a blocking load.
+		await vi.waitFor(() =>
+			expect(api.readFileText.mock.calls.length).toBe(reads + 1),
+		);
+	});
+
+	it("a disk change while hidden lands in the parked note and fades in when shown", async () => {
+		const { disk, loadPath, viewerStore, handleExternalFileChange, mounted } =
+			await setup();
+		await loadPath("/workspace/a.md");
+		await loadPath("/workspace/b.md");
+		disk["/workspace/a.md"] = "a v2 (agent)";
+		handleExternalFileChange("/workspace/a.md", "a v2 (agent)");
+		// The active note is untouched.
+		expect(viewerStore.get().content).toBe("b v1");
+		expect(mounted.parkedDoc("/workspace/a.md")?.content).toBe("a v2 (agent)");
+
+		await loadPath("/workspace/a.md");
+		expect(viewerStore.get().content).toBe("a v2 (agent)");
+		expect(viewerStore.get().externalChange).toEqual({
+			kind: "applied",
+			previousContent: "a v1",
+		});
+	});
+
+	it("deleting a warm note unmounts it", async () => {
+		const { loadPath, mounted } = await setup();
+		await loadPath("/workspace/a.md");
+		await loadPath("/workspace/b.md");
+		mounted.dropMounted("/workspace/a.md");
+		expect(mounted.mountedDocsStore.get().paths).toEqual(["/workspace/b.md"]);
+	});
+});
+
 describe("desktop workspace switching", () => {
 	beforeEach(() => {
 		vi.unstubAllGlobals();

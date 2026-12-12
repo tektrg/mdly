@@ -57,6 +57,7 @@ import { TableValuePicker } from "../tables/ui/TableValuePicker";
 import { CODE_BLOCK_COPY_EVENT, HubbleCodeBlock } from "./CodeBlockExtension";
 import { FindReplaceBar } from "./FindReplaceBar";
 import { FindReplaceExtension } from "./FindReplaceExtension";
+import { isInHiddenHost } from "./hiddenHost";
 import { LinkClickExtension } from "./LinkClickExtension";
 import { LinkCreationGhostExtension } from "./LinkCreationGhostExtension";
 import { LinkPopover, type WikiTarget } from "./LinkPopover";
@@ -246,6 +247,8 @@ export type EditorViewProps = {
 export type SelectionActions = {
 	comment: (() => void) | null;
 };
+
+export { isInHiddenHost };
 
 export function EditorView({
 	path,
@@ -656,7 +659,7 @@ export function EditorView({
 			const root = editorRootRef.current;
 			// Background tabs keep their editors mounted but hidden.
 			if (!editor || !root?.isConnected) return false;
-			if (root.closest("[hidden], [inert], [aria-hidden='true']")) return false;
+			if (isInHiddenHost(root)) return false;
 			const { from, to } = editor.state.selection;
 			if (from === to) {
 				commentOptions.onPanelOpenChange?.(true);
@@ -878,6 +881,9 @@ export function EditorView({
 		const handleFindShortcut = (event: KeyboardEvent) => {
 			if (event.key.toLocaleLowerCase() !== "f") return;
 			if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+			// Background tabs keep their editors mounted but hidden: only the
+			// visible editor answers.
+			if (isInHiddenHost(editorRootRef.current)) return;
 			event.preventDefault();
 			setFindReplaceOpen(true);
 			setFindFocusTrigger((count) => count + 1);

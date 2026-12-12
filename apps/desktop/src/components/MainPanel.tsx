@@ -42,6 +42,8 @@ import { PEEK_DOCUMENT_MIN_WIDTH } from "../lib/navLayout";
 import { revealFileLabel } from "../lib/revealFile";
 import {
 	deleteMarkdownFile,
+	getPendingRenameTarget,
+	handleExternalFileChange,
 	loadPath,
 	refreshFiles,
 	togglePinnedNote,
@@ -52,6 +54,12 @@ import {
 	workspacePathStore,
 	workspaceStore,
 } from "../store/state";
+import {
+	commentsOpenFor,
+	mountedDocsStore,
+	rememberCommentsOpen,
+	unmountAll,
+} from "../tabs/mountedDocs";
 import { openInNewTab } from "../tabs/tabActions";
 import { DocumentViewer } from "./DocumentViewer";
 import { RevisionHistoryPanel } from "./RevisionHistoryPanel";
@@ -380,27 +388,29 @@ export function DocumentPaneBody({
 					{error ?? "Failed to open file."}
 				</p>
 			) : null}
-			{status === "ready" && currentPath ? (
-				<ReadyDocument
-					isSingleFile={isSingleFile}
-					hasWorkspaceSidecar={hasWorkspaceSidecar}
-					currentPath={currentPath}
-					notionDatabaseRefreshToken={notionDatabaseRefreshToken}
-					onScrollContainerChange={onScrollContainerChange}
-					historyOpen={historyOpen}
-					onHistoryOpenChange={onHistoryOpenChange}
-					commentsOpen={commentsOpen}
-					onCommentsOpenChange={onCommentsOpenChange}
-					viewingRevision={viewingRevision}
-					onViewingRevisionChange={onViewingRevisionChange}
-				/>
-			) : null}
+			{/* Always mounted: warm tabs' editors must survive a loading or failed open. */}
+			<ReadyDocument
+				isSingleFile={isSingleFile}
+				hasWorkspaceSidecar={hasWorkspaceSidecar}
+				currentPath={status === "ready" ? currentPath : null}
+				notionDatabaseRefreshToken={notionDatabaseRefreshToken}
+				onScrollContainerChange={onScrollContainerChange}
+				historyOpen={historyOpen}
+				onHistoryOpenChange={onHistoryOpenChange}
+				commentsOpen={commentsOpen}
+				onCommentsOpenChange={onCommentsOpenChange}
+				viewingRevision={viewingRevision}
+				onViewingRevisionChange={onViewingRevisionChange}
+			/>
 		</>
 	);
 }
 
-// Isolates the live-content subscription so per-keystroke content updates
-// re-render only the document view, not the whole App shell.
+/**
+ * The document area: the active note plus the warm tabs (the last few notes,
+ * editors kept mounted and hidden — see `tabs/mountedDocs.ts`). Each note is
+ * keyed by path, so switching tabs only flips which one is visible.
+ */
 function ReadyDocument({
 	isSingleFile,
 	hasWorkspaceSidecar,
@@ -416,7 +426,8 @@ function ReadyDocument({
 }: {
 	isSingleFile: boolean;
 	hasWorkspaceSidecar: boolean;
-	currentPath: string;
+	/** The note to show; null while an open is loading or failed (all hidden). */
+	currentPath: string | null;
 	notionDatabaseRefreshToken: number;
 	onScrollContainerChange: (el: HTMLDivElement | null) => void;
 	historyOpen: boolean;
@@ -426,31 +437,44 @@ function ReadyDocument({
 	viewingRevision: HistoryRevision | null;
 	onViewingRevisionChange: (revision: HistoryRevision | null) => void;
 }) {
-	const content = useStoreValue(viewerStore, (viewer) => viewer.content);
+	const mounted = useStoreValue(mountedDocsStore);
+	const paths =
+		currentPath && !mounted.paths.includes(currentPath)
+			? [currentPath, ...mounted.paths]
+			: mounted.paths;
+	// Stable DOM order (by first mount) so a switch never reorders keyed nodes.
+	const orderRef = useRef<string[]>([]);
+	orderRef.current = [
+		...orderRef.current.filter((p) => paths.includes(p)),
+		...paths.filter((p) => !orderRef.current.includes(p)),
+	];
 
-	// Only one right-edge panel is ever open at a time (R21), and every such
-	// panel is a fixed overlay (SidePanel, w-80) -- without this offset it
-	// covers the document's centered column instead of the document yielding
-	// the space. Padding the pane by the panel width shifts the centered
-	// content left so it stays fully visible while a panel is open.
-	const rightPanelOpen = historyOpen || commentsOpen;
+	// Going back to the full list (this unmounts) frees every warm editor.
+	useEffect(() => () => unmountAll(), []);
 
-	// The history panel, the comments panel, and any revision the former is
-	// showing a diff for all belong to the document they were opened for --
-	// close/clear them rather than let them leak onto whatever note this
-	// component next renders for (R27's per-document scoping precedent). The
-	// review/conflict pill lives in the title bar (Toolbar) now and resets
-	// itself the same way, keyed off its own currentPath subscription.
+	useParkedDocWatchers(mounted.paths, currentPath);
+
+	const rightPanelOpen = currentPath !== null && (historyOpen || commentsOpen);
+
+	// History panel and revision diff belong to the note they were opened for;
+	// the comments panel is per note and comes back with its tab.
+	const currentPathRef = useRef(currentPath);
+	currentPathRef.current = currentPath;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: currentPath is the reset signal, not read in the body.
 	useEffect(() => {
 		onHistoryOpenChange(false);
-		onCommentsOpenChange(false);
 		onViewingRevisionChange(null);
+		if (currentPath) onCommentsOpenChange(commentsOpenFor(currentPath));
 	}, [currentPath]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: records the flag for the note it belongs to (read via ref).
+	useEffect(() => {
+		const path = currentPathRef.current;
+		if (path) rememberCommentsOpen(path, commentsOpen);
+	}, [commentsOpen]);
 
 	return (
 		<div
-			className="flex h-full min-h-0 flex-col transition-[padding] duration-300 ease-snappy motion-reduce:transition-none"
+			className="relative flex h-full min-h-0 flex-col transition-[padding] duration-300 ease-snappy motion-reduce:transition-none"
 			style={
 				rightPanelOpen
 					? ({
@@ -463,41 +487,164 @@ function ReadyDocument({
 					: undefined
 			}
 		>
-			{viewingRevision ? (
-				<RevisionInlineDiffView
+			{currentPath && viewingRevision ? (
+				<RevisionDiff
 					path={currentPath}
 					revision={viewingRevision}
-					currentContent={content}
-					onReadRevisionContent={(revisionId) =>
-						desktopApi.readRevisionContent(currentPath, revisionId)
-					}
 					onBack={() => onViewingRevisionChange(null)}
 				/>
-			) : (
-				<DocumentViewer
+			) : null}
+			{orderRef.current.map((path) => {
+				const visible = path === currentPath && !viewingRevision;
+				return (
+					<WarmDocument
+						key={path}
+						path={path}
+						active={path === currentPath}
+						visible={visible}
+						isSingleFile={isSingleFile}
+						hasWorkspaceSidecar={hasWorkspaceSidecar}
+						notionDatabaseRefreshToken={notionDatabaseRefreshToken}
+						onScrollContainerChange={onScrollContainerChange}
+						commentsOpen={commentsOpen}
+						onCommentsOpenChange={onCommentsOpenChange}
+					/>
+				);
+			})}
+			{currentPath ? (
+				<RevisionHistoryPanel
+					open={historyOpen}
+					onOpenChange={(open) => {
+						onHistoryOpenChange(open);
+						// Nothing left to browse the diff from once the panel closes.
+						if (!open) onViewingRevisionChange(null);
+					}}
 					path={currentPath}
-					content={content}
-					notionDatabaseRefreshToken={notionDatabaseRefreshToken}
-					onScrollContainerChange={onScrollContainerChange}
-					commentsOpen={commentsOpen}
-					onCommentsOpenChange={onCommentsOpenChange}
-					isSingleFile={isSingleFile}
-					hasWorkspaceSidecar={hasWorkspaceSidecar}
+					selectedRevisionId={viewingRevision?.id ?? null}
+					onSelectRevision={onViewingRevisionChange}
 				/>
-			)}
-			<RevisionHistoryPanel
-				open={historyOpen}
-				onOpenChange={(open) => {
-					onHistoryOpenChange(open);
-					// Nothing left to browse the diff from once the panel closes.
-					if (!open) onViewingRevisionChange(null);
-				}}
-				path={currentPath}
-				selectedRevisionId={viewingRevision?.id ?? null}
-				onSelectRevision={onViewingRevisionChange}
+			) : null}
+		</div>
+	);
+}
+
+function RevisionDiff({
+	path,
+	revision,
+	onBack,
+}: {
+	path: string;
+	revision: HistoryRevision;
+	onBack: () => void;
+}) {
+	const content = useStoreValue(viewerStore, (viewer) => viewer.content);
+	return (
+		<RevisionInlineDiffView
+			path={path}
+			revision={revision}
+			currentContent={content}
+			onReadRevisionContent={(revisionId) =>
+				desktopApi.readRevisionContent(path, revisionId)
+			}
+			onBack={onBack}
+		/>
+	);
+}
+
+/**
+ * One note's editor. The active note reads the live viewer content (per
+ * keystroke, isolated here so the App shell does not re-render); a hidden one
+ * holds its parked text, so its editor is never reset by the switch.
+ */
+function WarmDocument({
+	path,
+	active,
+	visible,
+	isSingleFile,
+	hasWorkspaceSidecar,
+	notionDatabaseRefreshToken,
+	onScrollContainerChange,
+	commentsOpen,
+	onCommentsOpenChange,
+}: {
+	path: string;
+	active: boolean;
+	visible: boolean;
+	isSingleFile: boolean;
+	hasWorkspaceSidecar: boolean;
+	notionDatabaseRefreshToken: number;
+	onScrollContainerChange: (el: HTMLDivElement | null) => void;
+	commentsOpen: boolean;
+	onCommentsOpenChange: (open: boolean) => void;
+}) {
+	const liveContent = useStoreValue(viewerStore, (viewer) =>
+		viewer.currentPath === path ? viewer.content : null,
+	);
+	const parkedContent = useStoreValue(
+		mountedDocsStore,
+		(state) => state.parked[path]?.content ?? null,
+	);
+	const content = active ? liveContent : (parkedContent ?? liveContent);
+	if (content === null) return null;
+	return (
+		<div
+			data-warm-document={visible ? "visible" : "hidden"}
+			className={
+				visible
+					? "flex min-h-0 flex-1 flex-col"
+					: // Hidden but laid out: scroll position and editor state survive;
+						// inert keeps focus, clicks and shortcuts away from it.
+						"invisible absolute inset-0 flex min-h-0 flex-col [content-visibility:hidden]"
+			}
+			inert={!visible}
+			aria-hidden={!visible}
+		>
+			<DocumentViewer
+				path={path}
+				content={content}
+				active={active && visible}
+				notionDatabaseRefreshToken={notionDatabaseRefreshToken}
+				onScrollContainerChange={onScrollContainerChange}
+				commentsOpen={commentsOpen}
+				onCommentsOpenChange={onCommentsOpenChange}
+				isSingleFile={isSingleFile}
+				hasWorkspaceSidecar={hasWorkspaceSidecar}
 			/>
 		</div>
 	);
+}
+
+/** A hidden warm tab still follows disk: an agent's edit lands in its editor at once. */
+function useParkedDocWatchers(paths: string[], currentPath: string | null) {
+	const key = paths.filter((p) => p !== currentPath).join("\n");
+	useEffect(() => {
+		if (!key) return;
+		const parked = key.split("\n");
+		let disposed = false;
+		const unwatchers: Array<() => void> = [];
+		for (const path of parked) {
+			void desktopApi
+				.watchPath(path, { recursive: false }, (changed) => {
+					if (disposed || !changed.includes(path)) return;
+					if (getPendingRenameTarget(path)) return;
+					void desktopApi
+						.readFileText(path)
+						.then((disk) => {
+							if (!disposed) handleExternalFileChange(path, disk);
+						})
+						.catch(() => undefined);
+				})
+				.then((unwatch) => {
+					if (disposed) unwatch();
+					else unwatchers.push(unwatch);
+				})
+				.catch(() => undefined);
+		}
+		return () => {
+			disposed = true;
+			for (const unwatch of unwatchers) unwatch();
+		};
+	}, [key]);
 }
 
 /** Module-level so the table/board receive one stable `onOpenDocument`. */

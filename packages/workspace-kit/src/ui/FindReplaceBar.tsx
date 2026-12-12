@@ -29,6 +29,7 @@ import {
 	scrollEditorMatchIntoView,
 	type TextMatch,
 } from "./findReplace";
+import { editorIsHidden } from "./hiddenHost";
 import { getMultiSelectionRanges } from "./MultiSelectionExtension";
 
 type FrontMatterSearch = {
@@ -202,6 +203,7 @@ export function FindReplaceBar({
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (!open) return;
+			if (editorIsHidden(editor)) return;
 			if (event.key === "Escape") {
 				event.preventDefault();
 				onOpenChange(false);

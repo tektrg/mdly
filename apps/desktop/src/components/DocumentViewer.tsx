@@ -60,10 +60,14 @@ import {
 	viewerStore,
 	workspaceStore,
 } from "../store/state";
+import { rememberSelection, takeSelection } from "../tabs/mountedDocs";
+import { takeOpenIntent } from "../tabs/openIntent";
 import { AgentHookBar, useAgentHookState } from "./AgentHookBar";
 import { NotionDatabaseViewer } from "./NotionDatabaseViewer";
 import { SuggestionReviewBar } from "./SuggestionReviewBar";
 import { WritingDot } from "./WritingDot";
+
+const NO_EXTERNAL_CHANGE: ExternalChange = { kind: "none" };
 
 const HMR_REV = (() => {
 	if (!import.meta.hot) return 0;
@@ -81,7 +85,14 @@ export function DocumentViewer({
 	onCommentsOpenChange,
 	isSingleFile = false,
 	hasWorkspaceSidecar = !isSingleFile,
+	active = true,
 }: {
+	/**
+	 * False for a background tab's warm editor: mounted (cursor, scroll, undo
+	 * kept) but hidden; it must not claim the scroll container, the draft
+	 * flush, the open-document slot, focus or any shortcut.
+	 */
+	active?: boolean;
 	path: string;
 	content: string;
 	notionDatabaseRefreshToken?: number;
@@ -105,7 +116,7 @@ export function DocumentViewer({
 			<HtmlDocumentViewer
 				key={`${path}:${content}`}
 				path={path}
-				onScrollContainerChange={onScrollContainerChange}
+				onScrollContainerChange={active ? onScrollContainerChange : undefined}
 			/>
 		);
 	}
@@ -118,7 +129,7 @@ export function DocumentViewer({
 				path={path}
 				metadata={notionDatabase}
 				refreshToken={notionDatabaseRefreshToken}
-				onScrollContainerChange={onScrollContainerChange}
+				onScrollContainerChange={active ? onScrollContainerChange : undefined}
 			/>
 		);
 	}
@@ -132,6 +143,7 @@ export function DocumentViewer({
 			commentsOpen={commentsOpen}
 			onCommentsOpenChange={onCommentsOpenChange}
 			hasWorkspaceSidecar={hasWorkspaceSidecar}
+			active={active}
 		/>
 	);
 }
@@ -175,7 +187,9 @@ function MarkdownEditor({
 	commentsOpen,
 	onCommentsOpenChange,
 	hasWorkspaceSidecar,
+	active,
 }: {
+	active: boolean;
 	path: string;
 	initialMarkdown: string;
 	onScrollContainerChange?: (el: HTMLDivElement | null) => void;
@@ -238,6 +252,12 @@ function MarkdownEditor({
 		],
 		[path, workspace.workspacePath],
 	);
+	// ⌘-click on a web link opens the browser; drop the new-tab intent the
+	// gesture recorded so it cannot leak into the next note open.
+	const openExternalLink = useCallback((href: string) => {
+		takeOpenIntent();
+		return desktopApi.openExternalUrl(href);
+	}, []);
 	const handlePaste = useCallback<NonNullable<EditorViewProps["onPaste"]>>(
 		(editor, event) => handleImagePaste({ editor, event }),
 		[],
@@ -373,21 +393,22 @@ function MarkdownEditor({
 	// on unmount: with no editor mounted there is no open document, and a stale
 	// value would silently aim an agent's write at a note the user has closed.
 	useEffect(() => {
+		if (!active) return;
 		void desktopApi.setOpenDocumentPath(path);
 		return () => {
 			void desktopApi.setOpenDocumentPath(null);
 		};
-	}, [path]);
+	}, [path, active]);
 	const commentFocusRequest = useStoreValue(commentFocusRequestStore);
 	const focusThreadRequest = useMemo(
 		() =>
-			commentFocusRequest && commentFocusRequest.path === path
+			active && commentFocusRequest && commentFocusRequest.path === path
 				? {
 						threadId: commentFocusRequest.threadId,
 						nonce: commentFocusRequest.nonce,
 					}
 				: null,
-		[commentFocusRequest, path],
+		[active, commentFocusRequest, path],
 	);
 	const commentOptions = useMemo<CommentOptions | undefined>(() => {
 		if (!hasWorkspaceSidecar || !commentIdentity) return undefined;
@@ -419,8 +440,10 @@ function MarkdownEditor({
 			onReopen: (threadId) => desktopApi.reopenCommentThread(path, threadId),
 			onDelete: (threadId) => desktopApi.deleteCommentThread(path, threadId),
 			refreshSignal: commentRefreshSignal,
-			panelOpen: commentsOpen,
-			onPanelOpenChange: onCommentsOpenChange,
+			// A hidden editor's panel stays shut; its own open state is kept
+			// per note by the host and comes back with the tab.
+			panelOpen: active && commentsOpen,
+			onPanelOpenChange: active ? onCommentsOpenChange : undefined,
 			focusThreadRequest,
 		};
 	}, [
@@ -431,6 +454,7 @@ function MarkdownEditor({
 		commentRefreshSignal,
 		commentsOpen,
 		onCommentsOpenChange,
+		active,
 	]);
 
 	// Standalone files too: their stream lives in app data (watch scope "file").
@@ -476,10 +500,13 @@ function MarkdownEditor({
 	// Activated when the user clicks "Review external change" in the toolbar
 	// (instead of popping up the raw Markdown modal). If inline review is
 	// already open and a newer external edit arrives, refresh it in place.
-	const externalChange = useStoreValue(
+	// The viewer store describes the ACTIVE note only. A hidden editor sees
+	// "no change"; its parked change arrives (and fades in) once it is shown.
+	const viewerExternalChange = useStoreValue(
 		viewerStore,
 		(viewer) => viewer.externalChange,
 	);
+	const externalChange = active ? viewerExternalChange : NO_EXTERNAL_CHANGE;
 	const inlineReviewRequest = useStoreValue(externalChangeInlineRequestStore);
 	const fieldSettings = useStoreValue(
 		fieldSettingsStore,
@@ -514,7 +541,7 @@ function MarkdownEditor({
 	// 1. Handle explicit clicks on "Review external change" in the toolbar
 	//    (works for BOTH live externalChange and 24h history-backed revisions).
 	useEffect(() => {
-		if (!liveEditor || !inlineReviewRequest) return;
+		if (!active || !liveEditor || !inlineReviewRequest) return;
 		if (inlineReviewRequest.path !== path) return;
 		if (inlineReviewRequest.seq === lastHandledSeqRef.current) return;
 		lastHandledSeqRef.current = inlineReviewRequest.seq;
@@ -578,12 +605,13 @@ function MarkdownEditor({
 		externalChange,
 		initialMarkdown,
 		scrollSuggestionIntoView,
+		active,
 	]);
 
 	// 2. Keep live externalChange in sync if inline review is already open and
 	//    a newer external edit arrives, or clear when a live externalChange resets.
 	useEffect(() => {
-		if (!liveEditor) return;
+		if (!active || !liveEditor) return;
 		if (externalChange.kind !== "applied") {
 			if (lastAppliedExternalRef.current !== null) {
 				lastAppliedExternalRef.current = null;
@@ -613,7 +641,13 @@ function MarkdownEditor({
 		setExternalFrontMatterChanged(frontMatterChanged);
 		liveEditor.commands.setAppliedSuggestions("external", changes);
 		scrollSuggestionIntoView(liveEditor, changes[0]?.id);
-	}, [liveEditor, externalChange, initialMarkdown, scrollSuggestionIntoView]);
+	}, [
+		active,
+		liveEditor,
+		externalChange,
+		initialMarkdown,
+		scrollSuggestionIntoView,
+	]);
 	// 3. Every applied external edit briefly fades in its new/changed ranges
 	//    (unless the inline review is open: it already highlights them).
 	const lastFreshExternalRef = useRef<ExternalChange | null>(null);
@@ -625,7 +659,7 @@ function MarkdownEditor({
 		[],
 	);
 	useEffect(() => {
-		if (!liveEditor || externalChange.kind !== "applied") return;
+		if (!active || !liveEditor || externalChange.kind !== "applied") return;
 		if (lastFreshExternalRef.current === externalChange) return;
 		lastFreshExternalRef.current = externalChange;
 		if (inlineReviewActiveRef.current) return;
@@ -648,7 +682,7 @@ function MarkdownEditor({
 			freshTimerRef.current = null;
 			if (!liveEditor.isDestroyed) clearFreshContent(liveEditor.view, seq);
 		}, FRESH_CONTENT_MS);
-	}, [liveEditor, externalChange, initialMarkdown]);
+	}, [active, liveEditor, externalChange, initialMarkdown]);
 	// Publish whether external review is showing (any external suggestion in
 	// the editor), so the toolbar chip toggles it. Keep/Undo all clear it too.
 	useEffect(() => {
@@ -674,6 +708,55 @@ function MarkdownEditor({
 	const dismissExternalReview = useCallback(() => {
 		closeExternalInlineReview(path);
 	}, [path]);
+	// Warm tab shown again: give it the keyboard back (selection is intact),
+	// unless something else (a dialog, the palette, an input) holds focus.
+	const wasActiveRef = useRef(active);
+	useEffect(() => {
+		const becameActive = active && !wasActiveRef.current;
+		wasActiveRef.current = active;
+		if (!becameActive || !liveEditor || liveEditor.isDestroyed) return;
+		const focused = document.activeElement;
+		if (
+			focused &&
+			focused !== document.body &&
+			!liveEditor.view.dom.contains(focused)
+		)
+			return;
+		liveEditor.view.focus();
+	}, [active, liveEditor]);
+	// An editor that falls out of the warm set keeps its selection on file;
+	// it comes back when the note is opened again.
+	useEffect(() => {
+		if (!liveEditor) return;
+		const saved = takeSelection(path);
+		if (saved) {
+			const size = liveEditor.state.doc.content.size;
+			if (saved.anchor <= size && saved.head <= size) {
+				try {
+					liveEditor.commands.setTextSelection({
+						from: saved.anchor,
+						to: saved.head,
+					});
+				} catch {
+					// Positions no longer valid for this text: keep the default.
+				}
+			}
+		}
+		// Tracked live: on unmount the editor may already be destroyed.
+		let last = {
+			anchor: liveEditor.state.selection.anchor,
+			head: liveEditor.state.selection.head,
+		};
+		const track = () => {
+			const { anchor, head } = liveEditor.state.selection;
+			last = { anchor, head };
+		};
+		liveEditor.on("selectionUpdate", track);
+		return () => {
+			liveEditor.off("selectionUpdate", track);
+			rememberSelection(path, last);
+		};
+	}, [liveEditor, path]);
 	const getCurrentMarkdown = useCallback(() => {
 		const viewer = viewerStore.get();
 		return viewer.currentPath === path ? viewer.content : initialMarkdown;
@@ -681,19 +764,23 @@ function MarkdownEditor({
 
 	return (
 		<>
-			<SuggestionReviewBar
-				editor={liveEditor}
-				onDismissExternal={dismissExternalReview}
-				frontMatterChanged={externalFrontMatterChanged}
-			/>
-			<AgentHookBar
-				path={path}
-				getMarkdown={getCurrentMarkdown}
-				watchers={agentHook.watchers}
-				agent={agentHook.agent ?? null}
-				pendingComments={agentHook.pendingComments ?? 0}
-				sidePanelOpen={commentsOpen}
-			/>
+			{active ? (
+				<>
+					<SuggestionReviewBar
+						editor={liveEditor}
+						onDismissExternal={dismissExternalReview}
+						frontMatterChanged={externalFrontMatterChanged}
+					/>
+					<AgentHookBar
+						path={path}
+						getMarkdown={getCurrentMarkdown}
+						watchers={agentHook.watchers}
+						agent={agentHook.agent ?? null}
+						pendingComments={agentHook.pendingComments ?? 0}
+						sidePanelOpen={commentsOpen}
+					/>
+				</>
+			) : null}
 			<EditorView
 				path={path}
 				propertyOptions={propertyOptions}
@@ -703,12 +790,14 @@ function MarkdownEditor({
 				onPaste={handlePaste}
 				onDrop={handleDrop}
 				onInsertImage={handleInsertImage}
-				registerDraftFlush={registerEditorDraftFlush}
+				// Only the visible editor answers flushEditorDraft(): with warm
+				// tabs several editors are mounted, the store reads one draft.
+				registerDraftFlush={active ? registerEditorDraftFlush : undefined}
 				onLocalChange={updateEditorContent}
 				onSave={savePathContent}
 				onIdleOrForcedCut={handleIdleOrForcedCut}
-				onScrollContainerChange={onScrollContainerChange}
-				onOpenExternalLink={desktopApi.openExternalUrl}
+				onScrollContainerChange={active ? onScrollContainerChange : undefined}
+				onOpenExternalLink={openExternalLink}
 				onOpenNotionMentionLink={openNotionMentionLink}
 				onOpenWikiLink={openWikiLink}
 				onMessage={showEditorMessage}

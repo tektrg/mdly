@@ -752,6 +752,11 @@
 	text-decoration: underline;
 }
 
+[data-hubble-editor] .ProseMirror span[data-link="true"] {
+	/* A clean click follows the link (⌘ = new tab). */
+	cursor: pointer;
+}
+
 [data-hubble-editor] .ProseMirror.mod-held span[data-link="true"] {
 	cursor: pointer;
 }
