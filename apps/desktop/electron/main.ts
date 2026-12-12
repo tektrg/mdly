@@ -1033,11 +1033,15 @@ function handleAppleScriptCommand(json: string) {
 
 function startAppleScriptBridge() {
 	if (process.platform !== "darwin") return;
-	const file = app.isPackaged
-		? path.join(process.resourcesPath, "applescript-bridge.node")
-		: path.join(__dirname, "../../native/build/applescript_bridge.node");
-	if (!fsSync.existsSync(file)) {
-		console.warn("AppleScript bridge not built; scripting is off:", file);
+	// Packaged: Contents/Resources. Dev (the .dev-electron wrapper counts as
+	// "packaged" to Electron, so test both): the build output in the repo.
+	const candidates = [
+		path.join(process.resourcesPath, "applescript-bridge.node"),
+		path.join(__dirname, "../../native/build/applescript_bridge.node"),
+	];
+	const file = candidates.find((candidate) => fsSync.existsSync(candidate));
+	if (!file) {
+		console.warn("AppleScript bridge not built; scripting is off");
 		return;
 	}
 	try {
@@ -1519,6 +1523,21 @@ function buildMenu() {
 				{ role: "copy" },
 				{ role: "paste" },
 				{ role: "selectAll" },
+				{ type: "separator" },
+				{
+					// The renderer owns ⌥⌘M (so it can skip other text fields);
+					// the menu only shows it. Never ⌘M -- that is Minimize.
+					id: "add-comment",
+					label: "Add Comment",
+					accelerator: "CmdOrCtrl+Alt+M",
+					registerAccelerator: false,
+					click: (_item, win) =>
+						(win instanceof BrowserWindow ? win : mainWindow)?.webContents
+							.executeJavaScript(
+								'window.dispatchEvent(new CustomEvent("mdly:add-comment"))',
+							)
+							.catch(() => {}),
+				},
 			],
 		},
 		{
