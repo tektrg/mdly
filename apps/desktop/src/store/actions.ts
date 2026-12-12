@@ -396,6 +396,9 @@ export async function restorePersistedWorkspace() {
 	await Promise.all([
 		refreshFiles(workspacePath),
 		loadPinnedNotes(workspacePath),
+		// Launch reopens the last workspace without `openWorkspace`, so tabs
+		// must attach here too (they stayed off after every relaunch).
+		attachTabs(workspacePath),
 	]);
 }
 

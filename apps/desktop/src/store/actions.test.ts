@@ -567,6 +567,22 @@ describe("desktop sidebar discovery preferences", () => {
 			includeIgnoredWorkspaceFiles: false,
 		});
 	});
+
+	it("turns tabs on for the workspace reopened at launch", async () => {
+		const api = createDesktopApi();
+		const { restorePersistedWorkspace } = await loadStoreActions(api, {
+			workspace: {
+				workspacePath: "/ws-launch",
+				recentWorkspaces: ["/ws-launch"],
+				lastOpenedPaths: {},
+				sortMode: "recent",
+			},
+		});
+		const { tabsEnabledStore } = await import("../tabs/tabStore");
+		expect(tabsEnabledStore.get()).toBe(false);
+		await restorePersistedWorkspace();
+		expect(tabsEnabledStore.get()).toBe(true);
+	});
 });
 
 describe("desktop renameMarkdownFile", () => {
