@@ -27,13 +27,17 @@ import {
 import { PeekListDivider } from "../documentTable/PeekListDivider";
 import { PEEK_LIST_DEFAULT_WIDTH } from "../documentTable/peekListWidth";
 import {
+	AnchoredPropertyMenu,
+	type MenuAnchor,
 	PropertyMenu,
 	PropertyMenuItem,
 	PropertyMenuLabel,
+	pointerAnchor,
 } from "../documentTable/properties/PropertyMenu";
 import { useNavContainerWidth } from "../documentTable/useNavContainerWidth";
 import { PEEK_DOCUMENT_MIN_WIDTH } from "../lib/navLayout";
 import { loadPath } from "../store/actions";
+import { openInNewTab } from "../tabs/tabActions";
 import { PluginBoard } from "./PluginBoard";
 import {
 	type PluginDocumentPaneProps,
@@ -417,6 +421,29 @@ function ScreenLevel({
 		[level, screen.open, drillInto, openPath],
 	);
 
+	// Tabs: ⌘-click (⌘⇧ = focused) and the row menu open a row's note in a new tab.
+	const [rowTabMenu, setRowTabMenu] = useState<{
+		path: string;
+		anchor: MenuAnchor;
+	} | null>(null);
+	const rowAt = (target: EventTarget | null) => {
+		const id = (target as HTMLElement | null)
+			?.closest?.("[data-row-id]")
+			?.getAttribute("data-row-id");
+		const row = id ? table?.rows.find((r) => r.id === id) : undefined;
+		return row && typeof row.path === "string" ? { path: row.path } : null;
+	};
+	const openRowInNewTab = useCallback(async (path: string, focus: boolean) => {
+		try {
+			const result = await desktopApi.openPluginPath(path);
+			if (result.opened === "editor") openInNewTab(result.path, focus);
+			else if (result.opened === "none")
+				toast.error("That file is no longer there");
+		} catch {
+			toast.error("Could not open the file");
+		}
+	}, []);
+
 	const activateChild = useCallback(
 		(row: PluginScreenRow) => {
 			const path = childFilePath(row);
@@ -770,8 +797,52 @@ function ScreenLevel({
 								? { inlineSize: clamped, flex: "none" }
 								: { flex: "1 1 0%" }
 						}
+						onClickCapture={(event) => {
+							if (!event.metaKey || event.altKey) return;
+							const row = rowAt(event.target);
+							if (!row) return;
+							event.stopPropagation();
+							void openRowInNewTab(row.path, event.shiftKey);
+						}}
+						onContextMenu={(event) => {
+							const row = rowAt(event.target);
+							if (!row) return;
+							event.preventDefault();
+							setRowTabMenu({
+								path: row.path,
+								anchor: pointerAnchor(event.clientX, event.clientY),
+							});
+						}}
 					>
 						{listPane}
+						<AnchoredPropertyMenu
+							anchor={rowTabMenu?.anchor ?? null}
+							open={rowTabMenu !== null}
+							label="Row actions"
+							align="start"
+							onClose={() => setRowTabMenu(null)}
+						>
+							{rowTabMenu ? (
+								<>
+									<PropertyMenuItem
+										onClick={() =>
+											void openPath({
+												id: "",
+												path: rowTabMenu.path,
+											} as PluginScreenRow)
+										}
+									>
+										Open
+									</PropertyMenuItem>
+									<PropertyMenuItem
+										onClick={() => void openRowInNewTab(rowTabMenu.path, false)}
+										hint="⌘-click"
+									>
+										Open in New Tab
+									</PropertyMenuItem>
+								</>
+							) : null}
+						</AnchoredPropertyMenu>
 					</div>
 					{plan.kind === "editor" && previewRow ? (
 						<>
