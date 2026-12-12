@@ -96,7 +96,7 @@ describe("Slice 4 Plug A end-to-end", () => {
 		expect(res.status).toBe(401);
 	});
 
-	it("publishes all eleven tools (seven comment + two saved-view + two diagram) with their safety annotations intact", async () => {
+	it("publishes every agent tool (comments, views, diagrams, theme, tabs, plugin authoring) with their safety annotations intact", async () => {
 		const { body } = await rpc("tools/list", {});
 		const tools = (body as { result: { tools: { name: string }[] } }).result
 			.tools;
@@ -113,6 +113,8 @@ describe("Slice 4 Plug A end-to-end", () => {
 				"list_threads",
 				"list_views",
 				"open_in_tab",
+				"plugin_guide",
+				"check_plugin",
 				"read_thread",
 				"propose_edit",
 				"reopen",

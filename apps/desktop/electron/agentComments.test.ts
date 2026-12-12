@@ -638,6 +638,7 @@ describe("AGENT_TOOL_DESCRIPTORS annotations", () => {
 				"list_tabs",
 				"list_threads",
 				"list_views",
+				"plugin_guide",
 				"read_thread",
 				"validateDiagram",
 				"watch_events",

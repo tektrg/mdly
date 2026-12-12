@@ -94,7 +94,11 @@ export const PLUGIN_GUIDE_TOOL: AgentTool = {
 	description:
 		"Best practices for writing a theindie plugin (mdly / File Views): manifest, argv/no shell, node launcher, stdin/stdout JSON, fast small lists (<300 ms warm, <500 KB), caching, permissions, consent, actions, tools, settings, icons, dev install. Read before building or changing a plugin; then call check_plugin.",
 	inputSchema: { type: "object", properties: {}, additionalProperties: false },
-	annotations: { readOnlyHint: true },
+	// The text is a file read from disk (env override, bundle, or any ancestor
+	// IndieLibKit checkout), so it is flagged like every other read tool. It is
+	// not wrapped in an untrusted block: it is first-party guidance, and the
+	// block's "written by workspace users" note would be wrong.
+	annotations: { readOnlyHint: true, untrustedContentHint: true },
 	execute: async () => {
 		const guide = readPluginGuide();
 		if (!guide) {
