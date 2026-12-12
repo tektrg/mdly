@@ -70,7 +70,8 @@ export function TabStrip() {
 		savedIds: ids,
 		onReorder: moveTab,
 	});
-	const visible = enabled && tabs.length > 1;
+	// Always shown once a note is open (owner 2026-12-12): one tab is still a tab, so tabs are discoverable.
+	const visible = enabled && tabs.length > 0;
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: tab count changes the scroll width without resizing the strip, so it re-measures.
 	useLayoutEffect(() => {
