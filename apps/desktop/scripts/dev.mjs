@@ -19,7 +19,8 @@ const devExecPath = path.join(devAppPath, "Contents", "MacOS", devAppName);
 const markerPath = path.join(devAppDir, "metadata.json");
 const fixturePath = path.join(appDir, "fixtures", "playground");
 const playgroundPath = path.join(devAppDir, "playground");
-const wrapperVersion = 2;
+// 3: AppleScript dictionary (mdly.sdef) in the dev bundle.
+const wrapperVersion = 3;
 const currentPlaygroundHtmlMarkers = ["bg-card", "text-foreground"];
 const stalePlaygroundHtmlMarkers = ["./vendor/", "px-6"];
 const uiDistReadyFiles = [
@@ -141,6 +142,22 @@ async function patchMainBundle() {
 	setPlistValue(plistPath, "CFBundleDisplayName", devAppName);
 	setPlistValue(plistPath, "CFBundleExecutable", devAppName);
 	setPlistValue(plistPath, "CFBundleIconFile", "mdly-dev.icns");
+	// AppleScript (tabs): the dictionary must be in the launched bundle.
+	await fs.copyFile(
+		path.join(appDir, "native", "applescript-bridge", "mdly.sdef"),
+		path.join(resourcesDir, "mdly.sdef"),
+	);
+	setPlistValue(plistPath, "OSAScriptingDefinition", "mdly.sdef");
+	spawnSync("/usr/libexec/PlistBuddy", [
+		"-c",
+		"Delete :NSAppleScriptEnabled",
+		plistPath,
+	]);
+	run("/usr/libexec/PlistBuddy", [
+		"-c",
+		"Add :NSAppleScriptEnabled bool true",
+		plistPath,
+	]);
 
 	// Embed a shim app so Electron loads our dev main.js when launched via
 	// 'open -n -a App.app'. Without this, macOS injects -psn_XXXXXX before

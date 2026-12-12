@@ -14,9 +14,9 @@
 	"type": "module",
 	"main": "./out/main/main.js",
 	"scripts": {
-		"dev": "node scripts/dev.mjs",
-		"dev:debug": "HUBBLE_DESKTOP_ENABLE_CDP=1 node scripts/dev.mjs",
-		"build": "node scripts/build-writing-helper.mjs && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit && electron-vite build && node scripts/check-bundled-deps.mjs",
+		"dev": "node scripts/build-applescript-bridge.mjs && node scripts/dev.mjs",
+		"dev:debug": "node scripts/build-applescript-bridge.mjs && HUBBLE_DESKTOP_ENABLE_CDP=1 node scripts/dev.mjs",
+		"build": "node scripts/build-writing-helper.mjs && node scripts/build-applescript-bridge.mjs && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit && electron-vite build && node scripts/check-bundled-deps.mjs",
 		"typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit",
 		"bundle": "pnpm build && node scripts/bundle-cli.mjs && node scripts/stage-first-party-plugins.mjs && electron-builder --mac --arm64",
 		"bundle:publish": "pnpm build && node scripts/bundle-cli.mjs && node scripts/stage-first-party-plugins.mjs && electron-builder --mac --arm64 --publish always",
@@ -125,7 +125,11 @@
 					]
 				}
 			],
-			"category": "public.app-category.productivity"
+			"category": "public.app-category.productivity",
+			"extendInfo": {
+				"NSAppleScriptEnabled": true,
+				"OSAScriptingDefinition": "mdly.sdef"
+			}
 		},
 		"fileAssociations": [
 			{
@@ -147,6 +151,14 @@
 				"filter": [
 					"**/*"
 				]
+			},
+			{
+				"from": "native/build/applescript_bridge.node",
+				"to": "applescript-bridge.node"
+			},
+			{
+				"from": "native/applescript-bridge/mdly.sdef",
+				"to": "mdly.sdef"
 			},
 			{
 				"from": ".plugin-bundle",
