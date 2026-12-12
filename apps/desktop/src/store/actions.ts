@@ -32,6 +32,16 @@ import type {
 	ThemePreference,
 } from "../lib/theme";
 import { closePluginScreen } from "../plugins/pluginScreenStore";
+import { takeOpenIntent } from "../tabs/openIntent";
+import { newTabId } from "../tabs/tabModel";
+import {
+	attachTabs,
+	dispatchTab,
+	rememberTabScroll,
+	renameTabScroll,
+	restoreTabScroll,
+	tabsEnabled,
+} from "../tabs/tabStore";
 import { closeDocumentToTable } from "./closeDocument";
 import {
 	clearDocNavigationHistory,
@@ -170,6 +180,12 @@ function handleFileError(err: unknown) {
 	const message = errorMessage(err);
 	refreshFilesAfterMissingPath(message);
 	return message;
+}
+
+/** A renamed/moved note (or folder) keeps its tab and scroll position. */
+function tabsFollowRename(from: string, to: string, isFolder: boolean) {
+	dispatchTab({ type: "renamePath", from, to, isFolder });
+	if (!isFolder) renameTabScroll(from, to);
 }
 
 function pathStartsWithFolder(filePath: string, folderPath: string): boolean {
@@ -480,6 +496,7 @@ export async function createFolderAndOpenWorkspace() {
 export async function openSingleFile(path: string): Promise<void> {
 	uiStore.set((state) => ({ ...state, singleFileWindow: true }));
 	workspaceStore.set(() => getEmptyWorkspaceState());
+	void attachTabs(null);
 	await loadPath(path);
 }
 
@@ -522,7 +539,11 @@ export async function openWorkspace(path?: string): Promise<boolean> {
 		};
 	});
 	switcherOpenStore.set(false);
-	await Promise.all([refreshFiles(nextPath), loadPinnedNotes(nextPath)]);
+	await Promise.all([
+		refreshFiles(nextPath),
+		loadPinnedNotes(nextPath),
+		attachTabs(nextPath),
+	]);
 	return true;
 }
 
@@ -711,6 +732,7 @@ export async function renameMarkdownFile(path: string, nextName: string) {
 			},
 		}));
 		updateDocNavigationPath(path, nextPath);
+		tabsFollowRename(path, nextPath, false);
 		await syncPinnedNotes();
 		await refreshFiles();
 		if (isCurrentFile) {
@@ -845,8 +867,10 @@ export async function moveSidebarItem(
 		}));
 		if (isFolder) {
 			updateDocNavigationPrefix(sourcePath, nextPath);
+			tabsFollowRename(sourcePath, nextPath, true);
 		} else {
 			updateDocNavigationPath(sourcePath, nextPath);
+			tabsFollowRename(sourcePath, nextPath, false);
 		}
 		if (movedAssetFolder) movedFiles.push(movedAssetFolder);
 		if (!movesSymlink) await updateMovedLinks(movedFiles, filesBeforeMove);
@@ -954,6 +978,7 @@ export async function moveMarkdownFileToFolder(
 		});
 
 		updateDocNavigationPath(sourcePath, nextPath);
+		tabsFollowRename(sourcePath, nextPath, false);
 		if (sameWorkspace) {
 			await updateMovedLinks(movedFiles, filesBeforeMove);
 		}
@@ -1057,6 +1082,7 @@ export async function deleteMarkdownFile(
 						},
 		}));
 		removeDocNavigationPath(path);
+		dispatchTab({ type: "deletePath", path });
 		await syncPinnedNotes();
 		await refreshFiles();
 
@@ -1167,6 +1193,7 @@ export async function deleteFolder(path: string) {
 						},
 		}));
 		removeDocNavigationPath(path);
+		dispatchTab({ type: "deletePath", path, isFolder: true });
 		await syncPinnedNotes();
 		await refreshFiles();
 	} catch (err) {
@@ -1247,6 +1274,11 @@ export type LoadPathOptions = {
 	 * open-door leaves the screen.
 	 */
 	keepPluginScreen?: boolean;
+	/**
+	 * The open comes from the tab layer itself (tab click, ⌘1…9, agent,
+	 * AppleScript): skip the ⌘-click new-tab intent.
+	 */
+	fromTab?: boolean;
 };
 
 /**
@@ -1279,6 +1311,18 @@ export async function flushOutgoingEdits(nextPath: string | null = null) {
 
 export const loadPath = latest(
 	async ({ isStale }, path: string, options?: LoadPathOptions) => {
+		// ⌘-click / ⌘⇧-click on any surface (see tabs/openIntent.ts): a new tab.
+		// A background tab leaves the screen exactly as it is.
+		const intent = options?.fromTab ? null : takeOpenIntent();
+		if (intent && tabsEnabled() && !options?.keepPluginScreen) {
+			dispatchTab({
+				type: "open",
+				path,
+				id: newTabId(),
+				focus: intent === "focused",
+			});
+			if (intent === "background") return;
+		}
 		// Claim the main panel for this document synchronously, before the first
 		// `await`: the layout flips on the same frame as the click, with no
 		// full-width-table flash and no LOADING_DELAY_MS gap. This is the only
@@ -1289,6 +1333,12 @@ export const loadPath = latest(
 			if (isStale()) return;
 			// Every open-door leaves a plugin screen (the main area shows documents again).
 			if (!options?.keepPluginScreen) closePluginScreen();
+			rememberTabScroll(viewerStore.get().currentPath);
+			// The current tab follows every open (or focuses the note's own tab).
+			// A plugin screen's preview pane is a peek, not a navigation.
+			if (!options?.keepPluginScreen) {
+				dispatchTab({ type: "navigate", path, id: newTabId() });
+			}
 			viewerStore.set((state) => ({ ...state, requestedPath: path }));
 		};
 		const flipsLayout =
@@ -1312,6 +1362,7 @@ export const loadPath = latest(
 			const content = await desktopApi.readFileText(path);
 			if (isStale()) return;
 			appStore.set((state) => withOpenedDoc(state, path, content));
+			restoreTabScroll(path);
 			if (options?.historyAction !== "skip") {
 				recordDocNavigation(path, {
 					replace: options?.historyAction === "replace",
@@ -1320,6 +1371,9 @@ export const loadPath = latest(
 		} catch (err) {
 			if (isStale()) return;
 			const message = handleFileError(err);
+			if (missingPathErrorPattern.test(message)) {
+				dispatchTab({ type: "deletePath", path });
+			}
 			toast.error("Failed to open file", { description: message });
 			viewerStore.set((state) => ({
 				...emptyDoc(state.lastOpenedPath),

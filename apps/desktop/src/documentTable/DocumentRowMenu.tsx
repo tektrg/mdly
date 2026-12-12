@@ -1,4 +1,5 @@
 import { ActionItem, ActionsMenu } from "@mdly/workspace-kit";
+import MingcuteAddLine from "~icons/mingcute/add-line";
 import MingcuteCopy2Line from "~icons/mingcute/copy-2-line";
 import MingcuteDeleteLine from "~icons/mingcute/delete-line";
 import MingcuteFolderOpenLine from "~icons/mingcute/folder-open-line";
@@ -12,6 +13,8 @@ export type DocumentRowMenuHandlers = {
 	onMovePath: (path: string) => void;
 	onTogglePin: (path: string) => void;
 	onDeletePath: (path: string) => void;
+	/** "Open in New Tab" (background), absent where tabs are off (single-file window). */
+	onOpenInNewTab?: (path: string) => void;
 };
 
 /** Everything DocumentRowList needs to offer a row its menu. */
@@ -88,12 +91,21 @@ export function DocumentFileMenuItems({
 		Partial<
 			Pick<
 				DocumentRowMenuHandlers,
-				"onMovePath" | "onTogglePin" | "onDeletePath"
+				"onMovePath" | "onTogglePin" | "onDeletePath" | "onOpenInNewTab"
 			>
 		>;
 }) {
 	return (
 		<>
+			{handlers.onOpenInNewTab ? (
+				<ActionItem
+					icon={<MingcuteAddLine />}
+					onClick={() => handlers.onOpenInNewTab?.(path)}
+					shortcut="⌘-click"
+				>
+					Open in New Tab
+				</ActionItem>
+			) : null}
 			<ActionItem
 				icon={<MingcuteFolderOpenLine />}
 				onClick={() => handlers.onRevealPath(path)}

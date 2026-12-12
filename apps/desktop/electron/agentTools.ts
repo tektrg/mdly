@@ -23,6 +23,7 @@ import {
 import { PROPOSE_EDIT_TOOL, WATCH_EVENTS_TOOL } from "./agentHookTools";
 import { PLUGIN_AGENT_TOOLS } from "./agentPluginTools";
 import { GET_SCREEN_TOOL } from "./agentScreenTool";
+import { TAB_AGENT_TOOLS } from "./agentTabTools";
 import { THEME_AGENT_TOOLS } from "./agentThemeTools";
 import {
 	type AgentTool,
@@ -339,6 +340,7 @@ export const AGENT_TOOLS: AgentTool[] = [
 	LIST_VIEWS_TOOL,
 	CREATE_VIEW_TOOL,
 	GET_SCREEN_TOOL,
+	...TAB_AGENT_TOOLS,
 	...DIAGRAM_AGENT_TOOLS,
 	...THEME_AGENT_TOOLS,
 	...PLUGIN_AGENT_TOOLS,

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import fsSync from "node:fs";
 import fs from "node:fs/promises";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import hubbleRuntime from "@hubble.md/runtime/global.js?raw";
@@ -26,6 +27,7 @@ import {
 	screen,
 	session,
 	shell,
+	webContents,
 } from "electron";
 import ignore from "ignore";
 import { z } from "zod/v4";
@@ -48,6 +50,7 @@ import {
 } from "../src/lib/filePath";
 import { WINDOW_MIN_WIDTH, windowWidthWithFloor } from "../src/lib/navLayout";
 import { themeToCss } from "../src/lib/workspaceTheme";
+import { EMPTY_TABS, newTabId, tabUrl } from "../src/tabs/tabModel";
 import {
 	readAgentAccessEnabled,
 	readOrCreateAgentAccessToken,
@@ -64,6 +67,7 @@ import {
 	resolveHookTarget,
 	sendEditsToAgent,
 } from "./agentHookWiring";
+import type { AgentTabsBridge, AgentTabWindow } from "./agentTabTools";
 import { type AgentToolContext, toDescriptor } from "./agentToolContract";
 import { AGENT_TOOLS } from "./agentTools";
 import {
@@ -159,6 +163,7 @@ import {
 	notifyPropertyChanges,
 	readFieldSettingsFile,
 } from "./propertyChangeWiring";
+import { createTabHost } from "./tabHost";
 import { detectLanguage } from "./textLanguage";
 import { readPackageMetadata, resolveUpdateGate } from "./updateGate";
 import {
@@ -898,6 +903,181 @@ function broadcastToRenderers(channel: string, ...args: unknown[]) {
 
 /** The note the human currently has open, pushed by the renderer. Lets a tool default its `path` to what the user is looking at, and lets every read tell the agent where the user's attention is. */
 let agentOpenDocumentPath: string | null = null;
+/** Every window's document tabs (`tabHost.ts`); the renderer mirrors its own. */
+const tabHost = createTabHost({
+	file: path.join(app.getPath("userData"), "tabs.json"),
+	onChange: () => scheduleAppleScriptSnapshot(),
+	send: (webContentsId, payload) => {
+		const contents = webContents.fromId(webContentsId);
+		if (contents && !contents.isDestroyed())
+			contents.send("desktop:tabs-state", payload);
+	},
+});
+/** Window ids, most recently focused first: AppleScript's `window 1` / `front window`. */
+let windowFocusOrder: number[] = [];
+function windowsFrontToBack(): BrowserWindow[] {
+	const all = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
+	const rank = (w: BrowserWindow) => {
+		const at = windowFocusOrder.indexOf(w.id);
+		return at < 0 ? Number.MAX_SAFE_INTEGER : at;
+	};
+	return all.sort((a, b) => rank(a) - rank(b));
+}
+/** Every window's tabs, front-most window first (agent `list_tabs`, AppleScript). */
+function tabWindowsSnapshot(): AgentTabWindow[] {
+	return windowsFrontToBack().map((window, at) => {
+		const contentsId = window.webContents.id;
+		const state = tabHost.get(contentsId) ?? EMPTY_TABS;
+		const workspace = tabHost.workspaceOf(contentsId);
+		const activeAt = state.tabs.findIndex((t) => t.id === state.activeId);
+		return {
+			index: at + 1,
+			windowId: window.id,
+			workspace,
+			activeTabIndex: activeAt < 0 ? null : activeAt + 1,
+			tabs: state.tabs.map((t, i) => ({
+				index: i + 1,
+				id: t.id,
+				title: t.title,
+				path: t.path,
+				url: tabUrl(workspace, t.path),
+				active: t.id === state.activeId,
+				deleted: t.deleted === true,
+			})),
+		};
+	});
+}
+
+// --- AppleScript (native/applescript-bridge) ---------------------------
+// Optional: a missing/broken module only means no AppleScript, never a crash.
+
+type AppleScriptBridge = {
+	start(onCommand: (json: string) => void): void;
+	setSnapshot(json: string): void;
+};
+let appleScriptBridge: AppleScriptBridge | null = null;
+let appleScriptSnapshotQueued = false;
+
+function scheduleAppleScriptSnapshot() {
+	if (!appleScriptBridge || appleScriptSnapshotQueued) return;
+	appleScriptSnapshotQueued = true;
+	setImmediate(() => {
+		appleScriptSnapshotQueued = false;
+		pushAppleScriptSnapshot();
+	});
+}
+
+function pushAppleScriptSnapshot() {
+	if (!appleScriptBridge) return;
+	const tabWindows = tabWindowsSnapshot();
+	const windows = windowsFrontToBack().map((window) => {
+		const info = tabWindows.find((w) => w.windowId === window.id);
+		const b = window.getBounds();
+		return {
+			id: window.id,
+			name: window.getTitle(),
+			workspace: info?.workspace ?? "",
+			bounds: [b.x, b.y, b.width, b.height],
+			activeTabIndex: info?.activeTabIndex ?? 0,
+			tabs: (info?.tabs ?? []).map((t) => ({
+				id: t.id,
+				title: t.title,
+				url: t.url,
+				path: t.path,
+				deleted: t.deleted,
+			})),
+		};
+	});
+	try {
+		appleScriptBridge.setSnapshot(
+			JSON.stringify({ appName, version: app.getVersion(), windows }),
+		);
+	} catch (error) {
+		console.error("AppleScript snapshot failed", error);
+	}
+}
+
+function bringWindowFront(window: BrowserWindow) {
+	if (window.isMinimized()) window.restore();
+	window.show();
+	window.focus();
+	app.focus({ steal: true });
+}
+
+function handleAppleScriptCommand(json: string) {
+	let command: Record<string, unknown>;
+	try {
+		command = JSON.parse(json);
+	} catch {
+		return;
+	}
+	const window =
+		typeof command.windowId === "number"
+			? BrowserWindow.fromId(command.windowId)
+			: null;
+	if (!window || window.isDestroyed()) return;
+	const contentsId = window.webContents.id;
+	if (command.type === "focusWindow") {
+		bringWindowFront(window);
+	} else if (
+		command.type === "activateTab" &&
+		typeof command.tabId === "string"
+	) {
+		tabHost.dispatch(contentsId, { type: "activate", id: command.tabId });
+		bringWindowFront(window);
+	} else if (command.type === "closeTab" && typeof command.tabId === "string") {
+		tabHost.dispatch(contentsId, { type: "close", id: command.tabId });
+	}
+	scheduleAppleScriptSnapshot();
+}
+
+function startAppleScriptBridge() {
+	if (process.platform !== "darwin") return;
+	const file = app.isPackaged
+		? path.join(process.resourcesPath, "applescript-bridge.node")
+		: path.join(__dirname, "../../native/build/applescript_bridge.node");
+	if (!fsSync.existsSync(file)) {
+		console.warn("AppleScript bridge not built; scripting is off:", file);
+		return;
+	}
+	try {
+		const loaded = createRequire(__filename)(file) as AppleScriptBridge;
+		loaded.start(handleAppleScriptCommand);
+		appleScriptBridge = loaded;
+		pushAppleScriptSnapshot();
+	} catch (error) {
+		appleScriptBridge = null;
+		console.error("AppleScript bridge failed to load; scripting is off", error);
+	}
+}
+
+const agentTabsBridge: AgentTabsBridge = {
+	list: tabWindowsSnapshot,
+	open(filePath, workspaceRoot, focus) {
+		const windows = windowsFrontToBack();
+		const at = windows.findIndex(
+			(w) => tabHost.workspaceOf(w.webContents.id) === workspaceRoot,
+		);
+		if (at < 0) return null;
+		const window = windows[at];
+		const state = tabHost.dispatch(window.webContents.id, {
+			type: "open",
+			path: filePath,
+			id: newTabId(),
+			focus,
+		});
+		if (!state) return null;
+		if (focus) {
+			window.show();
+			window.focus();
+		}
+		return {
+			windowIndex: at + 1,
+			tabIndex: state.tabs.findIndex((t) => t.path === filePath) + 1,
+		};
+	},
+};
+
 /** Latest "what the human sees" report from the renderer, for `get_screen`. */
 let agentScreenSnapshot: ScreenSnapshot | null = null;
 let agentMcpServer: RunningAgentMcpServer | null = null;
@@ -970,6 +1150,7 @@ function agentToolContext(): AgentToolContext {
 		notifySuggestionsChanged: (absoluteFilePath: string) =>
 			broadcastToRenderers("desktop:agent-hook-changed", absoluteFilePath),
 		appDataDir: app.getPath("userData"),
+		tabs: agentTabsBridge,
 	};
 }
 
@@ -1304,7 +1485,28 @@ function buildMenu() {
 					click: () => sendToRenderer("desktop:menu-sync-workspace"),
 				},
 				{ type: "separator" },
-				{ role: "close" },
+				{
+					id: "new-tab",
+					label: "New Tab...",
+					accelerator: "CmdOrCtrl+T",
+					enabled: menuState.hasWorkspace,
+					click: () => sendToRenderer("desktop:menu-tab", "new"),
+				},
+				{
+					id: "close-tab",
+					label: "Close Tab",
+					accelerator: "CmdOrCtrl+W",
+					// The renderer closes the current tab, or the window when
+					// there is none (list showing, single-file window).
+					click: () => sendToRenderer("desktop:menu-tab", "close"),
+				},
+				{
+					id: "reopen-closed-tab",
+					label: "Reopen Closed Tab",
+					accelerator: "CmdOrCtrl+Shift+T",
+					click: () => sendToRenderer("desktop:menu-tab", "reopen"),
+				},
+				{ role: "close", accelerator: "CmdOrCtrl+Shift+W" },
 			],
 		},
 		{
@@ -1365,6 +1567,19 @@ function buildMenu() {
 					label: "Forward",
 					accelerator: "CmdOrCtrl+]",
 					click: () => sendToRenderer("desktop:menu-go-forward"),
+				},
+				{ type: "separator" },
+				{
+					id: "next-tab",
+					label: "Next Tab",
+					accelerator: "Ctrl+Tab",
+					click: () => sendToRenderer("desktop:menu-tab", "next"),
+				},
+				{
+					id: "previous-tab",
+					label: "Previous Tab",
+					accelerator: "Ctrl+Shift+Tab",
+					click: () => sendToRenderer("desktop:menu-tab", "previous"),
 				},
 			],
 		},
@@ -1749,6 +1964,11 @@ async function createWindow(openFilePath?: string) {
 		// this pointer current instead of it staying pinned to whichever
 		// window happened to be created last.
 		mainWindow = window;
+		windowFocusOrder = [
+			window.id,
+			...windowFocusOrder.filter((id) => id !== window.id),
+		];
+		scheduleAppleScriptSnapshot();
 		window.webContents.send("desktop:window-focus");
 	});
 	// Sent straight to this window's own webContents (not via sendToRenderer,
@@ -1762,6 +1982,9 @@ async function createWindow(openFilePath?: string) {
 	);
 	window.on("resize", () => queueSaveWindowState(window));
 	window.on("move", () => queueSaveWindowState(window));
+	window.on("page-title-updated", () => scheduleAppleScriptSnapshot());
+	window.on("moved", () => scheduleAppleScriptSnapshot());
+	window.on("resized", () => scheduleAppleScriptSnapshot());
 	window.on("close", () => {
 		if (saveWindowStateTimer) {
 			clearTimeout(saveWindowStateTimer);
@@ -1782,7 +2005,10 @@ async function createWindow(openFilePath?: string) {
 			},
 		}),
 	);
+	const windowId = window.id;
 	window.on("closed", () => {
+		tabHost.detach(launchContentsId);
+		windowFocusOrder = windowFocusOrder.filter((id) => id !== windowId);
 		windowLaunchPaths.delete(launchContentsId);
 		singleFileWindowIds.delete(launchContentsId);
 		if (mainWindow !== window) return;
@@ -1803,6 +2029,24 @@ async function createWindow(openFilePath?: string) {
 function registerIpc() {
 	ipcMain.handle("desktop:new-window", () => {
 		void createWindow();
+	});
+
+	ipcMain.handle("desktop:tabs-attach", (event, payload) => {
+		const workspace =
+			typeof payload?.workspace === "string" && payload.workspace.length > 0
+				? payload.workspace
+				: null;
+		return tabHost.attach(event.sender.id, workspace);
+	});
+	ipcMain.on("desktop:tabs-dispatch", (event, payload) => {
+		const action = payload?.action;
+		const seq = payload?.seq;
+		if (!action || typeof action.type !== "string") return;
+		if (typeof seq !== "number") return;
+		tabHost.dispatch(event.sender.id, action, seq);
+	});
+	ipcMain.handle("desktop:close-window", (event) => {
+		BrowserWindow.fromWebContents(event.sender)?.close();
 	});
 
 	// Diagnostic-only: renderer storm detector forwards abnormal file-list
@@ -3378,6 +3622,7 @@ if (!singleInstanceLock) {
 			}
 		});
 		registerIpc();
+		startAppleScriptBridge();
 		buildMenu();
 		void configureAutoUpdates();
 		await createWindow();
@@ -3398,6 +3643,7 @@ if (!singleInstanceLock) {
 	// the exception — a dying process leaks nothing; the kernel reclaims
 	// FSEvent handles for free.
 	app.on("before-quit", () => {
+		void tabHost.flush();
 		// A quit held by a window's R20 flush re-fires before-quit when it
 		// resumes; tear down once.
 		if (isQuitting) return;

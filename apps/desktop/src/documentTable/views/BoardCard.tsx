@@ -27,6 +27,8 @@ export type BoardCardActions = {
 	onOpen: (row: DocumentTableRow) => void;
 	moveTargets: (row: DocumentTableRow) => NoteMoveTarget[];
 	onMove: (row: DocumentTableRow, columnKey: string) => void;
+	/** "Open in New Tab"; absent where tabs are off. */
+	onOpenInNewTab?: (row: DocumentTableRow) => void;
 	onCopyPath?: (row: DocumentTableRow) => void;
 	onReveal?: (row: DocumentTableRow) => void;
 	revealLabel?: string;
@@ -232,6 +234,14 @@ export function CardMenuItems({
 			<PropertyMenuItem onClick={() => actions.onOpen(row)} hint="↵">
 				Open
 			</PropertyMenuItem>
+			{actions.onOpenInNewTab ? (
+				<PropertyMenuItem
+					onClick={() => actions.onOpenInNewTab?.(row)}
+					hint="⌘-click"
+				>
+					Open in New Tab
+				</PropertyMenuItem>
+			) : null}
 			{targets.length > 0 ? (
 				<PropertySubmenu label="Move to">
 					{targets.map((target) => (

@@ -14,6 +14,10 @@ import type {
 	ViewsFile,
 } from "@tektrg/table-core";
 import type { ScreenSnapshot } from "../agent/screenSnapshot";
+import type { TabAction, TabsState } from "../tabs/tabModel";
+
+/** File/Go menu tab commands. */
+export type TabMenuCommand = "new" | "close" | "reopen" | "next" | "previous";
 
 export type {
 	FilesScope,
@@ -823,6 +827,21 @@ export type DesktopApi = {
 	checkForUpdates(): Promise<void>;
 	installUpdate(): Promise<void>;
 	openNewWindow(): Promise<void>;
+	/** Closes the calling window (⌘W with no tab to close). */
+	closeWindow?(): Promise<void>;
+	/** This window opened a workspace (or a single file: null); returns its tabs. */
+	tabsAttach?(workspace: string | null): Promise<TabsState>;
+	/** Fire-and-forget: a tab action already applied to the renderer's mirror. */
+	tabsDispatch?(action: TabAction, seq: number): void;
+	/** Main's tab state for this window, after every action (see tabStore.ts). */
+	onTabsState?(
+		callback: (payload: {
+			state: TabsState;
+			ack: number | null;
+			reveal: boolean;
+		}) => void,
+	): Unsubscribe;
+	onMenuTab?(callback: (command: TabMenuCommand) => void): Unsubscribe;
 	onOpenFile(callback: (path: string) => void): Unsubscribe;
 	onUpdateStateChange(
 		callback: (state: DesktopUpdateState) => void,

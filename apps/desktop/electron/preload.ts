@@ -6,6 +6,7 @@ import type {
 	DesktopApi,
 	MainProcessErrorNoticePayload,
 	SyncProgress,
+	TabMenuCommand,
 	WorkspaceThemeState,
 } from "../src/desktopApi/types";
 
@@ -327,6 +328,16 @@ const desktopApi = {
 	checkForUpdates: () => ipcRenderer.invoke("desktop:check-for-updates"),
 	installUpdate: () => ipcRenderer.invoke("desktop:install-update"),
 	openNewWindow: () => ipcRenderer.invoke("desktop:new-window"),
+	closeWindow: () => ipcRenderer.invoke("desktop:close-window"),
+	tabsAttach: (workspace) =>
+		ipcRenderer.invoke("desktop:tabs-attach", { workspace }),
+	tabsDispatch: (action, seq) =>
+		ipcRenderer.send("desktop:tabs-dispatch", { action, seq }),
+	onTabsState: (callback) => subscribe("desktop:tabs-state", callback),
+	onMenuTab: (callback) =>
+		subscribe("desktop:menu-tab", (command: TabMenuCommand) =>
+			callback(command),
+		),
 	onOpenFile: (callback) =>
 		subscribe("desktop:open-file", (path: string) => callback(path)),
 	onUpdateStateChange: (callback) =>

@@ -123,6 +123,18 @@ import {
 	workspacePathStore,
 	workspaceStore,
 } from "./store/state";
+import { installOpenIntentCapture } from "./tabs/openIntent";
+import { TabStrip } from "./tabs/TabStrip";
+import {
+	activateTabIndex,
+	closeCurrentTab,
+	cycleTab,
+	handleTabsPayload,
+	moveCurrentTabStep,
+	openInNewTab,
+	reopenClosedTab,
+} from "./tabs/tabActions";
+import { setTabScrollContainer, tabsEnabled, tabsStore } from "./tabs/tabStore";
 
 // Heavy, on-demand panels are code-split and mounted only after first open, so
 // their chunks stay out of the startup bundle.
@@ -645,7 +657,14 @@ function App() {
 		}
 	}, []);
 
+	// ⌘T opens the palette in "new tab" mode: its pick opens a focused tab.
+	const commandBarNewTabRef = useRef(false);
 	const openCommandBarFile = useCallback((path: string) => {
+		if (commandBarNewTabRef.current) {
+			commandBarNewTabRef.current = false;
+			openInNewTab(path, true);
+			return;
+		}
 		void loadPath(path);
 	}, []);
 
@@ -774,6 +793,7 @@ function App() {
 			} else if (keymatch(event, "CmdOrCtrl+P")) {
 				event.preventDefault();
 				if (!workspaceStore.get().workspacePath) return;
+				commandBarNewTabRef.current = false;
 				setCommandBarOpen(true);
 				setCommandBarMoveSourcePath(null);
 			} else if (keymatch(event, "CmdOrCtrl+Shift+C")) {
@@ -793,6 +813,28 @@ function App() {
 				if (opening) {
 					requestAnimationFrame(() => focusSidebarNav());
 				}
+			} else if (
+				/^[1-9]$/.test(event.key) &&
+				event.metaKey &&
+				!event.ctrlKey &&
+				!event.altKey &&
+				!event.shiftKey &&
+				tabsEnabled() &&
+				tabsStore.get().tabs.length > 0
+			) {
+				if (isAnyDialogOpen) return;
+				event.preventDefault();
+				activateTabIndex(event.key === "9" ? -1 : Number(event.key) - 1);
+			} else if (
+				event.ctrlKey &&
+				event.shiftKey &&
+				!event.metaKey &&
+				!event.altKey &&
+				(event.key === "ArrowLeft" || event.key === "ArrowRight")
+			) {
+				if (isAnyDialogOpen) return;
+				if (moveCurrentTabStep(event.key === "ArrowLeft" ? -1 : 1))
+					event.preventDefault();
 			} else if (keymatch(event, "CmdOrCtrl+[")) {
 				if (isAnyDialogOpen) return;
 				event.preventDefault();
@@ -850,6 +892,34 @@ function App() {
 	useEffect(() => {
 		return desktopApi.onDeepLink((link) => void runDeepLink(link));
 	}, []);
+
+	// Document tabs: ⌘-click capture, main's tab state, File/Go menu commands.
+	useEffect(() => {
+		installOpenIntentCapture();
+		const disposers = [
+			desktopApi.onTabsState?.(handleTabsPayload),
+			desktopApi.onMenuTab?.((command) => {
+				if (command === "close") {
+					if (!closeCurrentTab()) void desktopApi.closeWindow?.();
+				} else if (command === "reopen") reopenClosedTab();
+				else if (command === "next") cycleTab(1);
+				else if (command === "previous") cycleTab(-1);
+				else if (command === "new") {
+					if (!workspaceStore.get().workspacePath) return;
+					commandBarNewTabRef.current = true;
+					setCommandBarMoveSourcePath(null);
+					setCommandBarOpen(true);
+				}
+			}),
+		];
+		return () => {
+			for (const dispose of disposers) dispose?.();
+		};
+	}, []);
+
+	useEffect(() => {
+		setTabScrollContainer(scrollContainerEl);
+	}, [scrollContainerEl]);
 
 	useEffect(() => {
 		const unlisten = desktopApi.onOpenFile((path) => {
@@ -959,6 +1029,7 @@ function App() {
 					/>
 				)}
 				<section className="flex min-h-0 flex-1 flex-col overflow-hidden">
+					{isSingleFile ? null : <TabStrip />}
 					{inboxOpen ? (
 						<InboxScreen
 							documentPane={{

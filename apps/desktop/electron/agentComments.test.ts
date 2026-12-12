@@ -635,6 +635,7 @@ describe("AGENT_TOOL_DESCRIPTORS annotations", () => {
 				"get_theme",
 				"listDiagramTypes",
 				"list_documents",
+				"list_tabs",
 				"list_threads",
 				"list_views",
 				"read_thread",

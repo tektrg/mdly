@@ -123,6 +123,8 @@ export const MCP_INSTRUCTIONS = `${MDLY_AUTHORING_NOTES}
 
 Working on a note with the human: call watch_events (scope "file", the note's path) when you start, and again with the returned cursor whenever you wait for them; it returns their new comments, "send edits to agent" requests and suggestion outcomes, and shows them a "watching" bar. From a shell, \`mdly watch <note.md>\` streams the same events (run it in the background).
 
+Tabs: list_tabs shows the human's open note tabs per window; open_in_tab {path} opens a note in a background tab (focus: true switches to it) instead of replacing what they are reading.
+
 Building a theindie plugin: call plugin_guide first, then check_plugin {path} (validates + times a dry run; never enables it).
 
 Theme: set_theme restyles the app for a workspace (writes <workspace>/.hubble/theme.json; the app updates within ~1 s). Send only what changes; it merges, null removes a key, reset: true restores defaults. Keys: "light"/"dark" colour sets (accent, surface.canvas, surface.sidebar, surface.raised, surface.sunken, text.primary, text.muted, border.default; #rrggbb, rgb(r g b) or oklch(L C H)), "font.body"/"font.heading"/"font.code" (Inter, Fraunces, Instrument Serif, Lilex, Geist Mono, Georgia, system, system-serif, system-rounded, system-mono), "space.scale" 0.75-1.5, "radius.md" px 0-24. Text too close to its background is adjusted to WCAG AA; the result lists applied/adjusted/rejected. get_theme reads it.

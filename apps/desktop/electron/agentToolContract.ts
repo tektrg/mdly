@@ -12,6 +12,7 @@
  */
 
 import type { ScreenSnapshot } from "../src/agent/screenSnapshot";
+import type { AgentTabsBridge } from "./agentTabTools";
 
 /**
  * Agent-written comments are attributed with this fixed label, set in the main
@@ -82,6 +83,8 @@ export interface AgentToolContext {
 	notifySuggestionsChanged?: (absoluteFilePath: string) => void;
 	/** The app's data folder: standalone docs' event streams, the subscriber registry, open docs. */
 	appDataDir?: string;
+	/** The human's document tabs (main-process owned); absent in tests/older hosts. */
+	tabs?: AgentTabsBridge;
 }
 
 /** A descriptor plus its implementation. */

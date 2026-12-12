@@ -52,6 +52,7 @@ import {
 	workspacePathStore,
 	workspaceStore,
 } from "../store/state";
+import { openInNewTab } from "../tabs/tabActions";
 import { DocumentViewer } from "./DocumentViewer";
 import { RevisionHistoryPanel } from "./RevisionHistoryPanel";
 import { RevisionInlineDiffView } from "./RevisionInlineDiffView";
@@ -196,6 +197,7 @@ export function MainPanel({
 			onMovePath: (path) => onMoveFileRef.current(path),
 			onTogglePin: (path) => void togglePinnedNote(path),
 			onDeletePath: (path) => void deleteMarkdownFile(path),
+			onOpenInNewTab: (path) => openInNewTab(path),
 		}),
 		[pinnedNotes],
 	);

@@ -14,10 +14,12 @@ import MingcuteRightLine from "~icons/mingcute/right-line";
 import MingcuteSortDescendingLine from "~icons/mingcute/sort-descending-line";
 import { desktopApi } from "../desktopApi";
 import {
+	AnchoredPropertyMenu,
 	PropertyMenu,
 	PropertyMenuItem,
 	PropertyMenuLabel,
 	PropertyMenuSeparator,
+	pointerAnchor,
 } from "../documentTable/properties/PropertyMenu";
 import { cn } from "../lib/utils";
 import {
@@ -26,6 +28,7 @@ import {
 } from "../plugins/PluginEditorPane";
 import { loadPath } from "../store/actions";
 import { workspacePathStore } from "../store/state";
+import { setOpenIntent } from "../tabs/openIntent";
 import { requestCommentFocus } from "./commentFocusStore";
 import {
 	actionBlockedReason,
@@ -175,7 +178,11 @@ export function InboxScreen({
 			?.scrollIntoView({ block: "nearest" });
 	}, [selectedKey]);
 
-	const openRow = (row: InboxRow, fullSize = false) => {
+	/** "preview" = beside the list, "full" = the document view, "tab" = a new background tab (⌘-click, menu). */
+	const openRow = (
+		row: InboxRow,
+		mode: "preview" | "full" | "tab" = "preview",
+	) => {
 		setSelectedKey(row.key);
 		if (!row.path) {
 			toast.error("This note was deleted, so its comment can't be opened.");
@@ -183,7 +190,10 @@ export function InboxScreen({
 		}
 		requestCommentFocus(row.path, row.threadId);
 		documentPane.onCommentsOpenChange(true);
-		if (fullSize) void loadPath(row.path);
+		if (mode === "tab") {
+			setOpenIntent("background");
+			void loadPath(row.path);
+		} else if (mode === "full") void loadPath(row.path);
 		else setOpenedPath(row.path);
 	};
 
@@ -201,7 +211,7 @@ export function InboxScreen({
 			const row = rows.find((r) => r.key === selectedKey);
 			if (row) {
 				event.preventDefault();
-				openRow(row, event.metaKey);
+				openRow(row, event.metaKey ? "tab" : "preview");
 			}
 		} else if (event.key === " " && selectedKey) {
 			event.preventDefault();
@@ -349,7 +359,7 @@ export function InboxScreen({
 								}}
 								onAction={(op) => void runAction(row, op)}
 								onSelect={() => setSelectedKey(row.key)}
-								onOpen={(fullSize) => openRow(row, fullSize)}
+								onOpen={(mode) => openRow(row, mode)}
 							/>
 						))
 					)}
@@ -396,115 +406,150 @@ function InboxRowItem({
 	onToggleExpanded: () => void;
 	onAction: (op: InboxActionOp) => void;
 	onSelect: () => void;
-	onOpen: (fullSize: boolean) => void;
+	onOpen: (mode: "preview" | "full" | "tab") => void;
 }) {
 	const pending = action?.status === "pending";
+	const [rowMenu, setRowMenu] = useState<{ x: number; y: number } | null>(null);
 	return (
-		// biome-ignore lint/a11y/useKeyWithClickEvents: the listbox owns focus and keys (arrows, Enter, Space); rows are its aria-activedescendant options.
-		<div
-			id={`inbox-row-${row.key}`}
-			role="option"
-			tabIndex={-1}
-			aria-selected={selected}
-			data-inbox-row={row.key}
-			className={cn(
-				"group mx-1 flex cursor-default flex-col gap-1 rounded-mdly-control outline-hidden [padding-block:0.5rem] [padding-inline:0.75rem]",
-				selected ? "bg-selected text-selected-foreground" : "hover:bg-accent",
-				"transition-opacity duration-300 ease-snappy motion-reduce:transition-none",
-				row.state === "resolved" && !selected && "opacity-50 hover:opacity-100",
-			)}
-			onClick={(event) => {
-				onSelect();
-				onOpen(event.metaKey);
-			}}
-			title={row.path ? "Open (⌘-click: full size)" : "This note was deleted"}
-		>
-			<div className="flex min-w-0 items-center gap-1">
-				<button
-					type="button"
-					aria-expanded={expanded}
-					aria-label={expanded ? "Collapse thread" : "Expand thread"}
-					title={expanded ? "Collapse (Space)" : "Expand to reply (Space)"}
-					onClick={(event) => {
-						event.stopPropagation();
-						onToggleExpanded();
-					}}
-					className={cn(
-						"-ms-1 inline-flex size-5 shrink-0 items-center justify-center rounded-mdly-control text-muted-foreground outline-hidden transition-opacity duration-150 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20 motion-reduce:transition-none",
-						// Chrome on intent: shown on hover, selection or when open.
-						selected || expanded
-							? "opacity-100"
-							: "opacity-0 group-hover:opacity-100",
-					)}
-				>
-					<MingcuteRightLine
-						aria-hidden="true"
+		<>
+			{/* biome-ignore lint/a11y/useKeyWithClickEvents: the listbox owns focus and keys (arrows, Enter, Space); rows are its aria-activedescendant options. */}
+			<div
+				id={`inbox-row-${row.key}`}
+				role="option"
+				tabIndex={-1}
+				aria-selected={selected}
+				data-inbox-row={row.key}
+				className={cn(
+					"group mx-1 flex cursor-default flex-col gap-1 rounded-mdly-control outline-hidden [padding-block:0.5rem] [padding-inline:0.75rem]",
+					selected ? "bg-selected text-selected-foreground" : "hover:bg-accent",
+					"transition-opacity duration-300 ease-snappy motion-reduce:transition-none",
+					row.state === "resolved" &&
+						!selected &&
+						"opacity-50 hover:opacity-100",
+				)}
+				onClick={(event) => {
+					onSelect();
+					onOpen(event.metaKey ? "tab" : "preview");
+				}}
+				onDoubleClick={() => onOpen("full")}
+				onContextMenu={(event) => {
+					if (!row.path) return;
+					event.preventDefault();
+					onSelect();
+					setRowMenu({ x: event.clientX, y: event.clientY });
+				}}
+				title={
+					row.path
+						? "Open (double-click: full size, ⌘-click: new tab)"
+						: "This note was deleted"
+				}
+			>
+				<div className="flex min-w-0 items-center gap-1">
+					<button
+						type="button"
+						aria-expanded={expanded}
+						aria-label={expanded ? "Collapse thread" : "Expand thread"}
+						title={expanded ? "Collapse (Space)" : "Expand to reply (Space)"}
+						onClick={(event) => {
+							event.stopPropagation();
+							onToggleExpanded();
+						}}
 						className={cn(
-							"size-3 transition-transform motion-reduce:transition-none",
-							expanded && "rotate-90",
+							"-ms-1 inline-flex size-5 shrink-0 items-center justify-center rounded-mdly-control text-muted-foreground outline-hidden transition-opacity duration-150 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20 motion-reduce:transition-none",
+							// Chrome on intent: shown on hover, selection or when open.
+							selected || expanded
+								? "opacity-100"
+								: "opacity-0 group-hover:opacity-100",
 						)}
+					>
+						<MingcuteRightLine
+							aria-hidden="true"
+							className={cn(
+								"size-3 transition-transform motion-reduce:transition-none",
+								expanded && "rotate-90",
+							)}
+						/>
+					</button>
+					<span className="min-w-0 truncate text-[13px] font-medium">
+						{row.title}
+					</span>
+					{row.relativePath && row.relativePath !== `${row.title}.md` ? (
+						<span className="min-w-0 truncate text-[11px] text-muted-foreground">
+							{row.relativePath}
+						</span>
+					) : null}
+					<span className="ms-auto shrink-0 text-[11px] text-muted-foreground">
+						{relativeTime(row.lastActivity, now)}
+					</span>
+				</div>
+				{row.quote ? (
+					<p
+						className={cn(
+							"line-clamp-2 border-s-2 border-border text-[12px] text-muted-foreground [padding-inline-start:0.5rem]",
+							row.orphaned && "line-through",
+						)}
+					>
+						{row.quote}
+					</p>
+				) : null}
+				{expanded ? null : (
+					<p className="line-clamp-2 text-[12px]">
+						<span className="font-medium">
+							{authorLabel(row.latest.by, me)}:{" "}
+						</span>
+						{row.latest.text}
+					</p>
+				)}
+				<div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+					{row.replyCount > 0 ? (
+						<span>
+							{row.replyCount} {row.replyCount === 1 ? "reply" : "replies"}
+						</span>
+					) : null}
+					<span
+						className={cn(
+							"rounded-full px-2 font-medium",
+							row.state === "open"
+								? "bg-mdly-selected"
+								: "bg-foreground/[0.06]",
+						)}
+					>
+						{row.state === "open" ? "Open" : "Resolved"}
+					</span>
+					{row.orphaned ? <span>Text removed</span> : null}
+					{row.path === null ? <span>Note deleted</span> : null}
+					{pending ? <span aria-live="polite">Saving…</span> : null}
+				</div>
+				{expanded ? (
+					<ExpandedThread
+						row={row}
+						me={me}
+						now={now}
+						action={action}
+						draft={draft}
+						onDraftChange={onDraftChange}
+						onAction={onAction}
 					/>
-				</button>
-				<span className="min-w-0 truncate text-[13px] font-medium">
-					{row.title}
-				</span>
-				{row.relativePath && row.relativePath !== `${row.title}.md` ? (
-					<span className="min-w-0 truncate text-[11px] text-muted-foreground">
-						{row.relativePath}
-					</span>
 				) : null}
-				<span className="ms-auto shrink-0 text-[11px] text-muted-foreground">
-					{relativeTime(row.lastActivity, now)}
-				</span>
 			</div>
-			{row.quote ? (
-				<p
-					className={cn(
-						"line-clamp-2 border-s-2 border-border text-[12px] text-muted-foreground [padding-inline-start:0.5rem]",
-						row.orphaned && "line-through",
-					)}
-				>
-					{row.quote}
-				</p>
-			) : null}
-			{expanded ? null : (
-				<p className="line-clamp-2 text-[12px]">
-					<span className="font-medium">
-						{authorLabel(row.latest.by, me)}:{" "}
-					</span>
-					{row.latest.text}
-				</p>
-			)}
-			<div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-				{row.replyCount > 0 ? (
-					<span>
-						{row.replyCount} {row.replyCount === 1 ? "reply" : "replies"}
-					</span>
-				) : null}
-				<span
-					className={cn(
-						"rounded-full px-2 font-medium",
-						row.state === "open" ? "bg-mdly-selected" : "bg-foreground/[0.06]",
-					)}
-				>
-					{row.state === "open" ? "Open" : "Resolved"}
-				</span>
-				{row.orphaned ? <span>Text removed</span> : null}
-				{row.path === null ? <span>Note deleted</span> : null}
-				{pending ? <span aria-live="polite">Saving…</span> : null}
-			</div>
-			{expanded ? (
-				<ExpandedThread
-					row={row}
-					me={me}
-					now={now}
-					action={action}
-					draft={draft}
-					onDraftChange={onDraftChange}
-					onAction={onAction}
-				/>
-			) : null}
-		</div>
+			<AnchoredPropertyMenu
+				anchor={rowMenu ? pointerAnchor(rowMenu.x, rowMenu.y) : null}
+				open={rowMenu !== null}
+				label={`Actions for ${row.title}`}
+				align="start"
+				onClose={() => setRowMenu(null)}
+			>
+				<PropertyMenuItem onClick={() => onOpen("preview")} hint="↵">
+					Open
+				</PropertyMenuItem>
+				<PropertyMenuItem onClick={() => onOpen("full")}>
+					Open Full Size
+				</PropertyMenuItem>
+				<PropertyMenuItem onClick={() => onOpen("tab")} hint="⌘-click">
+					Open in New Tab
+				</PropertyMenuItem>
+			</AnchoredPropertyMenu>
+		</>
 	);
 }
 

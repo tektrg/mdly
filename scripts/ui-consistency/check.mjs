@@ -55,6 +55,7 @@ export const REORDER_TWINS = {
 	"apps/desktop/src/documentTable/NavListHeader.tsx": [
 		"apps/desktop/src/documentTable/useSavedViewMenus.tsx",
 	],
+	"apps/desktop/src/tabs/TabStrip.tsx": ["apps/desktop/src/tabs/tabActions.ts"],
 };
 const REORDER_DEFINERS = new Set([
 	"apps/desktop/src/documentTable/viewReorderDrag.ts",

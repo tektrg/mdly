@@ -666,6 +666,9 @@ export function DocumentBoard({
 				);
 				if (target) moveTo(row, target);
 			},
+			onOpenInNewTab: hasRowMenu
+				? (row) => latest.current.rowMenu?.onOpenInNewTab?.(row.openPath)
+				: undefined,
 			onCopyPath: hasRowMenu
 				? (row) => latest.current.rowMenu?.onCopyPath(row.path)
 				: undefined,
