@@ -297,13 +297,14 @@ export function WritingDot({
 						<button
 							type="button"
 							role="menuitem"
-							className="flex w-full rounded px-2 py-1 text-start hover:bg-muted"
+							className="flex w-full items-center justify-between gap-3 rounded px-2 py-1 text-start hover:bg-muted"
 							onClick={() => {
 								setOpen(false);
 								onComment();
 							}}
 						>
 							Comment
+							<span className="text-[10px] text-muted-foreground">⌥⌘M</span>
 						</button>
 					)}
 					<button

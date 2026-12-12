@@ -1,4 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import {
+	AUTO_GROW_TEXTAREA_CLASS,
+	useAutoGrowTextarea,
+} from "../lib/autoGrow.js";
 import { MOBILE_MEDIA_QUERY, useMediaQuery } from "../lib/useMediaQuery.js";
 import { BottomSheet } from "../primitives/bottomSheet.js";
 import { Button } from "../primitives/button.js";
@@ -103,7 +107,10 @@ function NewThreadComposer({
 	onErrorChange,
 	onSubmit,
 	onCancel,
+	focusKey,
 }: {
+	/** Changes identity on every new compose request, re-focusing the box even when it is already mounted (e.g. ⌥⌘M on a second selection). */
+	focusKey?: unknown;
 	quoteText: string;
 	draft: string;
 	onDraftChange: (value: string) => void;
@@ -122,9 +129,11 @@ function NewThreadComposer({
 	// mobile/desktop remount, which re-focuses the (now-remounted) textarea --
 	// desirable, since the draft text itself survives that remount via the
 	// lifted state above.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `focusKey` is the re-focus trigger.
 	useEffect(() => {
 		textareaRef.current?.focus();
-	}, []);
+	}, [focusKey]);
+	useAutoGrowTextarea(textareaRef, draft);
 
 	const handleSubmit = () => {
 		const text = draft.trim();
@@ -158,7 +167,7 @@ function NewThreadComposer({
 			) : null}
 			<textarea
 				ref={textareaRef}
-				className="min-h-14 w-full resize-none rounded-mdly-control bg-card px-3 py-2 text-[12px] outline-hidden placeholder:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-mdly-ink/[0.08] disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-11 max-md:text-base"
+				className={`min-h-14 w-full resize-none rounded-mdly-control bg-card px-3 py-2 text-[12px] outline-hidden placeholder:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-mdly-ink/[0.08] disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-11 max-md:text-base ${AUTO_GROW_TEXTAREA_CLASS}`}
 				data-new-thread-textarea
 				disabled={submitting}
 				placeholder="Add a comment..."
@@ -229,6 +238,8 @@ export function ThreadItem({
 	onJumpToThread?: (threadId: string) => void;
 }) {
 	const [draft, setDraft] = useState("");
+	const replyRef = useRef<HTMLTextAreaElement | null>(null);
+	useAutoGrowTextarea(replyRef, draft);
 	const [actionError, setActionError] = useState<string | null>(null);
 	const [confirmingDelete, setConfirmingDelete] = useState(false);
 	const isResolved = thread.state === "resolved";
@@ -352,7 +363,8 @@ export function ThreadItem({
 			</div>
 
 			<textarea
-				className="min-h-14 w-full resize-none rounded-mdly-control bg-card px-3 py-2 text-[12px] outline-hidden placeholder:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-mdly-ink/[0.08] disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-11 max-md:text-base"
+				ref={replyRef}
+				className={`min-h-14 w-full resize-none rounded-mdly-control bg-card px-3 py-2 text-[12px] outline-hidden placeholder:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-mdly-ink/[0.08] disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-11 max-md:text-base ${AUTO_GROW_TEXTAREA_CLASS}`}
 				data-reply-textarea
 				data-thread-id={thread.id}
 				disabled={isResolved}
@@ -471,6 +483,8 @@ export function ThreadPanel(props: {
 	onDelete?: (threadId: string) => Promise<void>;
 	onJumpToThread?: (threadId: string) => void;
 	error?: string | null;
+	/** Brief non-blocking note shown at the top of the panel (e.g. "Select text to comment"). */
+	hint?: string | null;
 	/** Non-null while a brand-new comment is being drafted (from `CommentComposer`'s trigger). Renders a composer pinned above the thread list and auto-opens the panel. */
 	composing?: { anchor: TextAnchor; quoteText: string } | null;
 	onSubmitNewThread?: (anchor: TextAnchor, text: string) => Promise<void>;
@@ -487,6 +501,7 @@ export function ThreadPanel(props: {
 		onDelete,
 		onJumpToThread,
 		error,
+		hint,
 		composing,
 		onSubmitNewThread,
 		onCancelCompose,
@@ -555,8 +570,17 @@ export function ThreadPanel(props: {
 	// One column with one gap, so the composer and thread cards never touch.
 	const content = (
 		<div className="flex min-h-0 flex-1 flex-col gap-2">
+			{hint ? (
+				<output
+					className="m-0 block rounded-mdly-control bg-mdly-control px-3 py-2 text-muted-foreground text-xs"
+					data-comment-panel-hint
+				>
+					{hint}
+				</output>
+			) : null}
 			{composing && onSubmitNewThread && onCancelCompose ? (
 				<NewThreadComposer
+					focusKey={composing}
 					quoteText={composing.quoteText}
 					draft={newThreadDraft}
 					onDraftChange={setNewThreadDraft}
@@ -619,6 +643,11 @@ export function ThreadPanel(props: {
 			open={resolvedOpen}
 			onOpenChange={handleOpenChange}
 			title="Comments"
+			// Opening for a new comment lands in the composer, not on Close.
+			initialFocus={() =>
+				document.querySelector<HTMLElement>("[data-new-thread-textarea]") ??
+				true
+			}
 		>
 			{content}
 		</SidePanel>

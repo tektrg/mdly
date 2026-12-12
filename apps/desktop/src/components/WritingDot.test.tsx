@@ -95,7 +95,7 @@ describe("WritingDot", () => {
 		const items = Array.from(menu?.children ?? []).map((el) =>
 			el.tagName === "HR" ? "|" : (el.textContent ?? "").replace(/✎|↺/g, ""),
 		);
-		expect(items).toEqual(["Comment", "Link⌘K", "|", "Proofreadapple"]);
+		expect(items).toEqual(["Comment⌥⌘M", "Link⌘K", "|", "Proofreadapple"]);
 	});
 
 	it("Comment and Link run their actions", async () => {

@@ -1,3 +1,7 @@
+export {
+	ADD_COMMENT_EVENT,
+	isAddCommentShortcut,
+} from "./addCommentShortcut.js";
 export { buildQuoteAnchor } from "./buildAnchor.js";
 export { CommentComposer } from "./CommentComposer.js";
 export type {

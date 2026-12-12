@@ -157,7 +157,7 @@ export function CommentComposer({
 				data-comment-composer-trigger
 				className="comment-composer-trigger"
 				aria-label="Comment"
-				title="Comment"
+				title="Comment (⌥⌘M)"
 				disabled={building}
 				onClick={handleStartComposing}
 			>

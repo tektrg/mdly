@@ -5,6 +5,7 @@ import "./tailwind.css";
 
 // ---- Comments (local doc-comment thread UI, on top of @mdly/doc-comments) ----
 export {
+	ADD_COMMENT_EVENT,
 	buildQuoteAnchor,
 	CommentComposer,
 	CommentExtension,
@@ -133,6 +134,11 @@ export {
 	RevisionList,
 	type RevisionListProps,
 } from "./history/RevisionList";
+export {
+	AUTO_GROW_TEXTAREA_CLASS,
+	computeAutoGrowHeight,
+	useAutoGrowTextarea,
+} from "./lib/autoGrow";
 // ---- Popup mount-target (theming contract, Phase 2) ----
 export {
 	PortalContainerProvider,

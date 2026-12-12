@@ -14,6 +14,11 @@ import {
 } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	ADD_COMMENT_EVENT,
+	isAddCommentShortcut,
+	isTypingInOtherInput,
+} from "../comments/addCommentShortcut.js";
 import { buildCommentAnchor } from "../comments/buildAnchor.js";
 import {
 	CommentComposer,
@@ -636,6 +641,46 @@ export function EditorView({
 			handleStartComposing(anchor, anchor.quote, { from, to }),
 		);
 	}, [editor, commentOptions, handleStartComposing]);
+	// ⌥⌘M / Ctrl+Alt+M (and the desktop "Add Comment" menu item, via
+	// ADD_COMMENT_EVENT): comment on the selection, or -- with nothing
+	// selected -- just open the panel with a short hint, never an empty anchor.
+	const [commentHint, setCommentHint] = useState<string | null>(null);
+	useEffect(() => {
+		if (!commentHint) return;
+		const timer = window.setTimeout(() => setCommentHint(null), 2500);
+		return () => window.clearTimeout(timer);
+	}, [commentHint]);
+	useEffect(() => {
+		if (!commentOptions) return;
+		const run = () => {
+			const root = editorRootRef.current;
+			// Background tabs keep their editors mounted but hidden.
+			if (!editor || !root?.isConnected) return false;
+			if (root.closest("[hidden], [inert], [aria-hidden='true']")) return false;
+			const { from, to } = editor.state.selection;
+			if (from === to) {
+				commentOptions.onPanelOpenChange?.(true);
+				setCommentHint("Select text to comment");
+				return true;
+			}
+			// ThreadPanel opens itself once the draft exists, so the panel and
+			// the composer appear together and focus lands in the composer.
+			setCommentHint(null);
+			commentAtSelection();
+			return true;
+		};
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (!isAddCommentShortcut(event)) return;
+			if (isTypingInOtherInput(event.target)) return;
+			if (run()) event.preventDefault();
+		};
+		window.addEventListener("keydown", onKeyDown);
+		window.addEventListener(ADD_COMMENT_EVENT, run);
+		return () => {
+			window.removeEventListener("keydown", onKeyDown);
+			window.removeEventListener(ADD_COMMENT_EVENT, run);
+		};
+	}, [editor, commentOptions, commentAtSelection]);
 	const clearComposing = useCallback(() => {
 		setComposingAnchor(null);
 		if (editor) setPendingCommentAnchor(editor, null);
@@ -970,6 +1015,7 @@ export function EditorView({
 					onDelete={handleDeleteThread}
 					onJumpToThread={handleJumpToThread}
 					error={commentsError}
+					hint={composingAnchor ? null : commentHint}
 					// Passed as the `composingAnchor` state reference itself (a
 					// superset of ThreadPanel's `composing` shape), not a freshly
 					// literal-constructed object -- ThreadPanel's own "auto-open on

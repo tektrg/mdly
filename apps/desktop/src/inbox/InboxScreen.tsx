@@ -1,4 +1,8 @@
 import { Button } from "@hubble.md/ui";
+import {
+	AUTO_GROW_TEXTAREA_CLASS,
+	useAutoGrowTextarea,
+} from "@mdly/workspace-kit";
 import { useStoreValue } from "@simplestack/store/react";
 import {
 	type KeyboardEvent as ReactKeyboardEvent,
@@ -573,6 +577,8 @@ function ExpandedThread({
 	const pending = action?.status === "pending";
 	const readOnly = row.path === null;
 	const replyOp: InboxActionOp = { kind: "reply", text: draft };
+	const replyRef = useRef<HTMLTextAreaElement | null>(null);
+	useAutoGrowTextarea(replyRef, draft);
 	const stateOp: InboxActionOp =
 		row.state === "open" ? { kind: "resolve" } : { kind: "reopen" };
 	return (
@@ -632,6 +638,7 @@ function ExpandedThread({
 			) : (
 				<>
 					<textarea
+						ref={replyRef}
 						aria-label="Reply"
 						placeholder="Reply…"
 						rows={2}
@@ -645,7 +652,10 @@ function ExpandedThread({
 								}
 							}
 						}}
-						className="w-full resize-y rounded-mdly-control bg-mdly-control text-[12px] outline-hidden focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20 [padding-block:0.25rem] [padding-inline:0.5rem]"
+						className={cn(
+							"min-h-[3.25rem] w-full resize-none rounded-mdly-control bg-mdly-control text-[12px] outline-hidden focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20 [padding-block:0.25rem] [padding-inline:0.5rem]",
+							AUTO_GROW_TEXTAREA_CLASS,
+						)}
 					/>
 					<div className="flex items-center gap-2">
 						<Button
