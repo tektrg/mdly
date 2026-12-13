@@ -9,13 +9,14 @@
 		"ios": "expo run:ios",
 		"typecheck": "tsc --noEmit",
 		"test": "vitest run",
-		"export:ios": "expo export --platform ios --output-dir dist"
+		"export:ios": "expo export --platform ios --output-dir dist",
+		"eas-build-post-install": "pnpm --filter \"@mdly/mobile^...\" build"
 	},
 	"dependencies": {
 		"@mdly/cloudflare-client": "workspace:*",
 		"@mdly/team-view": "workspace:*",
 		"@react-native-community/netinfo": "12.0.1",
-		"@tektrg/design-tokens": "file:../../../../IndieLibKit/ts/design-tokens",
+		"@tektrg/design-tokens": "file:./vendor/design-tokens",
 		"expo": "58.0.26",
 		"expo-constants": "58.0.16",
 		"expo-image": "58.0.18",

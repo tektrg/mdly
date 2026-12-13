@@ -1,0 +1,19 @@
+{
+	"cli": {
+		"version": ">= 16.0.0",
+		"appVersionSource": "remote"
+	},
+	"build": {
+		"base": {
+			"pnpm": "10.34.9"
+		},
+		"preview": {
+			"extends": "base",
+			"distribution": "internal",
+			"ios": {
+				"buildConfiguration": "Release"
+			},
+			"autoIncrement": true
+		}
+	}
+}

@@ -202,8 +202,8 @@ importers:
         specifier: 12.0.1
         version: 12.0.1(react-native@0.88.1(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       '@tektrg/design-tokens':
-        specifier: file:../../../../IndieLibKit/ts/design-tokens
-        version: file:../../IndieLibKit/ts/design-tokens
+        specifier: file:./vendor/design-tokens
+        version: file:apps/mobile/vendor/design-tokens
       expo:
         specifier: 58.0.26
         version: 58.0.26(@babel/core@7.29.0)(@expo/dom-webview@58.0.2)(@expo/metro-runtime@58.0.18)(expo-router@58.0.32)(react-dom@19.2.4(react@19.3.0))(react-native-worklets@0.14.1(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(react-native@0.88.1(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)(typescript@6.0.3)
@@ -3846,8 +3846,8 @@ packages:
     peerDependencies:
       vite: ^5.2.0 || ^6 || ^7
 
-  '@tektrg/design-tokens@file:../../IndieLibKit/ts/design-tokens':
-    resolution: {directory: ../../IndieLibKit/ts/design-tokens, type: directory}
+  '@tektrg/design-tokens@file:apps/mobile/vendor/design-tokens':
+    resolution: {directory: apps/mobile/vendor/design-tokens, type: directory}
 
   '@tektrg/diagram-kit@0.1.0':
     resolution: {integrity: sha512-yu5Vsp7Q9+pu7dK+PJCgk6YGsfu4v8a7zk7wE6gFVCrwiwh5HRN7gkomYa9PeY/wLw1GShRiy+xqU0sqsATV3g==, tarball: https://npm.pkg.github.com/download/@tektrg/diagram-kit/0.1.0/becab50810fcf818b25838b01e9a621c03064a66}
@@ -11768,7 +11768,7 @@ snapshots:
       tailwindcss: 4.1.18
       vite: 7.3.5(@types/node@25.5.0)(jiti@2.6.1)(lightningcss@1.30.2)(terser@5.51.4)(yaml@2.9.0)
 
-  '@tektrg/design-tokens@file:../../IndieLibKit/ts/design-tokens': {}
+  '@tektrg/design-tokens@file:apps/mobile/vendor/design-tokens': {}
 
   '@tektrg/diagram-kit@0.1.0(react@19.2.4)':
     dependencies:
