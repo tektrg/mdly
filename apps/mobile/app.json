@@ -14,13 +14,20 @@
 				"usesNonExemptEncryption": false
 			}
 		},
-		"plugins": [
-			"expo-router",
-			"expo-secure-store",
-			"expo-sqlite"
-		],
+		"plugins": ["expo-router", "expo-secure-store", "expo-sqlite"],
 		"experiments": {
 			"typedRoutes": false
-		}
+		},
+		"extra": {
+			"router": {
+				"asyncRoutes": {
+					"web": true
+				}
+			},
+			"eas": {
+				"projectId": "267d96ad-7372-4906-9ee8-6f60e4a7bd0e"
+			}
+		},
+		"owner": "tektrg-github"
 	}
 }
