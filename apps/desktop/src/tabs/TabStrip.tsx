@@ -19,6 +19,7 @@ import {
 	dropIndicatorClass,
 	useViewReorderDrag,
 } from "../documentTable/viewReorderDrag";
+import { WINDOW_CHROME_INSET_CLASS } from "../documentTable/windowChromeInset";
 import { cn } from "../lib/utils";
 import { viewerStore } from "../store/state";
 import {
@@ -106,8 +107,15 @@ export function TabStrip() {
 
 	return (
 		<div
-			className="flex h-9 shrink-0 items-end gap-1 border-b border-border/60 px-2"
+			// The window's top band is the drag strip + traffic lights: a strip
+			// painted there loses every click to window dragging. Sit below it,
+			// the same rule every other top header follows (windowChromeInset.ts).
+			className={cn(
+				"flex shrink-0 items-end gap-1 border-b border-border/60 px-2 [min-block-size:2.25rem]",
+				WINDOW_CHROME_INSET_CLASS,
+			)}
 			data-tab-strip
+			data-window-no-drag
 		>
 			<div
 				ref={scrollRef}
