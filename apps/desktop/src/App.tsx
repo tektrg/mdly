@@ -124,7 +124,6 @@ import {
 	workspaceStore,
 } from "./store/state";
 import { installOpenIntentCapture } from "./tabs/openIntent";
-import { TabStrip } from "./tabs/TabStrip";
 import {
 	activateTabIndex,
 	closeCurrentTab,
@@ -1028,11 +1027,8 @@ function App() {
 						footer={sidebarFooter}
 					/>
 				)}
-				<section
-					className="flex min-h-0 flex-1 flex-col overflow-hidden"
-					data-window-stack
-				>
-					{isSingleFile ? null : <TabStrip />}
+				{/* Tabs live in MainPanel's document pane, never above the list column. */}
+				<section className="flex min-h-0 flex-1 flex-col overflow-hidden">
 					{inboxOpen ? (
 						<InboxScreen
 							documentPane={{

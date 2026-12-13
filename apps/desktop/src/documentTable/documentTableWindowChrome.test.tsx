@@ -67,10 +67,12 @@ describe("document table window chrome (B2)", () => {
 		return container.querySelector<HTMLElement>("header")?.className ?? "";
 	}
 
-	it("reserves at least the drag strip's own height, so the two cannot drift", () => {
+	it("reserves exactly the drag strip's height, so the two cannot drift", () => {
 		// The floor is the strip height itself; if `index.css` ever changes it,
 		// this test fails instead of the header silently sliding back under it.
-		expect(dragStripBlockSize()).toBe("2.75rem");
+		expect(dragStripBlockSize()).toBe("var(--mdly-window-band-height)");
+		const band = indexCss().match(/\.mdly-window-top\s*\{[^}]*\}/)?.[0];
+		expect(band).toContain("var(--mdly-window-band-height)");
 	});
 
 	it("starts the full table's header content below the drag strip", () => {
@@ -113,6 +115,20 @@ describe("document table window chrome (B2)", () => {
 		expect(headerClassName()).toContain(WINDOW_CHROME_INSET_CLASS);
 		expect(headerClassName()).not.toMatch(/\bpt-\d/);
 		expect(headerClassName()).not.toMatch(/\bpy-\d/);
+	});
+
+	it("keeps the drag band slim: the traffic-light row, room for the pill", () => {
+		// Owner 2026-12-13: one slim row, not a 2.75rem band plus the tab strip.
+		const height = indexCss().match(
+			/--mdly-window-band-height:\s*([^;]+);/,
+		)?.[1];
+		expect(height?.replace(/\s+/g, " ")).toBe(
+			"max( 2.25rem, var(--hubble-traffic-light-top-inset, 0px) )",
+		);
+		// The 2rem note-actions pill is centred in the band, not hung below it.
+		expect(indexCss()).toMatch(
+			/\.mdly-window-band-pill\s*\{\s*inset-block-start:\s*calc\(\(var\(--mdly-window-band-height\) - 2rem\) \/ 2\);/,
+		);
 	});
 
 	it("reserves the band once: a surface under the tab strip gets a normal gap", () => {

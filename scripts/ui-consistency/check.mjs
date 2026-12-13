@@ -74,6 +74,7 @@ const REORDER_DEFINERS = new Set([
  */
 export const WINDOW_TOP_FILE = "apps/desktop/src/App.tsx";
 export const WINDOW_TOP_SURFACES = {
+	// Rendered by MainPanel's document pane only (see WINDOW_ROW_FORBIDDEN).
 	TabStrip: { file: "apps/desktop/src/tabs/TabStrip.tsx" },
 	NavViewBar: { file: "apps/desktop/src/documentTable/NavViewBar.tsx" },
 	// The kit sidebar's own header is a drag region that clears the traffic lights.
@@ -90,6 +91,16 @@ export const WINDOW_TOP_SURFACES = {
 };
 /** Pass-through wrappers: their top surfaces are registered above. */
 export const WINDOW_TOP_CONTAINERS = new Set(["MainPanel"]);
+/**
+ * Surfaces that must not sit directly in App's window row. Tabs belong over the
+ * note, not over the list/sidebar column (owner 2026-12-13): they render at the
+ * top of MainPanel's `data-document-pane`.
+ */
+export const WINDOW_ROW_FORBIDDEN = {
+	TabStrip:
+		"tabs span the list/sidebar column here: render <TabStrip /> at the top of MainPanel's data-document-pane instead (owner 2026-12-13)",
+};
+export const TAB_STRIP_HOME = "apps/desktop/src/components/MainPanel.tsx";
 const INSET_USE = /^(?!\s*import\b).*\bWINDOW_CHROME_INSET_CLASS\b/m;
 const INSET_ALLOW =
 	/ui-lint-allow chrome-inset:\s*\S.*\(until (\d{4}-\d{2}-\d{2}), approved: [^)\s][^)]*\)/;
@@ -130,7 +141,27 @@ export function scanWindowTop(
 				msg: "no `data-window-row` element: keep the marker on the window's content row so chrome-inset can find top-of-window surfaces",
 			},
 		];
+	let home = "";
+	try {
+		home = read(TAB_STRIP_HOME);
+	} catch {}
+	if (
+		!/data-document-pane[^>]*>\s*(\{\/\*[\s\S]*?\*\/\}\s*)?<TabStrip\b/.test(
+			home,
+		)
+	)
+		out.push({
+			file: TAB_STRIP_HOME,
+			msg: "<TabStrip /> must be the first child of the document pane (data-document-pane), so tabs sit over the note only (owner 2026-12-13)",
+		});
 	for (const name of names) {
+		if (WINDOW_ROW_FORBIDDEN[name]) {
+			out.push({
+				file: WINDOW_TOP_FILE,
+				msg: `<${name}>: ${WINDOW_ROW_FORBIDDEN[name]}`,
+			});
+			continue;
+		}
 		if (WINDOW_TOP_CONTAINERS.has(name) || WINDOW_TOP_SURFACES[name]) continue;
 		out.push({
 			file: WINDOW_TOP_FILE,

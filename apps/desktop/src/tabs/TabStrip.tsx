@@ -39,8 +39,9 @@ const COMPACT_WIDTH = 520;
 type TabMenu = { tab: Tab; anchor: MenuAnchor; open: boolean };
 
 /**
- * The window's tab strip, above the list/document area. Shown only once there
- * are two or more tabs (chrome on intent: one tab is just "the open note").
+ * The tab strip: top of the document pane only (MainPanel), never above the
+ * list column; hidden with no note pane (Inbox, plugin screens, the table) while
+ * tabs stay in state. Shown once a note is open.
  * Drag to reorder; twins: ⌃⇧←/→ and the tab menu's Move Left/Right.
  */
 export function TabStrip() {

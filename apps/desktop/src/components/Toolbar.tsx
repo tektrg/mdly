@@ -255,7 +255,7 @@ export function Toolbar({
 
 	return (
 		<>
-			<div className="desktop-window-no-drag pointer-events-none fixed end-3 top-3 z-30">
+			<div className="desktop-window-no-drag mdly-window-band-pill pointer-events-none fixed end-3 z-30">
 				<div className="pointer-events-auto flex items-center gap-0.5 rounded-full bg-background/78 p-0.5 shadow-[0_2px_8px_rgb(15_23_42/0.045)] backdrop-blur-md">
 					{showReviewChip && (
 						<>

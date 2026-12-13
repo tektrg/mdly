@@ -200,16 +200,21 @@
 }
 
 /*
- * Window top band (documentTable/windowChromeInset.ts). The topmost surface of
- * a window column reserves the drag strip's band; anything stacked below it
- * (the list under the tab strip) or inside it gets a normal gap instead, so the
- * band is never reserved twice.
+ * Window top band (documentTable/windowChromeInset.ts): one slim row, the
+ * height of the traffic-light row (owner 2026-12-13). Floor 2.25rem = the macOS
+ * toolbar the lights are centred in (electron/zoom.ts `toolbarHeight`), which
+ * also fits the 2rem note-actions pill centred beside them. The topmost surface
+ * of a window column reserves it; anything stacked below it (the document under
+ * the tab strip) or inside it gets a normal gap, so it is never reserved twice.
  */
-.mdly-window-top {
-	padding-block-start: var(
-		--mdly-window-band,
-		max(2.75rem, calc(var(--hubble-traffic-light-top-inset, 0px) + 0.375rem))
+:root {
+	--mdly-window-band-height: max(
+		2.25rem,
+		var(--hubble-traffic-light-top-inset, 0px)
 	);
+}
+.mdly-window-top {
+	padding-block-start: var(--mdly-window-band, var(--mdly-window-band-height));
 }
 .mdly-window-top *,
 [data-window-stack] > .mdly-window-top ~ * {
@@ -221,12 +226,17 @@
 	z-index: 10;
 	inset-block-start: 0;
 	inset-inline: 0;
-	block-size: 2.75rem;
+	block-size: var(--mdly-window-band-height);
 	-webkit-app-region: drag;
 }
 
 .desktop-window-drag-region {
 	-webkit-app-region: drag;
+}
+
+/* Note-actions pill (Toolbar): centred in the slim band, beside the lights. */
+.mdly-window-band-pill {
+	inset-block-start: calc((var(--mdly-window-band-height) - 2rem) / 2);
 }
 
 @keyframes welcome-rise {

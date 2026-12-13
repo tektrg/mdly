@@ -60,6 +60,7 @@ import {
 	rememberCommentsOpen,
 	unmountAll,
 } from "../tabs/mountedDocs";
+import { TabStrip } from "../tabs/TabStrip";
 import { openInNewTab } from "../tabs/tabActions";
 import { DocumentViewer } from "./DocumentViewer";
 import { RevisionHistoryPanel } from "./RevisionHistoryPanel";
@@ -312,8 +313,11 @@ export function MainPanel({
 			/>
 			<div
 				data-document-pane
+				data-window-stack
 				className="flex min-h-0 flex-1 flex-col overflow-hidden"
 			>
+				{/* Tabs sit over the note only (owner 2026-12-13), right under the slim drag band. */}
+				<TabStrip />
 				<DocumentPaneBody
 					isSingleFile={false}
 					hasWorkspaceSidecar={hasWorkspaceSidecar}

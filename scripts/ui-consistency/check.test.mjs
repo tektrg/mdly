@@ -7,6 +7,7 @@ import {
 	scanReorderTwins,
 	scanSource,
 	scanWindowTop,
+	TAB_STRIP_HOME,
 	WINDOW_TOP_FILE,
 	WINDOW_TOP_SURFACES,
 } from "./check.mjs";
@@ -124,18 +125,24 @@ test("exceptions need a reason, an expiry and a human approver", () => {
 	);
 });
 
-// App.tsx shape: the window row, the tab strip first in the document column.
+// App.tsx shape: the window row; tabs live in MainPanel's document pane.
+const PANEL = `
+			<div
+				data-document-pane
+				data-window-stack
+				className="flex min-h-0 flex-1 flex-col overflow-hidden"
+			>
+				{/* Tabs sit over the note only. */}
+				<TabStrip />
+				<DocumentPaneBody />
+			</div>`;
 const APP = `
 	return (
 		<main className="flex h-dvh flex-col">
 			<WindowDragRegion />
 			<div className="flex min-h-0 flex-1 overflow-hidden" data-window-row>
 				{showViewBar ? <NavViewBar /> : <Sidebar footer={footer} />}
-				<section
-					className="flex min-h-0 flex-1 flex-col overflow-hidden"
-					data-window-stack
-				>
-					{isSingleFile ? null : <TabStrip />}
+				<section className="flex min-h-0 flex-1 flex-col overflow-hidden">
 					{inboxOpen ? <InboxScreen /> : pluginOpen ? <PluginScreen /> : <MainPanel />}
 				</section>
 			</div>
@@ -144,7 +151,7 @@ const APP = `
 	);`;
 const INSET = `import { WINDOW_CHROME_INSET_CLASS } from "./windowChromeInset";\n<header className={cn("px-3", WINDOW_CHROME_INSET_CLASS)}>`;
 function windowTop(overrides) {
-	const files = { [WINDOW_TOP_FILE]: APP };
+	const files = { [WINDOW_TOP_FILE]: APP, [TAB_STRIP_HOME]: PANEL };
 	for (const { file } of Object.values(WINDOW_TOP_SURFACES))
 		files[file] = INSET;
 	files["packages/workspace-kit/src/nav/Sidebar.tsx"] =
@@ -188,7 +195,7 @@ test("E windowChromeInset.ts origin: document-table header under the drag strip"
 });
 
 test("E: a new header rendered in the window row must be registered", () => {
-	const app = APP.replace("<TabStrip />", "<TabStrip />\n<FilterBar />");
+	const app = APP.replace("<MainPanel />", "<MainPanel />\n<FilterBar />");
 	const errs = windowTop({ [WINDOW_TOP_FILE]: app });
 	assert.equal(errs.length, 1);
 	assert.match(errs[0].msg, /<FilterBar>/);
@@ -205,5 +212,27 @@ test("E: a new header rendered in the window row must be registered", () => {
 			[strip]: `// ui-lint-allow chrome-inset: floats below a fixed bar (until 2027-01-31, approved: owner)`,
 		}),
 		[],
+	);
+});
+
+test("E 2026-12-13: tab strip spanning the list/sidebar column", () => {
+	// The pre-fix shape: TabStrip first in App's document column, over the list.
+	const app = APP.replace(
+		"{inboxOpen",
+		"{isSingleFile ? null : <TabStrip />}\n{inboxOpen",
+	);
+	const errs = windowTop({ [WINDOW_TOP_FILE]: app, [TAB_STRIP_HOME]: "" });
+	assert.equal(errs.length, 2);
+	assert.match(errs[0].msg, /first child of the document pane/);
+	assert.match(errs[1].msg, /<TabStrip>: tabs span the list/);
+	// Moved out of the pane's top (e.g. under the body) also fails.
+	assert.equal(
+		windowTop({
+			[TAB_STRIP_HOME]: PANEL.replace("<TabStrip />", "").replace(
+				"<DocumentPaneBody />",
+				"<DocumentPaneBody />\n<TabStrip />",
+			),
+		}).length,
+		1,
 	);
 });
