@@ -48,6 +48,16 @@ export async function sendMail(
 	env: Env,
 	message: MailMessage,
 ): Promise<MailResult> {
+	// Test outbox wins over the real binding: the test config reuses
+	// wrangler.toml, which declares EMAIL + MAIL_FROM. Never set in production.
+	if (env.MAIL_TRANSPORT === "outbox") {
+		await directoryStub(env).recordOutbox({
+			to: message.to,
+			subject: message.subject,
+			text: message.text,
+		});
+		return { ok: true };
+	}
 	if (env.EMAIL && env.MAIL_FROM) {
 		try {
 			await env.EMAIL.send({
@@ -70,14 +80,6 @@ export async function sendMail(
 				message: "Couldn't send the email. Try again shortly.",
 			};
 		}
-	}
-	if (env.MAIL_TRANSPORT === "outbox") {
-		await directoryStub(env).recordOutbox({
-			to: message.to,
-			subject: message.subject,
-			text: message.text,
-		});
-		return { ok: true };
 	}
 	if (env.MAIL_DEV_LOG === "1") {
 		console.log(
