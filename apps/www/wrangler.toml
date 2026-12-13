@@ -53,13 +53,14 @@ new_sqlite_classes = ["DirectoryDurableObject"]
 
 # Per-person sign-in (magic link) + invites. Set OWNER_EMAIL to the address the
 # owner signs in with (maps to the same user as the deprecated APP_PASSWORD).
-# Email sending: onboard the sender domain to Cloudflare Email Sending, then
-# uncomment the binding and set MAIL_FROM to an address on that domain.
-# [vars]
-# OWNER_EMAIL = "you@example.com"
-# MAIL_FROM = "noreply@theindie.app"
-# [[send_email]]
-# name = "EMAIL"
+# OWNER_EMAIL is a Worker SECRET (`wrangler secret put OWNER_EMAIL`) — this repo
+# is public, so the owner's address never goes in this file.
+# theindie.app is onboarded to Cloudflare Email Sending (2026-12-13).
+[vars]
+MAIL_FROM = "noreply@theindie.app"
+
+[[send_email]]
+name = "EMAIL"
 
 # Nightly orphan-asset GC (R5) — same time-of-day as the old Convex cron.
 #
@@ -81,3 +82,4 @@ new_sqlite_classes = ["DirectoryDurableObject"]
 
 # Secrets (set via `wrangler secret put`, not committed):
 #   APP_PASSWORD — the single shared login password (R38, R41).
+#   OWNER_EMAIL  — the owner's sign-in email (per-person sign-in).
