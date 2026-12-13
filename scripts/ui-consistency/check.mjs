@@ -62,6 +62,97 @@ const REORDER_DEFINERS = new Set([
 	"apps/desktop/src/documentTable/columnOrder.ts",
 ]);
 
+/**
+ * Top-of-window surfaces: components that can be the first in-flow thing in a
+ * window column, i.e. sit under `.desktop-window-drag-strip` (fixed, z-10,
+ * `-webkit-app-region: drag`). Each must reserve that band, or its clicks drag
+ * the window (documentTable/windowChromeInset.ts). `proof` defaults to using
+ * WINDOW_CHROME_INSET_CLASS outside an import line.
+ *
+ * Every component rendered inside App.tsx's `data-window-row` block must be
+ * listed here (or in WINDOW_TOP_CONTAINERS), so a new header can't slip in.
+ */
+export const WINDOW_TOP_FILE = "apps/desktop/src/App.tsx";
+export const WINDOW_TOP_SURFACES = {
+	TabStrip: { file: "apps/desktop/src/tabs/TabStrip.tsx" },
+	NavViewBar: { file: "apps/desktop/src/documentTable/NavViewBar.tsx" },
+	// The kit sidebar's own header is a drag region that clears the traffic lights.
+	Sidebar: {
+		file: "packages/workspace-kit/src/nav/Sidebar.tsx",
+		proof: /desktop-window-drag-region[^"]*--hubble-traffic-light-top-inset/,
+	},
+	InboxScreen: { file: "apps/desktop/src/inbox/InboxScreen.tsx" },
+	PluginScreen: { file: "apps/desktop/src/plugins/PluginScreen.tsx" },
+	DocumentTable: { file: "apps/desktop/src/documentTable/DocumentTable.tsx" },
+	DocumentNarrowList: {
+		file: "apps/desktop/src/documentTable/DocumentNarrowList.tsx",
+	},
+};
+/** Pass-through wrappers: their top surfaces are registered above. */
+export const WINDOW_TOP_CONTAINERS = new Set(["MainPanel"]);
+const INSET_USE = /^(?!\s*import\b).*\bWINDOW_CHROME_INSET_CLASS\b/m;
+const INSET_ALLOW =
+	/ui-lint-allow chrome-inset:\s*\S.*\(until (\d{4}-\d{2}-\d{2}), approved: [^)\s][^)]*\)/;
+
+/** Components rendered in the window row block of App.tsx (element with `data-window-row`). */
+export function windowRowComponents(text) {
+	const lines = text.split("\n");
+	const start = lines.findIndex((l) => /\bdata-window-row\b/.test(l));
+	if (start < 0) return null;
+	let open = start;
+	while (open > 0 && !/<[a-z]+[\s>]|<[a-z]+$/.test(lines[open])) open -= 1;
+	const tag = lines[open].match(/<([a-z]+)/)[1];
+	const opener = new RegExp(`<${tag}(?=[\\s>])|<${tag}$`, "g");
+	const closer = new RegExp(`</${tag}>`, "g");
+	let depth = 0;
+	const names = new Set();
+	for (let i = open; i < lines.length; i += 1) {
+		depth += (lines[i].match(opener) ?? []).length;
+		depth -= (lines[i].match(closer) ?? []).length;
+		if (i > start)
+			for (const m of lines[i].matchAll(/<([A-Z]\w*)/g)) names.add(m[1]);
+		if (depth <= 0 && i >= start) break;
+	}
+	return [...names];
+}
+
+/** Top-of-window surfaces that don't reserve the drag band, or aren't registered. */
+export function scanWindowTop(
+	read,
+	today = new Date().toISOString().slice(0, 10),
+) {
+	const out = [];
+	const names = windowRowComponents(read(WINDOW_TOP_FILE));
+	if (!names)
+		return [
+			{
+				file: WINDOW_TOP_FILE,
+				msg: "no `data-window-row` element: keep the marker on the window's content row so chrome-inset can find top-of-window surfaces",
+			},
+		];
+	for (const name of names) {
+		if (WINDOW_TOP_CONTAINERS.has(name) || WINDOW_TOP_SURFACES[name]) continue;
+		out.push({
+			file: WINDOW_TOP_FILE,
+			msg: `<${name}> renders at the top of a window column but isn't in WINDOW_TOP_SURFACES (scripts/ui-consistency/check.mjs): give its header WINDOW_CHROME_INSET_CLASS (documentTable/windowChromeInset.ts), then register it`,
+		});
+	}
+	for (const [name, { file, proof }] of Object.entries(WINDOW_TOP_SURFACES)) {
+		let text = "";
+		try {
+			text = read(file);
+		} catch {}
+		const allow = text.match(INSET_ALLOW);
+		if (allow && allow[1] >= today) continue;
+		if ((proof ?? INSET_USE).test(text)) continue;
+		out.push({
+			file,
+			msg: `${name} sits in the window's top drag band without reserving it, so clicks there drag the window: add WINDOW_CHROME_INSET_CLASS (documentTable/windowChromeInset.ts) to its top element (chrome-inset)`,
+		});
+	}
+	return out;
+}
+
 const isCss = (file) => file.endsWith(".css");
 
 /** Pixel values other than 0 / 1px hairlines. */
@@ -271,7 +362,7 @@ function main() {
 			counts[file][h.rule] = (counts[file][h.rule] ?? 0) + 1;
 		}
 	}
-	const twinErrors = scanReorderTwins(files, read);
+	const twinErrors = [...scanReorderTwins(files, read), ...scanWindowTop(read)];
 	if (update) {
 		const sorted = Object.fromEntries(
 			Object.keys(counts)

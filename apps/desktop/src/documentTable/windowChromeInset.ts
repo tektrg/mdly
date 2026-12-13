@@ -19,6 +19,13 @@
  *   pushes the macOS window buttons lower pushes this header down with them.
  *
  * Logical property (`padding-block-start`), per the repo's spacing rule.
+ *
+ * Reserved once: the rule lives in index.css (`.mdly-window-top`). A surface
+ * stacked under another reserving surface in a `data-window-stack` column (the
+ * list under the tab strip), or nested inside one, gets `--space-2` instead of
+ * a second empty band.
+ *
+ * Enforced: every top-of-window surface is registered in WINDOW_TOP_SURFACES
+ * (scripts/ui-consistency/check.mjs) and must use this class.
  */
-export const WINDOW_CHROME_INSET_CLASS =
-	"[padding-block-start:max(2.75rem,calc(var(--hubble-traffic-light-top-inset,0px)+0.375rem))]";
+export const WINDOW_CHROME_INSET_CLASS = "mdly-window-top";

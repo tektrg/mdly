@@ -3,7 +3,13 @@
 // Run: node --test scripts/ui-consistency/ (part of `pnpm check`).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { scanReorderTwins, scanSource } from "./check.mjs";
+import {
+	scanReorderTwins,
+	scanSource,
+	scanWindowTop,
+	WINDOW_TOP_FILE,
+	WINDOW_TOP_SURFACES,
+} from "./check.mjs";
 
 const rules = (file, text) =>
 	scanSource(file, text, "2026-12-05").map((h) => h.rule);
@@ -115,5 +121,89 @@ test("exceptions need a reason, an expiry and a human approver", () => {
 			`className="z-50" // ui-lint-allow z-raw: old (until 2026-01-01, approved: owner)`,
 		),
 		["z-raw"],
+	);
+});
+
+// App.tsx shape: the window row, the tab strip first in the document column.
+const APP = `
+	return (
+		<main className="flex h-dvh flex-col">
+			<WindowDragRegion />
+			<div className="flex min-h-0 flex-1 overflow-hidden" data-window-row>
+				{showViewBar ? <NavViewBar /> : <Sidebar footer={footer} />}
+				<section
+					className="flex min-h-0 flex-1 flex-col overflow-hidden"
+					data-window-stack
+				>
+					{isSingleFile ? null : <TabStrip />}
+					{inboxOpen ? <InboxScreen /> : pluginOpen ? <PluginScreen /> : <MainPanel />}
+				</section>
+			</div>
+			<SettingsDialog open={settingsOpen} />
+		</main>
+	);`;
+const INSET = `import { WINDOW_CHROME_INSET_CLASS } from "./windowChromeInset";\n<header className={cn("px-3", WINDOW_CHROME_INSET_CLASS)}>`;
+function windowTop(overrides) {
+	const files = { [WINDOW_TOP_FILE]: APP };
+	for (const { file } of Object.values(WINDOW_TOP_SURFACES))
+		files[file] = INSET;
+	files["packages/workspace-kit/src/nav/Sidebar.tsx"] =
+		`<div className="desktop-window-drag-region flex pt-[calc(var(--hubble-traffic-light-top-inset,0px)+0.375rem)]">`;
+	Object.assign(files, overrides);
+	return scanWindowTop((f) => {
+		if (!(f in files)) throw new Error(f);
+		return files[f];
+	}, "2026-12-13");
+}
+
+test("E 9c091db: tab strip painted in the window's drag band", () => {
+	assert.deepEqual(windowTop({}), []);
+	// The pre-fix strip: first child of the document column, no inset.
+	const strip = "apps/desktop/src/tabs/TabStrip.tsx";
+	const errs = windowTop({
+		[strip]: `<div className="flex h-9 shrink-0 items-end gap-1 border-b border-border/60 px-2" data-tab-strip>`,
+	});
+	assert.deepEqual(
+		errs.map((e) => e.file),
+		[strip],
+	);
+	// Importing the class without using it doesn't count.
+	assert.equal(
+		windowTop({
+			[strip]: `import { WINDOW_CHROME_INSET_CLASS } from "../documentTable/windowChromeInset";\n<div className="h-9">`,
+		}).length,
+		1,
+	);
+});
+
+test("E windowChromeInset.ts origin: document-table header under the drag strip", () => {
+	const table = "apps/desktop/src/documentTable/DocumentTable.tsx";
+	const errs = windowTop({
+		[table]: `<header data-document-table-header className="shrink-0 px-3 pt-3">`,
+	});
+	assert.deepEqual(
+		errs.map((e) => e.file),
+		[table],
+	);
+});
+
+test("E: a new header rendered in the window row must be registered", () => {
+	const app = APP.replace("<TabStrip />", "<TabStrip />\n<FilterBar />");
+	const errs = windowTop({ [WINDOW_TOP_FILE]: app });
+	assert.equal(errs.length, 1);
+	assert.match(errs[0].msg, /<FilterBar>/);
+	// Marker removed → the check can't silently pass.
+	assert.equal(
+		windowTop({ [WINDOW_TOP_FILE]: APP.replace(" data-window-row", "") })
+			.length,
+		1,
+	);
+	// Exception needs a reason, expiry and approver.
+	const strip = "apps/desktop/src/tabs/TabStrip.tsx";
+	assert.deepEqual(
+		windowTop({
+			[strip]: `// ui-lint-allow chrome-inset: floats below a fixed bar (until 2027-01-31, approved: owner)`,
+		}),
+		[],
 	);
 });

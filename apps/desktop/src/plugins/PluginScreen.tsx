@@ -35,7 +35,9 @@ import {
 	pointerAnchor,
 } from "../documentTable/properties/PropertyMenu";
 import { useNavContainerWidth } from "../documentTable/useNavContainerWidth";
+import { WINDOW_CHROME_INSET_CLASS } from "../documentTable/windowChromeInset";
 import { PEEK_DOCUMENT_MIN_WIDTH } from "../lib/navLayout";
+import { cn } from "../lib/utils";
 import { loadPath } from "../store/actions";
 import { openInNewTab } from "../tabs/tabActions";
 import { PluginBoard } from "./PluginBoard";
@@ -670,7 +672,12 @@ function ScreenLevel({
 			tabIndex={0}
 			onKeyDown={onKeyDown}
 		>
-			<header className="flex shrink-0 items-center gap-2 border-b border-border/60 [padding-block:0.5rem] [padding-inline:0.75rem]">
+			<header
+				className={cn(
+					"flex shrink-0 items-center gap-2 border-b border-border/60 [padding-block-end:0.5rem] [padding-inline:0.75rem]",
+					WINDOW_CHROME_INSET_CLASS,
+				)}
+			>
 				{level === "open" ? (
 					<Button
 						variant="ghost"

@@ -199,6 +199,23 @@
 	}
 }
 
+/*
+ * Window top band (documentTable/windowChromeInset.ts). The topmost surface of
+ * a window column reserves the drag strip's band; anything stacked below it
+ * (the list under the tab strip) or inside it gets a normal gap instead, so the
+ * band is never reserved twice.
+ */
+.mdly-window-top {
+	padding-block-start: var(
+		--mdly-window-band,
+		max(2.75rem, calc(var(--hubble-traffic-light-top-inset, 0px) + 0.375rem))
+	);
+}
+.mdly-window-top *,
+[data-window-stack] > .mdly-window-top ~ * {
+	--mdly-window-band: var(--space-2);
+}
+
 .desktop-window-drag-strip {
 	position: fixed;
 	z-index: 10;

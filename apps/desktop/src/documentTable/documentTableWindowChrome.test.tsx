@@ -8,6 +8,7 @@ import { DocumentNarrowList } from "./DocumentNarrowList";
 import { DocumentTable } from "./DocumentTable";
 import type { DocumentListingState } from "./documentListingState";
 import { buildRows, viewWith } from "./testFixtures";
+import { WINDOW_CHROME_INSET_CLASS } from "./windowChromeInset";
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -28,6 +29,12 @@ const LISTED: DocumentListingState = { kind: "listed" };
  * Chromium's paint-order resolution of `-webkit-app-region`, not reliably
  * clickable at all.
  */
+function indexCss(): string {
+	return readFileSync(join(import.meta.dirname, "..", "index.css"), {
+		encoding: "utf8",
+	});
+}
+
 function dragStripBlockSize(): string {
 	// `import.meta.dirname`, not `new URL(...)`: happy-dom replaces the global
 	// `URL`, and `fileURLToPath` then rejects it.
@@ -81,9 +88,7 @@ describe("document table window chrome (B2)", () => {
 			);
 		});
 
-		expect(headerClassName()).toContain(
-			"[padding-block-start:max(2.75rem,calc(var(--hubble-traffic-light-top-inset,0px)+0.375rem))]",
-		);
+		expect(headerClassName()).toContain(WINDOW_CHROME_INSET_CLASS);
 		// A physical `pt-*` on the same element would silently win or lose
 		// depending on class order, and violates the repo's logical-props rule.
 		expect(headerClassName()).not.toMatch(/\bpt-\d/);
@@ -105,10 +110,35 @@ describe("document table window chrome (B2)", () => {
 			);
 		});
 
-		expect(headerClassName()).toContain(
-			"[padding-block-start:max(2.75rem,calc(var(--hubble-traffic-light-top-inset,0px)+0.375rem))]",
-		);
+		expect(headerClassName()).toContain(WINDOW_CHROME_INSET_CLASS);
 		expect(headerClassName()).not.toMatch(/\bpt-\d/);
 		expect(headerClassName()).not.toMatch(/\bpy-\d/);
+	});
+
+	it("reserves the band once: a surface under the tab strip gets a normal gap", () => {
+		// The selector that turns the band off (index.css). Custom-property
+		// inheritance isn't modelled by happy-dom, so match the selector itself.
+		const reset = indexCss().match(
+			/([^{}]+)\{\s*--mdly-window-band:\s*var\(--space-2\);/,
+		)?.[1];
+		if (!reset) throw new Error("band reset rule not found in index.css");
+		const selector = reset.replace(/\/\*[\s\S]*?\*\//g, "").trim();
+		container.innerHTML = `
+			<section data-window-stack>
+				<div class="${WINDOW_CHROME_INSET_CLASS}" data-tab-strip><span id="in-strip"></span></div>
+				<div id="below"><header class="${WINDOW_CHROME_INSET_CLASS}"></header></div>
+			</section>
+			<div data-window-row>
+				<nav class="${WINDOW_CHROME_INSET_CLASS}"></nav>
+				<section id="beside" data-window-stack></section>
+			</div>`;
+		const off = (q: string) =>
+			(container.querySelector(q) as HTMLElement).matches(selector);
+		// The list under the strip (and everything in it) loses the band…
+		expect(off("#below")).toBe(true);
+		expect(off("#in-strip")).toBe(true);
+		// …the strip itself keeps it, and a column beside a sidebar is untouched.
+		expect(off("[data-tab-strip]")).toBe(false);
+		expect(off("#beside")).toBe(false);
 	});
 });

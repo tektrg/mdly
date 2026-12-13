@@ -1018,7 +1018,7 @@ function App() {
 				notionSyncMode={notionSyncMode}
 				docImported={docImported}
 			/>
-			<div className="flex min-h-0 flex-1 overflow-hidden">
+			<div className="flex min-h-0 flex-1 overflow-hidden" data-window-row>
 				{isSingleFile ? null : showViewBar && hasWorkspace ? (
 					<NavViewBar />
 				) : (
@@ -1028,7 +1028,10 @@ function App() {
 						footer={sidebarFooter}
 					/>
 				)}
-				<section className="flex min-h-0 flex-1 flex-col overflow-hidden">
+				<section
+					className="flex min-h-0 flex-1 flex-col overflow-hidden"
+					data-window-stack
+				>
 					{isSingleFile ? null : <TabStrip />}
 					{inboxOpen ? (
 						<InboxScreen

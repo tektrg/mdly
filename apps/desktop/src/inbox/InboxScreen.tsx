@@ -25,6 +25,7 @@ import {
 	PropertyMenuSeparator,
 	pointerAnchor,
 } from "../documentTable/properties/PropertyMenu";
+import { WINDOW_CHROME_INSET_CLASS } from "../documentTable/windowChromeInset";
 import { cn } from "../lib/utils";
 import {
 	type PluginDocumentPaneProps,
@@ -237,7 +238,12 @@ export function InboxScreen({
 			className="flex h-full min-h-0 flex-1 flex-col outline-hidden"
 			data-inbox-screen
 		>
-			<header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border/60 [padding-block:0.5rem] [padding-inline:0.75rem]">
+			<header
+				className={cn(
+					"flex shrink-0 flex-wrap items-center gap-2 border-b border-border/60 [padding-block-end:0.5rem] [padding-inline:0.75rem]",
+					WINDOW_CHROME_INSET_CLASS,
+				)}
+			>
 				<MingcuteInboxLine
 					aria-hidden="true"
 					className="size-3.5 text-muted-foreground"
