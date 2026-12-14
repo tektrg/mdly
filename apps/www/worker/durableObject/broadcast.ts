@@ -11,6 +11,10 @@
  * Hibernatable WebSocket API (`ctx.acceptWebSocket`) exists.
  */
 
+/** Client heartbeat and the runtime's auto-response (never wakes the DO). */
+export const HEARTBEAT_PING = "ping";
+export const HEARTBEAT_PONG = "pong";
+
 export type VersionBroadcastMessage = {
 	type: "version";
 	version: number;

@@ -54,7 +54,10 @@ type FakeBroadcastSocket = {
 };
 
 /**
- * `echoPing` mirrors the real Worker's `webSocketMessage` handler
+ * `echoPing` mirrors servers deployed BEFORE sync efficiency fix 2 (current
+ * servers answer "ping" with a runtime auto-response "pong" instead — see
+ * idlePolling.test.ts); the client must keep working against both. It was
+ * the real Worker's `webSocketMessage` handler
  * (apps/www/worker/durableObject/workspaceDurableObject.ts, ~line 70), which
  * echoes a `{type:"version"}` message back in reply to the client's own
  * "ping" — in production that echo is the ONLY thing that keeps a healthy

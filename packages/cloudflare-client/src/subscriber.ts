@@ -16,6 +16,15 @@ export type Subscriber = {
 		callback: () => void,
 		onError: (err: Error) => void,
 	): () => void;
+	/**
+	 * Socket health for one workspace (true = live socket open). Optional so
+	 * test doubles and older callers keep compiling. Lets a UI show "live"
+	 * without waiting for a change to arrive.
+	 */
+	onConnectionChange?(
+		workspaceId: string,
+		callback: (open: boolean) => void,
+	): () => void;
 	close(): Promise<void>;
 };
 
@@ -148,6 +157,16 @@ const WEBSOCKET_OPEN = 1;
 const CONNECT_TIMEOUT_MS = 10_000;
 
 /**
+ * Fallback while the socket is down (sync efficiency fix 2): a slow 1-row
+ * `GET /api/version` poll, doubling from 30 s to at most 5 min, so changes
+ * still arrive when WebSockets are blocked. A healthy socket never polls —
+ * the server pushes versions only on change and answers heartbeats with an
+ * auto-response that never wakes it.
+ */
+export const FALLBACK_POLL_BASE_MS = 30_000;
+export const FALLBACK_POLL_MAX_MS = 5 * 60_000;
+
+/**
  * One logical subscription to a single workspace's broadcast socket, shared
  * between however many `onFilesChanged`/`onAssetsChanged` callers are
  * currently registered for it (R25 — exactly one live connection per
@@ -165,6 +184,10 @@ class WorkspaceConnection {
 	private connectTimer: ReturnType<typeof setTimeout> | null = null;
 	/** Consecutive failed connection attempts; reset once a socket opens. */
 	private reconnectAttempts = 0;
+	private pollTimer: ReturnType<typeof setTimeout> | null = null;
+	private pollAttempts = 0;
+	private socketOpen = false;
+	private readonly connectionListeners = new Set<(open: boolean) => void>();
 	private readonly fileListeners = new Set<Listener>();
 	private readonly assetListeners = new Set<Listener>();
 
@@ -197,8 +220,25 @@ class WorkspaceConnection {
 		};
 	}
 
+	onConnectionChange(callback: (open: boolean) => void): () => void {
+		this.connectionListeners.add(callback);
+		return () => this.connectionListeners.delete(callback);
+	}
+
 	get isIdle(): boolean {
 		return this.fileListeners.size === 0 && this.assetListeners.size === 0;
+	}
+
+	private setOpen(open: boolean): void {
+		if (this.socketOpen === open) return;
+		this.socketOpen = open;
+		for (const listener of [...this.connectionListeners]) {
+			try {
+				listener(open);
+			} catch {
+				// A listener throwing must never take down the connection.
+			}
+		}
 	}
 
 	dispose(): void {
@@ -206,7 +246,9 @@ class WorkspaceConnection {
 		this.disposed = true;
 		this.stopHeartbeat();
 		if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+		this.stopFallbackPoll();
 		this.teardownSocket();
+		this.connectionListeners.clear();
 	}
 
 	private notifyAll(): void {
@@ -322,6 +364,8 @@ class WorkspaceConnection {
 		this.lastMessageAt = Date.now();
 		// A real open clears the backoff: the next blip retries fast again.
 		this.reconnectAttempts = 0;
+		this.stopFallbackPoll();
+		this.setOpen(true);
 		const isReconnect = this.hasConnectedBefore;
 		this.hasConnectedBefore = true;
 		// R42's client half: on reconnect, automatically resync from the last
@@ -339,10 +383,11 @@ class WorkspaceConnection {
 		}
 		const result = VersionMessageSchema.safeParse(parsed);
 		if (!result.success) return; // unrecognized message shape — ignore, don't throw
-		this.lastKnownVersion = Math.max(
-			this.lastKnownVersion,
-			result.data.version,
-		);
+		// Same version again (an old server's ping echo): nothing new. Any
+		// OTHER value notifies — also a lower one, which means the workspace
+		// was wiped/recreated and listeners must re-read.
+		if (result.data.version === this.lastKnownVersion) return;
+		this.lastKnownVersion = result.data.version;
 		// Self-echo suppression (2b): this client produced this version (the
 		// backend recorded it in the shared ledger when the mutation
 		// response arrived), so there is nothing to re-read. The version is
@@ -362,7 +407,11 @@ class WorkspaceConnection {
 	};
 
 	private scheduleReconnect(): void {
-		if (this.disposed || this.reconnectTimer) return;
+		if (this.disposed) return;
+		// Every path that schedules a reconnect has lost the socket.
+		this.setOpen(false);
+		this.startFallbackPoll();
+		if (this.reconnectTimer) return;
 		const delay = reconnectDelayMs(this.reconnectAttempts);
 		this.reconnectAttempts += 1;
 		this.reconnectTimer = setTimeout(() => {
@@ -400,6 +449,44 @@ class WorkspaceConnection {
 		}, interval);
 	}
 
+	private startFallbackPoll(): void {
+		if (this.disposed || this.pollTimer || this.socketOpen) return;
+		const delay = Math.min(
+			FALLBACK_POLL_BASE_MS * 2 ** this.pollAttempts,
+			FALLBACK_POLL_MAX_MS,
+		);
+		this.pollTimer = setTimeout(() => {
+			this.pollTimer = null;
+			this.pollAttempts += 1;
+			void this.pollVersionOnce().finally(() => this.startFallbackPoll());
+		}, delay);
+	}
+
+	private stopFallbackPoll(): void {
+		if (this.pollTimer) clearTimeout(this.pollTimer);
+		this.pollTimer = null;
+		this.pollAttempts = 0;
+	}
+
+	private async pollVersionOnce(): Promise<void> {
+		if (this.disposed || this.socketOpen) return;
+		try {
+			const data = await requestJson(
+				buildUrl(this.options.baseUrl, "/api/version", {
+					workspaceId: this.workspaceId,
+				}),
+				{ headers: authHeaders(this.options.auth) },
+				VersionResponseSchema,
+				"getVersion(fallback poll)",
+			);
+			if (this.disposed || data.version === this.lastKnownVersion) return;
+			this.lastKnownVersion = data.version;
+			this.notifyAll();
+		} catch {
+			// Offline as well — the next (longer) poll or reconnect retries.
+		}
+	}
+
 	private stopHeartbeat(): void {
 		if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
 		this.heartbeatTimer = null;
@@ -422,13 +509,14 @@ class WorkspaceConnection {
 				VersionResponseSchema,
 				"getVersion(reconnect resync)",
 			);
-			current = Math.max(current, data.version);
+			current = data.version;
 		} catch (err) {
 			this.notifyError(
 				err instanceof Error ? err : new CloudflareClientError(String(err)),
 			);
 		}
-		const moved = current > this.lastKnownVersion;
+		// Any difference counts: lower = the workspace was wiped/recreated.
+		const moved = current !== this.lastKnownVersion;
 		this.lastKnownVersion = current;
 		// Nothing changed while we were gone — no reason to make every
 		// listener re-list (this also absorbs the server's ping-echo, which
@@ -479,6 +567,10 @@ export function createCloudflareSubscriber(
 			subscribe("files", workspaceId, callback, onError),
 		onAssetsChanged: (workspaceId, callback, onError) =>
 			subscribe("assets", workspaceId, callback, onError),
+		// Watches an existing (or about-to-exist) connection; it does not keep
+		// one alive on its own — a files/assets listener does that.
+		onConnectionChange: (workspaceId, callback) =>
+			connectionFor(workspaceId).onConnectionChange(callback),
 		async close() {
 			for (const connection of connections.values()) connection.dispose();
 			connections.clear();

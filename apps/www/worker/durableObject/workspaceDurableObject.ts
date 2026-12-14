@@ -22,6 +22,8 @@ import {
 import {
 	acceptHibernatingWebSocket,
 	broadcastVersion,
+	HEARTBEAT_PING,
+	HEARTBEAT_PONG,
 	SOCKET_USER_HEADER,
 	userSocketTag,
 } from "./broadcast.js";
@@ -124,6 +126,24 @@ export class WorkspaceDurableObject extends DurableObject<Env> {
 		super(ctx, env);
 		this.sql = ctx.storage.sql;
 		ensureSchema(this.sql);
+		// Heartbeat without waking the DO (sync efficiency fix 2): the
+		// runtime answers the client's "ping" with "pong" on its own, so an
+		// idle socket costs no DO request and no wake-up. Versions are sent
+		// only on change (`broadcastVersion` after each mutation).
+		ctx.setWebSocketAutoResponse(
+			new WebSocketRequestResponsePair(HEARTBEAT_PING, HEARTBEAT_PONG),
+		);
+	}
+
+	/** Latest heartbeat the runtime auto-answered on any socket (ms), or null. */
+	lastAutoResponseAt(): number | null {
+		let latest: number | null = null;
+		for (const socket of this.ctx.getWebSockets()) {
+			const at = this.ctx.getWebSocketAutoResponseTimestamp(socket);
+			if (at && (latest === null || at.getTime() > latest))
+				latest = at.getTime();
+		}
+		return latest;
 	}
 
 	// --- WebSocket upgrade (hibernating) ---
@@ -161,9 +181,9 @@ export class WorkspaceDurableObject extends DurableObject<Env> {
 		ws: WebSocket,
 		_message: string | ArrayBuffer,
 	): Promise<void> {
-		// Clients don't send anything meaningful today beyond keepalive pings;
-		// echo the current version so a client can use this as a manual
-		// resync nudge without waiting for the next mutation.
+		// "ping" never reaches here (auto-response above). Any other message
+		// — e.g. "version" — is an explicit resync nudge: echo the current
+		// version without waiting for the next mutation.
 		try {
 			ws.send(JSON.stringify({ type: "version", version: this.getVersion() }));
 		} catch {

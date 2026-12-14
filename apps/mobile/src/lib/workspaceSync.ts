@@ -178,6 +178,17 @@ export class WorkspaceSync {
 			},
 			() => this.dispatch({ type: "socket", open: false }),
 		);
+		// Live as soon as the socket opens: the server no longer echoes a
+		// version per heartbeat, so "a change arrived" can't stand in for it.
+		const offConnection = this.subscriber.onConnectionChange?.(
+			this.workspaceId,
+			(open) => this.dispatch({ type: "socket", open }),
+		);
+		const offFiles = this.unsubscribeSocket;
+		this.unsubscribeSocket = () => {
+			offConnection?.();
+			offFiles();
+		};
 	}
 
 	/** Background: close the socket (iOS would kill it anyway); cache stays. */
