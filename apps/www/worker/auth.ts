@@ -46,7 +46,17 @@ export type Principal = DirectoryUser & {
 };
 
 export type AuthResult =
-	| { ok: true; principal: Principal; refreshCookie: string | null }
+	| {
+			ok: true;
+			principal: Principal;
+			refreshCookie: string | null;
+			/**
+			 * Role in the workspace passed to `authenticate`, resolved in the
+			 * SAME directory call as the principal (fix 3). Undefined when no
+			 * workspace was asked for; null = not a member.
+			 */
+			role?: WorkspaceRole | null;
+	  }
 	| { ok: false };
 
 const BEARER_PREFIX = "Bearer ";
@@ -80,22 +90,42 @@ function bearerToken(request: Request): string | null {
 	return header.slice(BEARER_PREFIX.length).trim();
 }
 
+/**
+ * One directory round trip for a per-person credential: the principal, plus
+ * the role in `workspaceId` when one is named (`resolveAccess`).
+ */
+async function resolvePerson(
+	env: Env,
+	token: string,
+	kind: "device" | "cookie",
+	workspaceId: string | undefined,
+): Promise<{ user: DirectoryUser; role?: WorkspaceRole | null } | null> {
+	const hash = await hashToken(token);
+	if (workspaceId === undefined)
+		return directoryStub(env).resolveSession(hash, kind);
+	return directoryStub(env).resolveAccess(hash, kind, workspaceId);
+}
+
+/** True when the request carries any credential at all (cheap, no I/O). */
+export function hasCredential(request: Request): boolean {
+	return bearerToken(request) !== null || sessionCookieValue(request) !== null;
+}
+
 export async function authenticate(
 	request: Request,
 	env: Env,
+	workspaceId?: string,
 ): Promise<AuthResult> {
 	const token = bearerToken(request);
 	if (token !== null) {
 		if (token.startsWith(DEVICE_TOKEN_PREFIX)) {
-			const resolved = await directoryStub(env).resolveSession(
-				await hashToken(token),
-				"device",
-			);
+			const resolved = await resolvePerson(env, token, "device", workspaceId);
 			if (!resolved) return { ok: false };
 			return {
 				ok: true,
 				principal: { ...resolved.user, via: "device-token", legacy: false },
 				refreshCookie: null,
+				...(workspaceId !== undefined ? { role: resolved.role ?? null } : {}),
 			};
 		}
 		// DEPRECATED: shared password as bearer.
@@ -104,6 +134,7 @@ export async function authenticate(
 				ok: true,
 				principal: ownerPrincipal("password-bearer", env),
 				refreshCookie: null,
+				...(workspaceId !== undefined ? { role: "owner" as const } : {}),
 			};
 		}
 		return { ok: false };
@@ -112,15 +143,13 @@ export async function authenticate(
 	const sessionId = sessionCookieValue(request);
 	if (!sessionId) return { ok: false };
 	if (sessionId.startsWith(USER_SESSION_PREFIX)) {
-		const resolved = await directoryStub(env).resolveSession(
-			await hashToken(sessionId),
-			"cookie",
-		);
+		const resolved = await resolvePerson(env, sessionId, "cookie", workspaceId);
 		if (!resolved) return { ok: false };
 		return {
 			ok: true,
 			principal: { ...resolved.user, via: "session", legacy: false },
 			refreshCookie: sessionId,
+			...(workspaceId !== undefined ? { role: resolved.role ?? null } : {}),
 		};
 	}
 	// DEPRECATED: KV session minted by the shared-password login.
@@ -132,6 +161,7 @@ export async function authenticate(
 		ok: true,
 		principal: ownerPrincipal("password-cookie", env),
 		refreshCookie: sessionId,
+		...(workspaceId !== undefined ? { role: "owner" as const } : {}),
 	};
 }
 
@@ -170,7 +200,14 @@ export async function withAuth(
 ): Promise<Response> {
 	const auth = await authenticate(request, env);
 	if (!auth.ok) return unauthenticatedResponse();
-	const response = await handler(auth.principal);
+	return finishWithCookie(request, auth, await handler(auth.principal));
+}
+
+function finishWithCookie(
+	request: Request,
+	auth: Extract<AuthResult, { ok: true }>,
+	response: Response,
+): Response {
 	if (auth.refreshCookie && response.status !== 101) {
 		return withCookie(
 			response,
@@ -231,15 +268,24 @@ export async function withWorkspace(
 	) => Promise<Response>,
 	workspaceIdOverride?: string,
 ): Promise<Response> {
-	return withAuth(request, env, async (principal) => {
-		const workspaceId =
-			workspaceIdOverride ?? (await workspaceIdOf(request, url));
-		if (workspaceId === null) return handler(principal, null);
-		const role = await roleOf(env, principal, workspaceId);
-		if (role === null || (need === "owner" && role !== "owner"))
-			return forbiddenResponse();
-		return handler(principal, workspaceId);
-	});
+	// No credential at all: the generic 401 before any body is parsed.
+	if (!hasCredential(request)) return unauthenticatedResponse();
+	const workspaceId =
+		workspaceIdOverride ?? (await workspaceIdOf(request, url));
+	if (workspaceId === null)
+		return withAuth(request, env, (principal) => handler(principal, null));
+	// Principal + role from ONE directory call (fix 3), live every request.
+	const auth = await authenticate(request, env, workspaceId);
+	if (!auth.ok) return unauthenticatedResponse();
+	const role =
+		auth.principal.id === OWNER_USER_ID ? "owner" : (auth.role ?? null);
+	if (role === null || (need === "owner" && role !== "owner"))
+		return finishWithCookie(request, auth, forbiddenResponse());
+	return finishWithCookie(
+		request,
+		auth,
+		await handler(auth.principal, workspaceId),
+	);
 }
 
 /** DEPRECATED shared-password login (kept for pre-identity clients). */

@@ -303,6 +303,23 @@ export class DirectoryDurableObject extends DurableObject<Env> {
 		return { user, sessionId: row.id, kind };
 	}
 
+	/**
+	 * `resolveSession` + `roleIn` in ONE call (sync efficiency fix 3): every
+	 * workspace-scoped API request used to make two round trips to this
+	 * single global object. Read live, never cached, so a removed member or
+	 * a revoked token is refused on the very next request. `role` is null
+	 * when the user is not a member of `workspaceId`.
+	 */
+	resolveAccess(
+		tokenHash: string,
+		kind: SessionKind,
+		workspaceId: string,
+	): (ResolvedSession & { role: WorkspaceRole | null }) | null {
+		const resolved = this.resolveSession(tokenHash, kind);
+		if (!resolved) return null;
+		return { ...resolved, role: this.roleIn(resolved.user.id, workspaceId) };
+	}
+
 	deleteSessionByHash(tokenHash: string): void {
 		this.sql.exec(`DELETE FROM sessions WHERE tokenHash = ?`, tokenHash);
 	}
