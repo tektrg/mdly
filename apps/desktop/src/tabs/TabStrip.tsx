@@ -160,10 +160,7 @@ export function TabStrip() {
 			ref={stripRef}
 			// The band itself (windowChromeInset.ts): painted above the drag
 			// strip, empty space drags the window, each tab chip is no-drag.
-			className={cn(
-				"flex shrink-0 items-center gap-1 overflow-hidden",
-				WINDOW_BAND_ROW_CLASS,
-			)}
+			className={cn("flex shrink-0 items-center gap-1", WINDOW_BAND_ROW_CLASS)}
 			style={{ paddingInlineStart: insets.start, paddingInlineEnd: insets.end }}
 			data-tab-strip
 		>
@@ -172,7 +169,9 @@ export function TabStrip() {
 				role="tablist"
 				aria-label="Open notes"
 				data-reorder-root
-				className="flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none]"
+				// The scroll box clips on both axes: pad it past the chip shadow (0 2px 8px)
+				// and pull it back with matching negative margins, so chips stay put.
+				className="-mx-2 -my-3 flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-2 py-3 [scrollbar-width:none]"
 			>
 				{tabs.map((tab, index) => (
 					<TabButton

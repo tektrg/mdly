@@ -52,6 +52,11 @@ describe("TabStrip in the window's drag band", () => {
 		const strip = container.querySelector<HTMLElement>("[data-tab-strip]");
 		expect(strip?.className).toContain("mdly-window-band-row");
 		expect(strip?.className).not.toMatch(/border-b|\bbg-/);
+		// Shadow room: nothing clips the chips' shadow (owner 2026-12-14).
+		expect(strip?.className).not.toMatch(/overflow-hidden/);
+		const list = container.querySelector<HTMLElement>('[role="tablist"]');
+		expect(list?.className).toMatch(/-my-3/);
+		expect(list?.className).toMatch(/\bpy-3\b/);
 		const tab = container.querySelector<HTMLElement>('[role="tab"]');
 		expect(tab?.className).toContain("rounded-full");
 		expect(tab?.className).toContain("backdrop-blur-md");
