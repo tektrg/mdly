@@ -2,7 +2,10 @@ import { store } from "@simplestack/store";
 import { useStoreValue } from "@simplestack/store/react";
 import { useEffect } from "react";
 import { desktopApi } from "../desktopApi";
-import type { CommentAuthor, CommentInboxDocument } from "../desktopApi/types";
+import type {
+	CommentInboxDocument,
+	CommentInboxListResult,
+} from "../desktopApi/types";
 import { workspacePathStore, workspaceStore } from "../store/state";
 import {
 	buildInboxRows,
@@ -32,7 +35,7 @@ export interface InboxState {
 	workspacePath: string | null;
 	status: InboxStatus;
 	error: string | null;
-	currentAuthor: CommentAuthor | null;
+	currentAuthor: CommentInboxListResult["currentAuthor"] | null;
 	byDocId: Record<string, { seq: number; document: CommentInboxDocument }>;
 }
 

@@ -20,6 +20,7 @@ import { docBody, markOpened, setPinned } from "../../../lib/cache";
 import {
 	newEventId,
 	phoneAuthor,
+	phoneMe,
 	useDocComments,
 } from "../../../lib/docComments";
 import { describe } from "../../../lib/errors";
@@ -161,6 +162,11 @@ export default function Doc() {
 
 	const me = useMemo(
 		() => (session ? phoneAuthor(session.user) : null),
+		[session],
+	);
+	// "Is this mine" also matches the Mac's old device ids; writes use `me`.
+	const viewer = useMemo(
+		() => (session ? phoneMe(session.user) : null),
 		[session],
 	);
 	const reviewOp = pendingFieldChange(outboxState, ws, path, REVIEW_FIELD_KEY);
@@ -380,7 +386,7 @@ export default function Doc() {
 										<ThreadCard
 											key={th.id}
 											thread={th}
-											me={me}
+											me={viewer ?? me}
 											now={now}
 											pending={comments?.pending ?? new Map()}
 											draftKey={`reply:${ws}:${th.id}`}

@@ -245,13 +245,48 @@ export async function handleAcceptInvite(
 	});
 }
 
-/** GET /api/me */
-export async function handleMe(principal: Principal): Promise<Response> {
+/** GET /api/me — `aliases`: older author ids that are also this person (additive field). */
+export async function handleMe(
+	env: Env,
+	principal: Principal,
+): Promise<Response> {
 	return json({
 		user: publicUser(principal),
 		via: principal.via,
 		legacyPassword: principal.legacy,
+		aliases: await directoryStub(env).aliasesOf(principal.id),
 	});
+}
+
+const ALIAS_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+
+/**
+ * POST /api/me/aliases {aliases: string[]} — a device registers the
+ * per-computer author ids it used before sign-in, so every device of this
+ * person counts those comments as theirs. Returns the full list.
+ */
+export async function handleAddAliases(
+	request: Request,
+	env: Env,
+	principal: Principal,
+): Promise<Response> {
+	const body = await readJsonBody<{ aliases?: unknown }>(request);
+	const raw = body?.aliases;
+	if (
+		!Array.isArray(raw) ||
+		raw.length > 20 ||
+		!raw.every((a) => typeof a === "string" && ALIAS_PATTERN.test(a))
+	) {
+		return json(
+			{ error: "aliases must be up to 20 ids (letters, digits, - and _)" },
+			{ status: 400 },
+		);
+	}
+	const aliases = await directoryStub(env).addAliases(
+		principal.id,
+		raw as string[],
+	);
+	return json({ aliases });
 }
 
 /** GET /api/workspace/members?workspaceId= — any member may see who's in the workspace. */

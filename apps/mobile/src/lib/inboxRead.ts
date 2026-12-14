@@ -14,7 +14,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { markKeyRead, restoreReadState } from "../model/inboxReadState";
 import { useSession, useWorkspaceSync } from "./appState";
 import { listFileMeta, loadInboxRead, saveInboxRead, sidecars } from "./cache";
-import { phoneAuthor } from "./docComments";
+import { phoneMe } from "./docComments";
 
 /**
  * Inbox read state per workspace, shared by every screen (list badge, Inbox,
@@ -76,10 +76,7 @@ export function markThreadRead(ws: string, key: string): void {
 export function useInbox(ws: string) {
 	const { dataVersion } = useWorkspaceSync(ws);
 	const { session } = useSession();
-	const me = useMemo(
-		() => (session ? phoneAuthor(session.user) : null),
-		[session],
-	);
+	const me = useMemo(() => (session ? phoneMe(session.user) : null), [session]);
 	const [rows, setRows] = useState<InboxRow[] | null>(null);
 	const readState = useSyncExternalStore(subscribe, () => states.get(ws));
 

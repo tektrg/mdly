@@ -20,6 +20,8 @@ const MeSchema = z.object({
 	user: UserSchema,
 	via: z.string(),
 	legacyPassword: z.boolean(),
+	/** Older author ids that are also this person (absent on older servers). */
+	aliases: z.array(z.string()).optional().default([]),
 });
 export type Me = z.infer<typeof MeSchema>;
 
@@ -119,6 +121,20 @@ export async function getMe(base: Base): Promise<Me> {
 		MeSchema,
 		"getMe",
 	);
+}
+
+/** POST /api/me/aliases — registers this device's pre-sign-in author ids; returns the full list. */
+export async function addMyAliases(
+	base: Base,
+	aliases: readonly string[],
+): Promise<string[]> {
+	const data = await requestJson(
+		buildUrl(base.baseUrl, "/api/me/aliases"),
+		post(base, { aliases }),
+		z.object({ aliases: z.array(z.string()) }),
+		"addMyAliases",
+	);
+	return data.aliases;
 }
 
 export async function listMembers(

@@ -423,6 +423,33 @@ describe("invites + membership", () => {
 		expect(me).toMatchObject({ user: { id: "owner" }, legacyPassword: true });
 	});
 
+	it("device aliases: registered once, returned by /api/me, scoped to the person", async () => {
+		const add = (body: unknown) =>
+			fetchWithBearer("/api/me/aliases", { method: "POST", ...jsonBody(body) });
+		expect((await add({ aliases: ["bad id!"] })).status).toBe(400);
+		expect((await add({ aliases: "x" })).status).toBe(400);
+		const first = (await (
+			await add({ aliases: ["mac-device-1", "mac-device-1"] })
+		).json()) as { aliases: string[] };
+		expect(first.aliases).toContain("mac-device-1");
+		const again = (await (await add({ aliases: ["mac-device-1"] })).json()) as {
+			aliases: string[];
+		};
+		expect(again.aliases.filter((a) => a === "mac-device-1")).toHaveLength(1);
+		const me = (await (await fetchWithBearer("/api/me")).json()) as {
+			aliases: string[];
+		};
+		expect(me.aliases).toContain("mac-device-1");
+		await ownerCreatesWorkspace("alias-ws");
+		const accepted = await acceptAsDevice(
+			await invite("alias-ws", "alias-other@example.com"),
+		);
+		const theirs = (await (
+			await asDevice(accepted.body.deviceToken ?? "", "/api/me")
+		).json()) as { aliases: string[] };
+		expect(theirs.aliases).toEqual([]);
+	});
+
 	it("outsiders can't claim or probe an existing workspace", async () => {
 		await ownerCreatesWorkspace("owned-ws");
 		await ownerCreatesWorkspace("team-a");

@@ -6,7 +6,11 @@ import os from "node:os";
 import path from "node:path";
 import hubbleRuntime from "@hubble.md/runtime/global.js?raw";
 import htmlAppTheme from "@hubble.md/runtime/html-app-theme.css?raw";
-import { createMacKeychainCredentialStore } from "@mdly/cloudflare-client/keychain";
+import { addMyAliases, getMe } from "@mdly/cloudflare-client";
+import {
+	createMacKeychainCredentialStore,
+	SHARED_CLOUD_SYNC_ACCOUNT,
+} from "@mdly/cloudflare-client/keychain";
 import {
 	installFirstPartyPlugins,
 	PluginHost,
@@ -51,6 +55,7 @@ import {
 import { WINDOW_MIN_WIDTH, windowWidthWithFloor } from "../src/lib/navLayout";
 import { themeToCss } from "../src/lib/workspaceTheme";
 import { EMPTY_TABS, newTabId, tabUrl } from "../src/tabs/tabModel";
+import { type AccountIdentity, createAccountIdentity } from "./accountIdentity";
 import {
 	readAgentAccessEnabled,
 	readOrCreateAgentAccessToken,
@@ -395,17 +400,70 @@ function getActorId(): Promise<string> {
 	return actorIdPromise;
 }
 
-/** OS login name is not this machine's persisted actor id — it's just a human-readable stand-in for it, since comment/thread authors otherwise only carry that opaque UUID. */
-async function getHumanAuthor(): Promise<{
-	kind: "human";
-	id: string;
-	label: string;
-}> {
-	return {
-		kind: "human",
-		id: await getActorId(),
-		label: os.userInfo().username,
-	};
+let accountIdentity: AccountIdentity | null = null;
+function getAccountIdentity(): AccountIdentity {
+	accountIdentity ??= createAccountIdentity({
+		userDataDir: app.getPath("userData"),
+		getMe: (cred) =>
+			getMe({
+				baseUrl: cred.baseUrl,
+				auth: { kind: "bearer", token: cred.token },
+			}),
+		addAliases: (cred, aliases) =>
+			addMyAliases(
+				{ baseUrl: cred.baseUrl, auth: { kind: "bearer", token: cred.token } },
+				aliases,
+			),
+	});
+	return accountIdentity;
+}
+
+/**
+ * Author for new comments: the sync account when signed in (accountIdentity.ts),
+ * else this machine's actor id labelled with the OS login name.
+ */
+async function getHumanAuthor() {
+	return getAccountIdentity().author(
+		await getActorId(),
+		os.userInfo().username,
+	);
+}
+
+/** "Is this mine" viewer for the Inbox: the author plus this device's id and the account's aliases. */
+async function getCommentViewer() {
+	return getAccountIdentity().viewer(
+		await getActorId(),
+		os.userInfo().username,
+	);
+}
+
+/**
+ * Re-reads the sync account (and registers this Mac's actor id as its alias)
+ * from the first synced workspace among `roots`. No Keychain credential =
+ * signed out. Offline keeps the cached account.
+ */
+async function refreshAccountIdentity(roots: Iterable<string>): Promise<void> {
+	try {
+		const token = await cloudSyncKeychain.getPassword(
+			SHARED_CLOUD_SYNC_ACCOUNT,
+		);
+		let baseUrl: string | null = null;
+		for (const root of roots) {
+			const state = await readCloudSyncWorkspaceState(root);
+			if (state.backgroundSync && state.deploymentUrl) {
+				baseUrl = state.deploymentUrl;
+				break;
+			}
+		}
+		if (!token) {
+			await getAccountIdentity().refresh(null, await getActorId());
+			return;
+		}
+		if (!baseUrl) return;
+		await getAccountIdentity().refresh({ baseUrl, token }, await getActorId());
+	} catch (error) {
+		console.error("[account-identity] refresh failed:", error);
+	}
 }
 
 const ignoreConfigFiles = [".gitignore", ".ignore"];
@@ -2334,8 +2392,8 @@ function registerIpc() {
 				password,
 				excludedFolders,
 			},
-		) =>
-			enableCloudSyncForWorkspace(
+		) => {
+			const result = await enableCloudSyncForWorkspace(
 				{
 					workspaceRoot: resolvePath(workspacePath),
 					workspaceName,
@@ -2344,7 +2402,10 @@ function registerIpc() {
 					excludedFolders,
 				},
 				cloudSyncDeps(),
-			),
+			);
+			void refreshAccountIdentity([resolvePath(workspacePath)]);
+			return result;
+		},
 	);
 
 	ipcMain.handle(
@@ -2593,7 +2654,7 @@ function registerIpc() {
 		async (_event, { workspacePath }) => {
 			const root = assertGranted(workspacePath);
 			return {
-				currentAuthor: await getHumanAuthor(),
+				currentAuthor: await getCommentViewer(),
 				documents: await listInboxDocuments(root, grantedRoots),
 			};
 		},
@@ -3600,6 +3661,7 @@ if (!singleInstanceLock) {
 			void startAgentMcpServerIfEnabled();
 		});
 		void resumeCloudSyncForGrantedRoots(grantedRoots, cloudSyncDeps());
+		void refreshAccountIdentity(grantedRoots);
 		// R36 honesty contract: a workspace whose off-switch could not reach
 		// the Worker last time (offline, rotated password) is retried here on
 		// every launch until its cloud copy is actually gone.

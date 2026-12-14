@@ -9,8 +9,8 @@
  * opened counts as seen at `since`, so the first run isn't a flood.
  */
 
-import type { CommentAuthor } from "@mdly/doc-comments";
-import { type InboxRow, isMe } from "./inbox.js";
+import { isMe, type Me } from "./identity.js";
+import type { InboxRow } from "./inbox.js";
 
 export interface InboxReadState {
 	since: number;
@@ -25,10 +25,7 @@ export function initialReadState(now: number): InboxReadState {
 }
 
 /** Newest comment (opener or reply) by someone other than `me`; null if none carries a time. */
-function newestFromOthers(
-	row: InboxRow,
-	me: CommentAuthor | null,
-): number | null {
+function newestFromOthers(row: InboxRow, me: Me | null): number | null {
 	let newest: number | null = null;
 	for (const message of row.messages) {
 		if (message.kind !== "thread-opened" && message.kind !== "replied")
@@ -50,7 +47,7 @@ function newestAny(row: InboxRow): number {
 export function isUnread(
 	row: InboxRow,
 	state: InboxReadState,
-	me: CommentAuthor | null,
+	me: Me | null,
 ): boolean {
 	const seenAt = state.seen[row.key] ?? state.since;
 	if (seenAt === MARKED_UNREAD) return true;
@@ -105,7 +102,7 @@ export function pruneReadState(
 export function unreadKeys(
 	rows: readonly InboxRow[],
 	state: InboxReadState,
-	me: CommentAuthor | null,
+	me: Me | null,
 ): Set<string> {
 	const keys = new Set<string>();
 	for (const row of rows) if (isUnread(row, state, me)) keys.add(row.key);
@@ -115,7 +112,7 @@ export function unreadKeys(
 export function countUnread(
 	rows: readonly InboxRow[],
 	state: InboxReadState,
-	me: CommentAuthor | null,
+	me: Me | null,
 ): number {
 	return unreadKeys(rows, state, me).size;
 }

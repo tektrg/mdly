@@ -8,7 +8,13 @@ import * as SecureStore from "expo-secure-store";
 export type Session = {
 	baseUrl: string;
 	token: string;
-	user: { id: string; email: string | null; displayName: string };
+	user: {
+		id: string;
+		email: string | null;
+		displayName: string;
+		/** The account's device aliases (cached from /api/me; absent in older sessions). */
+		aliases?: string[];
+	};
 };
 
 export const DEFAULT_SERVER = "https://garden.theindie.app";

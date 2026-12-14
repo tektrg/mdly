@@ -4,6 +4,7 @@ export * from "./commentsApi.js";
 export * from "./commentWrites.js";
 export * from "./documents.js";
 export * from "./frontMatter.js";
+export * from "./identity.js";
 export * from "./inbox.js";
 export * from "./inboxRead.js";
 export * from "./mapFileSystem.js";

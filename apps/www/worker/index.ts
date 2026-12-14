@@ -18,6 +18,7 @@ import { directoryStub } from "./identity/directory.js";
 import { OWNER_USER_ID } from "./identity/policy.js";
 import {
 	handleAcceptInvite,
+	handleAddAliases,
 	handleCreateDeviceToken,
 	handleInvite,
 	handleListDeviceTokens,
@@ -192,7 +193,12 @@ async function handleApi(
 	}
 
 	if (path === "/api/me" && method === "GET") {
-		return withAuth(request, env, (principal) => handleMe(principal));
+		return withAuth(request, env, (principal) => handleMe(env, principal));
+	}
+	if (path === "/api/me/aliases" && method === "POST") {
+		return withAuth(request, env, (principal) =>
+			handleAddAliases(request, env, principal),
+		);
 	}
 	if (path === "/api/auth/tokens" && method === "GET") {
 		return withAuth(request, env, (p) => handleListDeviceTokens(env, p));

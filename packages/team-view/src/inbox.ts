@@ -5,8 +5,10 @@
  * (apps/desktop/src/inbox/inboxModel.test.ts).
  */
 import type { CommentAuthor } from "@mdly/doc-comments";
+import { isMe, type Me } from "./identity.js";
 
 export type { CommentAuthor };
+export { isMe, type Me };
 
 export type CommentThreadEventKind =
 	| "thread-opened"
@@ -246,10 +248,6 @@ function buildRow(
 	};
 }
 
-export function isMe(author: CommentAuthor, me: CommentAuthor | null): boolean {
-	return me !== null && author.kind === me.kind && author.id === me.id;
-}
-
 /**
  * "Author" filters by who started the thread. "Unread" keeps the keys in
  * `unread` (from `unreadKeys`, inboxRead.ts); no set means nothing is unread.
@@ -257,7 +255,7 @@ export function isMe(author: CommentAuthor, me: CommentAuthor | null): boolean {
 export function filterInboxRows(
 	rows: readonly InboxRow[],
 	prefs: Pick<InboxPrefs, "state" | "author"> & { read?: InboxReadFilter },
-	me: CommentAuthor | null,
+	me: Me | null,
 	unread: ReadonlySet<string> = new Set(),
 ): InboxRow[] {
 	return rows.filter((row) => {
@@ -300,7 +298,7 @@ export function sortInboxRows(
 export function visibleInboxRows(
 	rows: readonly InboxRow[],
 	prefs: InboxPrefs,
-	me: CommentAuthor | null,
+	me: Me | null,
 	unread?: ReadonlySet<string>,
 ): InboxRow[] {
 	const sorted = sortInboxRows(
@@ -324,10 +322,7 @@ export function badgeLabel(count: number): string | null {
 	return count > 99 ? "99+" : String(count);
 }
 
-export function authorLabel(
-	author: CommentAuthor,
-	me: CommentAuthor | null,
-): string {
+export function authorLabel(author: CommentAuthor, me: Me | null): string {
 	if (isMe(author, me)) return "You";
 	if (author.kind === "agent") return author.label?.trim() || "AI agent";
 	return author.label?.trim() || "Someone";
@@ -434,7 +429,7 @@ export const PENDING_MESSAGE_ID = "pending";
 export function applyPendingAction(
 	row: InboxRow,
 	action: InboxActionState | undefined,
-	me: CommentAuthor | null,
+	me: Me | null,
 ): InboxRow {
 	if (!action || action.status !== "pending") return row;
 	const { op } = action;

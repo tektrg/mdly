@@ -11,6 +11,7 @@ export {
 } from "./errors.js";
 export {
 	acceptInvite,
+	addMyAliases,
 	createDeviceToken,
 	getMe,
 	type IdentityUser,

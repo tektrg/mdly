@@ -100,6 +100,8 @@ function tokenFailure(
 	return { ok: false, code, message: `This ${what} ${why}.` };
 }
 
+const MAX_ALIASES_PER_USER = 50;
+
 function newId(): string {
 	return crypto.randomUUID();
 }
@@ -116,6 +118,12 @@ export class DirectoryDurableObject extends DurableObject<Env> {
 				email TEXT UNIQUE,
 				displayName TEXT NOT NULL,
 				createdAt INTEGER NOT NULL
+			);
+			CREATE TABLE IF NOT EXISTS user_aliases (
+				userId TEXT NOT NULL,
+				alias TEXT NOT NULL,
+				createdAt INTEGER NOT NULL,
+				PRIMARY KEY (userId, alias)
 			);
 			CREATE TABLE IF NOT EXISTS memberships (
 				workspaceId TEXT NOT NULL,
@@ -239,6 +247,38 @@ export class DirectoryDurableObject extends DurableObject<Env> {
 	getUser(id: string): DirectoryUser | null {
 		this.syncOwner();
 		return this.userById(id);
+	}
+
+	/**
+	 * Older author ids that are also this person (per-computer ids the Mac
+	 * signed comments with before sign-in). Clients treat them as "mine".
+	 */
+	aliasesOf(userId: string): string[] {
+		return this.sql
+			.exec<{ alias: string }>(
+				`SELECT alias FROM user_aliases WHERE userId = ? ORDER BY createdAt, alias`,
+				userId,
+			)
+			.toArray()
+			.map((row) => row.alias);
+	}
+
+	/** Adds aliases (idempotent; capped per user so one account can't grow it forever). */
+	addAliases(userId: string, aliases: readonly string[]): string[] {
+		const known = new Set(this.aliasesOf(userId));
+		const now = Date.now();
+		for (const alias of aliases) {
+			if (known.size >= MAX_ALIASES_PER_USER) break;
+			if (known.has(alias) || alias === userId) continue;
+			this.sql.exec(
+				`INSERT OR IGNORE INTO user_aliases (userId, alias, createdAt) VALUES (?, ?, ?)`,
+				userId,
+				alias,
+				now,
+			);
+			known.add(alias);
+		}
+		return this.aliasesOf(userId);
 	}
 
 	// --- sessions ------------------------------------------------------

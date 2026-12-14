@@ -440,7 +440,8 @@ export type CommentInboxDocument = {
 };
 
 export type CommentInboxListResult = {
-	currentAuthor: CommentAuthor;
+	/** The viewer: author plus `aliases` (this Mac's id, the account's other device ids) for "is this mine". */
+	currentAuthor: CommentAuthor & { aliases?: string[] };
 	documents: CommentInboxDocument[];
 };
 

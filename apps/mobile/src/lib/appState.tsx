@@ -1,3 +1,4 @@
+import { getMe } from "@mdly/cloudflare-client";
 import {
 	EMPTY_OUTBOX,
 	INITIAL_SYNC,
@@ -7,10 +8,12 @@ import {
 import NetInfo from "@react-native-community/netinfo";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { AppState } from "react-native";
+import { withAliases } from "../model/identity";
 import { forgetEverything } from "./cache";
 import { resetInboxRead } from "./inboxRead";
 import { Outbox } from "./outbox";
 import {
+	authOf,
 	clearSession,
 	loadSession,
 	type Session,
@@ -32,6 +35,26 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 	useEffect(() => {
 		void loadSession().then(setSession);
 	}, []);
+	// Refresh the account's device aliases (the Mac's old per-computer comment
+	// ids) once per sign-in/launch; offline keeps the cached list.
+	const signedInToken = session?.token;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: once per token, not per session object
+	useEffect(() => {
+		if (!session) return;
+		let live = true;
+		void getMe({ baseUrl: session.baseUrl, auth: authOf(session) })
+			.then(async (me) => {
+				if (!live) return;
+				const next = withAliases(session, me.aliases);
+				if (next === session) return;
+				await saveSession(next);
+				if (live) setSession(next);
+			})
+			.catch(() => {});
+		return () => {
+			live = false;
+		};
+	}, [signedInToken]);
 	const value = useMemo<SessionContext>(
 		() => ({
 			session,

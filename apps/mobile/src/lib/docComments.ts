@@ -1,6 +1,5 @@
 import {
 	type AnyCommentEvent,
-	type CommentAuthor,
 	type CommentThread,
 	createEventIdGenerator,
 	createMapFileSystem,
@@ -114,9 +113,4 @@ export function useDocComments(
 	return result;
 }
 
-export function phoneAuthor(user: {
-	id: string;
-	displayName: string;
-}): CommentAuthor {
-	return { kind: "human", id: user.id, label: user.displayName };
-}
+export { phoneAuthor, phoneMe } from "../model/identity";
