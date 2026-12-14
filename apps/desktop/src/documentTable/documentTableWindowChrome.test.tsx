@@ -8,7 +8,10 @@ import { DocumentNarrowList } from "./DocumentNarrowList";
 import { DocumentTable } from "./DocumentTable";
 import type { DocumentListingState } from "./documentListingState";
 import { buildRows, viewWith } from "./testFixtures";
-import { WINDOW_CHROME_INSET_CLASS } from "./windowChromeInset";
+import {
+	WINDOW_BAND_ROW_CLASS,
+	WINDOW_CHROME_INSET_CLASS,
+} from "./windowChromeInset";
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -128,6 +131,27 @@ describe("document table window chrome (B2)", () => {
 		// The 2rem note-actions pill is centred in the band, not hung below it.
 		expect(indexCss()).toMatch(
 			/\.mdly-window-band-pill\s*\{\s*inset-block-start:\s*calc\(\(var\(--mdly-window-band-height\) - 2rem\) \/ 2\);/,
+		);
+	});
+
+	it("the tab strip is the band itself: no empty row below it, painted over the drag strip", () => {
+		// Owner 2026-12-14: tab chips on the ⋯ pill's row. A strip that only
+		// reserved the band (padding) left a 36px band plus a tab row.
+		const rule = indexCss().match(
+			/\.mdly-window-top\.mdly-window-band-row\s*\{([^}]*)\}/,
+		)?.[1];
+		if (!rule) throw new Error("band-row rule not found in index.css");
+		expect(rule).toMatch(/padding-block-start:\s*0;/);
+		expect(rule).toMatch(/block-size:\s*var\(--mdly-window-band-height\);/);
+		// Above `.desktop-window-drag-strip` (z-10), or its no-drag tabs lose
+		// Chromium's paint-order app-region test.
+		expect(rule).toMatch(/z-index:\s*var\(--z-chrome\);/);
+		expect(WINDOW_BAND_ROW_CLASS.split(" ")).toEqual(
+			expect.arrayContaining([
+				WINDOW_CHROME_INSET_CLASS,
+				"mdly-window-band-row",
+				"desktop-window-drag-region",
+			]),
 		);
 	});
 

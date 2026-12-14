@@ -316,7 +316,7 @@ export function MainPanel({
 				data-window-stack
 				className="flex min-h-0 flex-1 flex-col overflow-hidden"
 			>
-				{/* Tabs sit over the note only (owner 2026-12-13), right under the slim drag band. */}
+				{/* Tabs sit over the note only (owner 2026-12-13), as chips in the drag band beside the ⋯ pill (2026-12-14). */}
 				<TabStrip />
 				<DocumentPaneBody
 					isSingleFile={false}

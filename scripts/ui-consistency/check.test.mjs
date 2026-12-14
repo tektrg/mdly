@@ -150,10 +150,12 @@ const APP = `
 		</main>
 	);`;
 const INSET = `import { WINDOW_CHROME_INSET_CLASS } from "./windowChromeInset";\n<header className={cn("px-3", WINDOW_CHROME_INSET_CLASS)}>`;
+const BAND_ROW = `import { WINDOW_BAND_ROW_CLASS } from "../documentTable/windowChromeInset";\n<div className={cn("flex", WINDOW_BAND_ROW_CLASS)} data-tab-strip>`;
 function windowTop(overrides) {
 	const files = { [WINDOW_TOP_FILE]: APP, [TAB_STRIP_HOME]: PANEL };
 	for (const { file } of Object.values(WINDOW_TOP_SURFACES))
 		files[file] = INSET;
+	files["apps/desktop/src/tabs/TabStrip.tsx"] = BAND_ROW;
 	files["packages/workspace-kit/src/nav/Sidebar.tsx"] =
 		`<div className="desktop-window-drag-region flex pt-[calc(var(--hubble-traffic-light-top-inset,0px)+0.375rem)]">`;
 	Object.assign(files, overrides);
@@ -177,9 +179,20 @@ test("E 9c091db: tab strip painted in the window's drag band", () => {
 	// Importing the class without using it doesn't count.
 	assert.equal(
 		windowTop({
-			[strip]: `import { WINDOW_CHROME_INSET_CLASS } from "../documentTable/windowChromeInset";\n<div className="h-9">`,
+			[strip]: `import { WINDOW_BAND_ROW_CLASS } from "../documentTable/windowChromeInset";\n<div className="h-9">`,
 		}).length,
 		1,
+	);
+});
+
+test("E 2026-12-14: tab strip as an empty row under the band, not chips in it", () => {
+	// afc8109 shape: the strip reserved the band and sat below it, so the
+	// window had a 36px band plus a tab row. The tabs belong in the band.
+	const strip = "apps/desktop/src/tabs/TabStrip.tsx";
+	const errs = windowTop({ [strip]: INSET });
+	assert.deepEqual(
+		errs.map((e) => e.file),
+		[strip],
 	);
 });
 

@@ -75,7 +75,13 @@ const REORDER_DEFINERS = new Set([
 export const WINDOW_TOP_FILE = "apps/desktop/src/App.tsx";
 export const WINDOW_TOP_SURFACES = {
 	// Rendered by MainPanel's document pane only (see WINDOW_ROW_FORBIDDEN).
-	TabStrip: { file: "apps/desktop/src/tabs/TabStrip.tsx" },
+	// It occupies the band (chips beside the ⋯ pill, owner 2026-12-14) rather
+	// than starting below it, so it must use the band-row class: plain
+	// WINDOW_CHROME_INSET_CLASS brings back the empty row under the band.
+	TabStrip: {
+		file: "apps/desktop/src/tabs/TabStrip.tsx",
+		proof: /^(?!\s*import\b).*\bWINDOW_BAND_ROW_CLASS\b/m,
+	},
 	NavViewBar: { file: "apps/desktop/src/documentTable/NavViewBar.tsx" },
 	// The kit sidebar's own header is a drag region that clears the traffic lights.
 	Sidebar: {

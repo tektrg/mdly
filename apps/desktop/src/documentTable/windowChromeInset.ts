@@ -20,7 +20,22 @@
  * note under the tab strip in MainPanel's document pane), or nested inside one, gets `--space-2` instead of
  * a second empty band.
  *
+ * The tab strip doesn't reserve the band, it IS the band (owner 2026-12-14:
+ * tab chips on the ⋯ pill's row): WINDOW_BAND_ROW_CLASS makes it exactly the
+ * band tall, painted above the drag strip, empty space draggable and every
+ * tab `no-drag`.
+ *
  * Enforced: every top-of-window surface is registered in WINDOW_TOP_SURFACES
  * (scripts/ui-consistency/check.mjs) and must use this class.
  */
 export const WINDOW_CHROME_INSET_CLASS = "mdly-window-top";
+
+/** A row that occupies the band itself instead of starting below it (TabStrip). */
+export const WINDOW_BAND_ROW_CLASS = `${WINDOW_CHROME_INSET_CLASS} mdly-window-band-row desktop-window-drag-region`;
+
+/**
+ * The frosted chip look of the band: the ⋯ note-actions pill and each tab.
+ * 2rem tall chips (the pill = p-0.5 + 1.75rem segments), centred in the band.
+ */
+export const WINDOW_BAND_CHIP_CLASS =
+	"rounded-full bg-background/78 shadow-[0_2px_8px_rgb(15_23_42/0.045)] backdrop-blur-md";

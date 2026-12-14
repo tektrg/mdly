@@ -19,9 +19,13 @@ import {
 	dropIndicatorClass,
 	useViewReorderDrag,
 } from "../documentTable/viewReorderDrag";
-import { WINDOW_CHROME_INSET_CLASS } from "../documentTable/windowChromeInset";
+import {
+	WINDOW_BAND_CHIP_CLASS,
+	WINDOW_BAND_ROW_CLASS,
+} from "../documentTable/windowChromeInset";
 import { cn } from "../lib/utils";
 import { viewerStore } from "../store/state";
+import { BAND_PILL_ATTR, tabBandInsets } from "./bandLayout";
 import {
 	activateTab,
 	closeOtherTabs,
@@ -38,8 +42,20 @@ const COMPACT_WIDTH = 520;
 
 type TabMenu = { tab: Tab; anchor: MenuAnchor; open: boolean };
 
+/** Breathing room at the band's edges (--space-2). */
+const BAND_GAP = 8;
+
+/** Viewport x where the traffic lights end (electron/zoom.ts sets it on macOS). */
+function trafficLightsEnd(): number {
+	const raw = getComputedStyle(document.documentElement).getPropertyValue(
+		"--hubble-traffic-light-inset",
+	);
+	return Number.parseFloat(raw) || 0;
+}
+
 /**
- * The tab strip: top of the document pane only (MainPanel), never above the
+ * The tab strip: tab chips in the window's top band, on the ⋯ pill's row
+ * (owner 2026-12-14), over the document pane only (MainPanel), never above the
  * list column; hidden with no note pane (Inbox, plugin screens, the table) while
  * tabs stay in state. Shown once a note is open.
  * Drag to reorder; twins: ⌃⇧←/→ and the tab menu's Move Left/Right.
@@ -61,7 +77,9 @@ export function TabStrip() {
 			dirty: d.status === "ready" && d.content !== d.diskContent,
 		})),
 	);
+	const stripRef = useRef<HTMLDivElement | null>(null);
 	const scrollRef = useRef<HTMLDivElement | null>(null);
+	const [insets, setInsets] = useState({ start: BAND_GAP, end: BAND_GAP });
 	const [compact, setCompact] = useState(false);
 	const [overflowing, setOverflowing] = useState(false);
 	const [menu, setMenu] = useState<TabMenu | null>(null);
@@ -89,6 +107,37 @@ export function TabStrip() {
 		return () => observer.disconnect();
 	}, [visible, tabs.length]);
 
+	// Stay clear of the fixed ⋯ pill and the traffic lights at any window,
+	// sidebar or list width, and whenever the pill grows (review/sync chips).
+	useLayoutEffect(() => {
+		const strip = stripRef.current;
+		if (!strip || !visible) return;
+		const pill = document.querySelector<HTMLElement>(`[${BAND_PILL_ATTR}]`);
+		const measure = () => {
+			const box = strip.getBoundingClientRect();
+			const pillBox = pill?.getBoundingClientRect();
+			const next = tabBandInsets({
+				stripStart: box.left,
+				stripEnd: box.right,
+				lightsEnd: trafficLightsEnd(),
+				pillStart: pillBox && pillBox.width > 0 ? pillBox.left : null,
+				gap: BAND_GAP,
+			});
+			setInsets((cur) =>
+				cur.start === next.start && cur.end === next.end ? cur : next,
+			);
+		};
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(strip);
+		if (pill) observer.observe(pill);
+		window.addEventListener("resize", measure);
+		return () => {
+			observer.disconnect();
+			window.removeEventListener("resize", measure);
+		};
+	}, [visible]);
+
 	// Keep the current tab in view (⌃Tab through a long strip).
 	useEffect(() => {
 		if (!visible || !activeId) return;
@@ -108,22 +157,22 @@ export function TabStrip() {
 
 	return (
 		<div
-			// The window's top band is the drag strip + traffic lights: a strip
-			// painted there loses every click to window dragging. Sit below it,
-			// the same rule every other top header follows (windowChromeInset.ts).
+			ref={stripRef}
+			// The band itself (windowChromeInset.ts): painted above the drag
+			// strip, empty space drags the window, each tab chip is no-drag.
 			className={cn(
-				"flex shrink-0 items-end gap-1 border-b border-border/60 px-2 [min-block-size:2.25rem]",
-				WINDOW_CHROME_INSET_CLASS,
+				"flex shrink-0 items-center gap-1 overflow-hidden",
+				WINDOW_BAND_ROW_CLASS,
 			)}
+			style={{ paddingInlineStart: insets.start, paddingInlineEnd: insets.end }}
 			data-tab-strip
-			data-window-no-drag
 		>
 			<div
 				ref={scrollRef}
 				role="tablist"
 				aria-label="Open notes"
 				data-reorder-root
-				className="flex min-w-0 flex-1 items-end gap-1 overflow-x-auto [scrollbar-width:none]"
+				className="flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none]"
 			>
 				{tabs.map((tab, index) => (
 					<TabButton
@@ -152,7 +201,7 @@ export function TabStrip() {
 					type="button"
 					aria-label="All tabs"
 					title="All tabs"
-					className="mb-1 inline-flex size-6 shrink-0 items-center justify-center rounded-mdly-control text-muted-foreground outline-hidden hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20"
+					className="inline-flex size-6 shrink-0 items-center justify-center rounded-mdly-control text-muted-foreground outline-hidden hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20"
 					onClick={(event) => setListMenu(event.currentTarget)}
 				>
 					<MingcuteDownLine aria-hidden="true" className="size-3.5" />
@@ -246,13 +295,17 @@ const TabButton = memo(function TabButton({
 		<div
 			{...itemProps}
 			role="tab"
+			// Clickable inside the window's drag band.
+			data-window-no-drag
 			tabIndex={current ? 0 : -1}
 			aria-selected={current}
 			title={`${label}${index < 8 ? ` (⌘${index + 1})` : ""}\n${tab.path}`}
 			className={cn(
-				"group/tab relative flex h-7 min-w-16 max-w-52 flex-1 basis-40 cursor-default select-none items-center gap-1 rounded-t-mdly-control ps-3 pe-1 text-[12px] outline-hidden transition-colors duration-150 focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20 motion-reduce:transition-none",
+				// Same chip as the ⋯ pill (2rem, frosted); shrinks to min-w then the row scrolls.
+				"group/tab relative flex h-8 min-w-16 max-w-52 shrink cursor-default select-none items-center gap-1 ps-3 pe-1.5 text-[12px] outline-hidden transition-colors duration-150 focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20 motion-reduce:transition-none",
+				WINDOW_BAND_CHIP_CLASS,
 				current
-					? "bg-background text-foreground shadow-[0_1px_0_var(--background)]"
+					? "bg-background font-medium text-foreground ring-1 ring-border"
 					: "text-muted-foreground hover:bg-accent hover:text-foreground",
 				compact && "min-w-12 ps-2",
 				dragging && "opacity-60",
@@ -298,7 +351,7 @@ const TabButton = memo(function TabButton({
 					title="Close Tab (⌘W)"
 					tabIndex={-1}
 					className={cn(
-						"absolute inset-0 inline-flex items-center justify-center rounded-mdly-control text-muted-foreground outline-hidden hover:bg-accent hover:text-foreground",
+						"absolute inset-0 inline-flex items-center justify-center rounded-full text-muted-foreground outline-hidden hover:bg-accent hover:text-foreground",
 						// Chrome on intent: the × shows on the current tab and on hover.
 						dirty
 							? "hidden group-hover/tab:inline-flex"

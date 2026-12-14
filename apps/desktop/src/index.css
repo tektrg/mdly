@@ -220,6 +220,14 @@
 [data-window-stack] > .mdly-window-top ~ * {
 	--mdly-window-band: var(--space-2);
 }
+/* TabStrip: the band itself, not a row below it. Above the fixed drag strip
+ * (z-10) so its no-drag tabs win Chromium's paint-order app-region test. */
+.mdly-window-top.mdly-window-band-row {
+	position: relative;
+	z-index: var(--z-chrome);
+	padding-block-start: 0;
+	block-size: var(--mdly-window-band-height);
+}
 
 .desktop-window-drag-strip {
 	position: fixed;

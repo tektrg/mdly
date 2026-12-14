@@ -13,6 +13,7 @@ import MingcuteMore2Line from "~icons/mingcute/more-2-line";
 import MingcutePinLine from "~icons/mingcute/pin-line";
 import { desktopApi } from "../desktopApi";
 import type { HistoryRevision } from "../desktopApi/types";
+import { WINDOW_BAND_CHIP_CLASS } from "../documentTable/windowChromeInset";
 import { hasMarkdownExtension } from "../lib/filePath";
 import { findRecentExternalRevision } from "../lib/recentExternalChange";
 import { revealFileLabel } from "../lib/revealFile";
@@ -35,6 +36,7 @@ import {
 	workspacePathStore,
 	workspaceStore,
 } from "../store/state";
+import { BAND_PILL_ATTR } from "../tabs/bandLayout";
 import { BacklinksSubmenu } from "./BacklinksSubmenu";
 import { ExternalChangeReviewDialog } from "./ExternalChangeReviewDialog";
 
@@ -255,8 +257,13 @@ export function Toolbar({
 
 	return (
 		<>
-			<div className="desktop-window-no-drag mdly-window-band-pill pointer-events-none fixed end-3 z-30">
-				<div className="pointer-events-auto flex items-center gap-0.5 rounded-full bg-background/78 p-0.5 shadow-[0_2px_8px_rgb(15_23_42/0.045)] backdrop-blur-md">
+			<div
+				className="desktop-window-no-drag mdly-window-band-pill pointer-events-none fixed end-3 z-30"
+				{...{ [BAND_PILL_ATTR]: "" }}
+			>
+				<div
+					className={`pointer-events-auto flex items-center gap-0.5 p-0.5 ${WINDOW_BAND_CHIP_CLASS}`}
+				>
 					{showReviewChip && (
 						<>
 							<Button
