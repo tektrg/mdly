@@ -300,13 +300,14 @@ const TabButton = memo(function TabButton({
 			aria-selected={current}
 			title={`${label}${index < 8 ? ` (⌘${index + 1})` : ""}\n${tab.path}`}
 			className={cn(
-				// Same chip as the ⋯ pill (2rem, frosted); shrinks to min-w then the row scrolls.
-				"group/tab relative flex h-8 min-w-16 max-w-52 shrink cursor-default select-none items-center gap-1 ps-3 pe-1.5 text-[12px] outline-hidden transition-colors duration-150 focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20 motion-reduce:transition-none",
+				// Same chip as the ⋯ pill (2rem, frosted). Shrinks to min-w-28 (7rem: a few
+				// title characters + the ×), never below (owner 2026-12-14), then the row scrolls.
+				"group/tab relative flex h-8 min-w-28 max-w-52 shrink cursor-default select-none items-center gap-1 ps-3 pe-1.5 text-[12px] outline-hidden transition-colors duration-150 focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20 motion-reduce:transition-none",
 				WINDOW_BAND_CHIP_CLASS,
 				current
 					? "bg-background font-medium text-foreground ring-1 ring-border"
 					: "text-muted-foreground hover:bg-accent hover:text-foreground",
-				compact && "min-w-12 ps-2",
+				compact && "ps-2",
 				dragging && "opacity-60",
 				dropClass,
 			)}

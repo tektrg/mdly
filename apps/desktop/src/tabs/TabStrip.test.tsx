@@ -61,4 +61,28 @@ describe("TabStrip in the window's drag band", () => {
 		expect(tab?.className).toContain("rounded-full");
 		expect(tab?.className).toContain("backdrop-blur-md");
 	});
+
+	it("tabs stop shrinking at 7rem, then the row scrolls with a hidden scrollbar", () => {
+		tabsStore.set({
+			tabs: Array.from({ length: 12 }, (_, i) => ({
+				id: `t${i}`,
+				path: `/w/t${i}.md`,
+				title: `note ${i}`,
+			})),
+			activeId: "t0",
+			closed: [],
+		});
+		act(() => root.render(<TabStrip />));
+		const tabs = [...container.querySelectorAll<HTMLElement>('[role="tab"]')];
+		// Compact mode (narrow strip) must not lower the floor either.
+		for (const tab of tabs) {
+			expect(tab.className).toMatch(/\bmin-w-28\b/);
+			expect(tab.className).toMatch(/\bshrink\b/);
+			expect(tab.className).not.toMatch(/\bmin-w-(1[0-9]|[0-9]|2[0-7])\b/);
+		}
+		const list = container.querySelector<HTMLElement>('[role="tablist"]');
+		expect(list?.className).toMatch(/\bmin-w-0\b/);
+		expect(list?.className).toMatch(/overflow-x-auto/);
+		expect(list?.className).toContain("[scrollbar-width:none]");
+	});
 });
