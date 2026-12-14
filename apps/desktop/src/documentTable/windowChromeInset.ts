@@ -22,7 +22,7 @@
  *
  * The tab strip doesn't reserve the band, it IS the band (owner 2026-12-14:
  * tab chips on the ⋯ pill's row): WINDOW_BAND_ROW_CLASS makes it exactly the
- * band tall, painted above the drag strip, empty space draggable and every
+ * band tall, floating and transparent over the note (which scrolls under it), painted above the drag strip, empty space draggable and every
  * tab `no-drag`.
  *
  * Enforced: every top-of-window surface is registered in WINDOW_TOP_SURFACES

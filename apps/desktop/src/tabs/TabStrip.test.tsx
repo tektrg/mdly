@@ -51,7 +51,7 @@ describe("TabStrip in the window's drag band", () => {
 		act(() => root.render(<TabStrip />));
 		const strip = container.querySelector<HTMLElement>("[data-tab-strip]");
 		expect(strip?.className).toContain("mdly-window-band-row");
-		expect(strip?.className).not.toMatch(/border-b/);
+		expect(strip?.className).not.toMatch(/border-b|\bbg-/);
 		const tab = container.querySelector<HTMLElement>('[role="tab"]');
 		expect(tab?.className).toContain("rounded-full");
 		expect(tab?.className).toContain("backdrop-blur-md");

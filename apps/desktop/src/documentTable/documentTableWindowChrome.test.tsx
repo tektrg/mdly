@@ -142,6 +142,10 @@ describe("document table window chrome (B2)", () => {
 		)?.[1];
 		if (!rule) throw new Error("band-row rule not found in index.css");
 		expect(rule).toMatch(/padding-block-start:\s*0;/);
+		// Floating (owner 2026-12-14): overlaid, no background, so the note
+		// scrolls under the chips instead of starting below a solid row.
+		expect(rule).toMatch(/position:\s*absolute;/);
+		expect(rule).not.toMatch(/background/);
 		expect(rule).toMatch(/block-size:\s*var\(--mdly-window-band-height\);/);
 		// Above `.desktop-window-drag-strip` (z-10), or its no-drag tabs lose
 		// Chromium's paint-order app-region test.

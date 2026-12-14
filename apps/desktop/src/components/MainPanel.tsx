@@ -314,7 +314,8 @@ export function MainPanel({
 			<div
 				data-document-pane
 				data-window-stack
-				className="flex min-h-0 flex-1 flex-col overflow-hidden"
+				// relative: the tab strip floats over the note (index.css band-row).
+				className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
 			>
 				{/* Tabs sit over the note only (owner 2026-12-13), as chips in the drag band beside the ⋯ pill (2026-12-14). */}
 				<TabStrip />
