@@ -19,8 +19,10 @@ export {
 export { CommentMarkdown } from "./CommentMarkdown.js";
 export { CommentParagraphMarker } from "./CommentParagraphMarker.js";
 export { layoutThreads, type ThreadAnchor } from "./layoutThreads.js";
+export { revealAndPulseThreadAnchor } from "./pulseThreadAnchor.js";
 export {
 	MARGIN_COMMENTS_MEDIA_QUERY,
+	MARGIN_HOST_ATTRIBUTE,
 	ThreadItem,
 	type ThreadMarginOptions,
 	ThreadPanel,

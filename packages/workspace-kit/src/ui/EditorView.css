@@ -7,6 +7,12 @@
 	padding-block-end: clamp(4rem, 16vh, 8rem);
 }
 
+/* Comments float in a 20rem margin inside this scroll container (ThreadPanel
+ * margin mode), so the note's scrollbar stays at the window edge. */
+[data-hubble-editor] .editorViewport[data-comment-margin-open] {
+	padding-inline-end: 20rem;
+}
+
 [data-hubble-editor] .findReplaceBar {
 	position: absolute;
 	z-index: 30;

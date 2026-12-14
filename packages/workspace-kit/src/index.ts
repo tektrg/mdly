@@ -12,6 +12,7 @@ export {
 	type CommentOptions,
 	type CommentThread,
 	commentThreadsKey,
+	MARGIN_COMMENTS_MEDIA_QUERY,
 	type ResolvedThread,
 	setCommentThreads,
 	type TextAnchor,

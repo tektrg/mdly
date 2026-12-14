@@ -1,3 +1,7 @@
+import {
+	MARGIN_COMMENTS_MEDIA_QUERY,
+	useMediaQuery,
+} from "@mdly/workspace-kit";
 import { useShallow, useStoreValue } from "@simplestack/store/react";
 import {
 	type ComponentProps,
@@ -460,6 +464,11 @@ function ReadyDocument({
 	useParkedDocWatchers(mounted.paths, currentPath);
 
 	const rightPanelOpen = currentPath !== null && (historyOpen || commentsOpen);
+	// Wide windows float comments in a margin inside the note's own scroll
+	// container (it reserves the space itself, scrollbar at the window edge),
+	// so only History or the narrow-window comments panel pads the pane.
+	const commentsInMargin = useMediaQuery(MARGIN_COMMENTS_MEDIA_QUERY);
+	const padForPanel = rightPanelOpen && (historyOpen || !commentsInMargin);
 
 	// History panel and revision diff belong to the note they were opened for;
 	// the comments panel is per note and comes back with its tab.
@@ -483,7 +492,9 @@ function ReadyDocument({
 			style={
 				rightPanelOpen
 					? ({
-							paddingInlineEnd: "min(20rem, calc(100vw - 2rem))",
+							paddingInlineEnd: padForPanel
+								? "min(20rem, calc(100vw - 2rem))"
+								: undefined,
 							// Keeps the viewport-fixed TOC rail (workspace-kit)
 							// usable: it reads this width to yield the same space.
 							"--hubble-right-panel-inline-size":

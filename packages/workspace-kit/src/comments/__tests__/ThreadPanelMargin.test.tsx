@@ -33,12 +33,13 @@ function thread(id: string): ResolvedThread {
 	};
 }
 
-const margin: ThreadMarginOptions = {
-	scrollContainer: null,
+let scroller: HTMLDivElement;
+const margin = (): ThreadMarginOptions => ({
+	scrollContainer: scroller,
 	contentElement: null,
 	anchorTop: (id) => (id === "a" ? 100 : id === "b" ? 110 : null),
 	composeTop: () => null,
-};
+});
 
 describe("ThreadPanel margin mode", () => {
 	let container: HTMLDivElement;
@@ -56,6 +57,14 @@ describe("ThreadPanel margin mode", () => {
 			cb(0);
 			return 1;
 		});
+		scroller = document.createElement("div");
+		document.body.append(scroller);
+		Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+			configurable: true,
+			get() {
+				return 50;
+			},
+		});
 		container = document.createElement("div");
 		document.body.append(container);
 		root = createRoot(container);
@@ -64,7 +73,9 @@ describe("ThreadPanel margin mode", () => {
 	afterEach(() => {
 		act(() => root.unmount());
 		container.remove();
+		scroller.remove();
 		vi.unstubAllGlobals();
+		delete (HTMLElement.prototype as { offsetHeight?: number }).offsetHeight;
 	});
 
 	function render(open: boolean, onOpenChange = vi.fn()) {
@@ -78,7 +89,7 @@ describe("ThreadPanel margin mode", () => {
 					onReply={vi.fn().mockResolvedValue(undefined)}
 					onResolve={vi.fn().mockResolvedValue(undefined)}
 					onReopen={vi.fn().mockResolvedValue(undefined)}
-					margin={margin}
+					margin={margin()}
 				/>,
 			);
 		});
@@ -97,6 +108,33 @@ describe("ThreadPanel margin mode", () => {
 			expect(card.style.transform).toMatch(/translateY/);
 			expect(card.style.visibility).toBe("");
 		}
+	});
+
+	it("lives inside the note's scroll container so it scrolls with the note (root cause of 'can't scroll')", () => {
+		render(true);
+		const aside = document.querySelector<HTMLElement>("[data-comment-margin]");
+		// Was `fixed … overflow-hidden` outside the scroller: cards below the
+		// viewport and the bottom stack could never be reached.
+		expect(aside?.parentElement).toBe(scroller);
+		expect(aside?.className).not.toMatch(/\bfixed\b|overflow-hidden/);
+		expect(scroller.hasAttribute("data-comment-margin-open")).toBe(true);
+		// a@100, b pushed to 158, missing anchor stacked at 216: column height
+		// covers the bottom stack, so the note gets scroll room to reach it.
+		const cards = [
+			...document.querySelectorAll<HTMLElement>("[data-margin-card]"),
+		];
+		expect(cards.map((c) => c.style.transform)).toEqual([
+			"translateY(100px)",
+			"translateY(158px)",
+			"translateY(216px)",
+		]);
+		expect(aside?.style.blockSize).toBe("266px");
+	});
+
+	it("releases the scroll container's margin when closed", () => {
+		render(true);
+		render(false);
+		expect(scroller.hasAttribute("data-comment-margin-open")).toBe(false);
 	});
 
 	it("renders nothing while closed", () => {

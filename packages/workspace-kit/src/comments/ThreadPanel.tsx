@@ -6,6 +6,8 @@ import {
 	useRef,
 	useState,
 } from "react";
+// @ts-expect-error The kit does not ship react-dom types (same precedent as TableValuePicker).
+import { createPortal } from "react-dom";
 import MingcuteCloseLine from "~icons/mingcute/close-line";
 import {
 	AUTO_GROW_TEXTAREA_CLASS,
@@ -500,6 +502,9 @@ export type ThreadMarginOptions = {
 	composeTop: () => number | null;
 };
 
+/** Set on the note's scroll container while the margin is shown; EditorView.css reserves the margin's width from it. */
+export const MARGIN_HOST_ATTRIBUTE = "data-comment-margin-open";
+
 const COMPOSE_ID = "\u0000compose";
 /** `--space-2` (8px): minimum gap between stacked margin cards. */
 const MARGIN_GAP = 8;
@@ -541,15 +546,25 @@ function useMarginPlacement(
 				return { id, anchorTop: top === null ? null : top - columnTop };
 			});
 			const tops = layoutThreads(anchors, heights, active, MARGIN_GAP);
+			// Cards pushed above the note's top would be unreachable: shift
+			// the stack down just enough. The column's height covers the
+			// lowest card, so the bottom stack and tall cards add scroll room.
+			let lowest = 0;
+			let highest = 0;
+			for (const [id, top] of tops) {
+				highest = Math.min(highest, top);
+				lowest = Math.max(lowest, top + (heights.get(id) ?? 0));
+			}
 			for (const [id, el] of cards) {
 				const top = tops.get(id);
-				el.style.transform = `translateY(${Math.round(top ?? 0)}px)`;
+				el.style.transform = `translateY(${Math.round((top ?? 0) - highest)}px)`;
 				el.style.visibility = top === undefined ? "hidden" : "";
 			}
+			column.style.blockSize = `${Math.ceil(lowest - highest)}px`;
 		});
 	};
 
-	const { scrollContainer, contentElement } = margin;
+	const { contentElement } = margin;
 	const idsKey = ids.join("\n");
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `idsKey` re-subscribes the observer when cards mount or unmount.
 	useEffect(() => {
@@ -563,18 +578,16 @@ function useMarginPlacement(
 			}
 		}
 		if (contentElement) observer.observe(contentElement);
-		scrollContainer?.addEventListener("scroll", run, { passive: true });
 		window.addEventListener("resize", run);
 		document.fonts?.ready.then(run, () => {});
 		run();
 		return () => {
 			observer.disconnect();
-			scrollContainer?.removeEventListener("scroll", run);
 			window.removeEventListener("resize", run);
 			cancelAnimationFrame(frame.current);
 			frame.current = 0;
 		};
-	}, [columnRef, scrollContainer, contentElement, idsKey]);
+	}, [columnRef, contentElement, idsKey]);
 
 	// Comment changes, focus changes and every editor transaction re-render
 	// this (threads get a new identity), so content edits re-place too.
@@ -598,11 +611,23 @@ function MarginThreads({
 }) {
 	const columnRef = useRef<HTMLElement | null>(null);
 	useMarginPlacement(columnRef, margin, ids, activeId);
-	return (
+	const host = margin.scrollContainer;
+	// The note's scroll container reserves the margin (its scrollbar stays at
+	// the window edge, outside the cards) while the column is mounted.
+	useEffect(() => {
+		if (!host) return;
+		host.setAttribute(MARGIN_HOST_ATTRIBUTE, "");
+		return () => host.removeAttribute(MARGIN_HOST_ATTRIBUTE);
+	}, [host]);
+	if (!host) return null;
+	// Rendered INSIDE the note's scroll container, positioned in its content:
+	// cards scroll with the text they annotate, and a wheel/trackpad gesture
+	// over the margin scrolls the note (the column itself never scrolls).
+	return createPortal(
 		<aside
 			ref={columnRef}
 			aria-label="Comments"
-			className="pointer-events-none fixed inset-y-0 end-0 z-(--z-panel) w-80 max-w-[calc(100vw-2rem)] overflow-hidden"
+			className="pointer-events-none absolute top-0 end-0 z-(--z-chrome) w-80 max-w-full"
 			data-comment-margin
 			onKeyDown={(event) => {
 				if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -611,7 +636,8 @@ function MarginThreads({
 			}}
 		>
 			{children}
-		</aside>
+		</aside>,
+		host,
 	);
 }
 
@@ -776,7 +802,7 @@ export function ThreadPanel(props: {
 	);
 
 	const isWide = useMediaQuery(MARGIN_COMMENTS_MEDIA_QUERY);
-	if (margin && isWide && !isMobile && !error) {
+	if (margin?.scrollContainer && isWide && !isMobile) {
 		if (!resolvedOpen) return null;
 		const showComposer = Boolean(
 			composing && onSubmitNewThread && onCancelCompose,
@@ -793,7 +819,15 @@ export function ThreadPanel(props: {
 				activeId={activeId}
 				onClose={() => handleOpenChange(false)}
 			>
-				<div className="pointer-events-auto absolute end-4 top-2 flex items-center gap-2">
+				<div className="pointer-events-auto sticky top-2 z-(--z-raised) ms-auto me-4 flex w-fit items-center gap-2">
+					{error ? (
+						<p
+							className="m-0 rounded-mdly-control bg-mdly-control px-3 py-1 text-destructive text-xs"
+							data-comment-panel-error
+						>
+							{error}
+						</p>
+					) : null}
 					{hint ? (
 						<output
 							className="m-0 block rounded-mdly-control bg-mdly-control px-3 py-1 text-muted-foreground text-xs"

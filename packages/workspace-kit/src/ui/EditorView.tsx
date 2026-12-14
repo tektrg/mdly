@@ -33,6 +33,7 @@ import {
 	useCommentMarkClick,
 	useCommentThreads,
 } from "../comments/index.js";
+import { revealAndPulseThreadAnchor } from "../comments/pulseThreadAnchor.js";
 import {
 	columnsExtensions,
 	combineMarkdownFrontMatter,
@@ -701,11 +702,13 @@ export function EditorView({
 	// highlight would both show at once, and the composer UI would stay
 	// mounted alongside the now-focused thread -- one active "thing being
 	// highlighted" at a time.
+	const jumpToThreadRef = useRef<((threadId: string) => void) | null>(null);
 	const handleSelectThread = useCallback(
 		(threadId: string) => {
 			if (composingAnchor) clearComposing();
 			setFocusedThreadId(threadId);
 			commentOptions?.onPanelOpenChange?.(true);
+			jumpToThreadRef.current?.(threadId);
 		},
 		[composingAnchor, clearComposing, commentOptions],
 	);
@@ -765,12 +768,24 @@ export function EditorView({
 	// paragraph marker buttons that also carry the same attribute.
 	const handleJumpToThread = useCallback(
 		(threadId: string) => {
-			editor?.view.dom
-				.querySelector<HTMLElement>(`[data-thread-id="${threadId}"]`)
-				?.scrollIntoView({ block: "center", behavior: "smooth" });
+			if (!editor) return;
+			// After the focus decoration redraws (it re-creates the spans),
+			// else the redraw would cut the pulse short.
+			requestAnimationFrame(() =>
+				requestAnimationFrame(() => {
+					revealAndPulseThreadAnchor(
+						editor.view.dom as HTMLElement,
+						editorViewportRef.current,
+						threadId,
+						window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
+							false,
+					);
+				}),
+			);
 		},
 		[editor],
 	);
+	jumpToThreadRef.current = handleJumpToThread;
 
 	// Lets the host open the panel by default when the note has open comments.
 	const openThreadCount = resolvedThreads.filter(
@@ -817,18 +832,10 @@ export function EditorView({
 		const { threadId } = focusThreadRequest;
 		if (!resolvedThreads.some((thread) => thread.id === threadId)) return;
 		handledFocusNonceRef.current = focusThreadRequest.nonce;
+		// Selecting also scrolls to and pulses the quote, a frame later (after
+		// the panel/decoration render, so the quote's span exists).
 		handleSelectThread(threadId);
-		// After the panel/decoration render, so the quote's span exists. Not
-		// cancelled on re-render: selecting opens the panel, which re-renders
-		// at once and would otherwise cancel the jump.
-		requestAnimationFrame(() => handleJumpToThread(threadId));
-	}, [
-		focusThreadRequest,
-		editor,
-		resolvedThreads,
-		handleSelectThread,
-		handleJumpToThread,
-	]);
+	}, [focusThreadRequest, editor, resolvedThreads, handleSelectThread]);
 
 	const onEditorReadyRef = useRef(onEditorReady);
 	onEditorReadyRef.current = onEditorReady;
