@@ -44,6 +44,10 @@ function db(): Promise<SQLite.SQLiteDatabase> {
 			CREATE TABLE IF NOT EXISTS slots (
 				ws TEXT PRIMARY KEY, slot INTEGER NOT NULL
 			);
+			-- Inbox read state per workspace (team-view InboxReadState as JSON). Personal, never synced.
+			CREATE TABLE IF NOT EXISTS inbox_read (
+				ws TEXT PRIMARY KEY, state TEXT NOT NULL
+			);
 		`);
 		return d;
 	})();
@@ -88,6 +92,7 @@ export async function replaceWorkspaces(
 async function forgetWorkspaceIn(d: SQLite.SQLiteDatabase, ws: string) {
 	await d.runAsync("DELETE FROM files WHERE ws = ?", ws);
 	await d.runAsync("DELETE FROM assets WHERE ws = ?", ws);
+	await d.runAsync("DELETE FROM inbox_read WHERE ws = ?", ws);
 	await d.runAsync("DELETE FROM slots WHERE ws = ?", ws);
 	await d.runAsync("DELETE FROM workspaces WHERE id = ?", ws);
 }
@@ -101,7 +106,31 @@ export async function forgetWorkspace(ws: string): Promise<void> {
 export async function forgetEverything(): Promise<void> {
 	const d = await db();
 	await d.execAsync(
-		"DELETE FROM files; DELETE FROM assets; DELETE FROM workspaces; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM slots;",
+		"DELETE FROM files; DELETE FROM assets; DELETE FROM workspaces; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM slots; DELETE FROM inbox_read;",
+	);
+}
+
+// --- Inbox read state ------------------------------------------------------
+
+/** Raw stored JSON (untrusted: the caller sanitizes it); null when never stored. */
+export async function loadInboxRead(ws: string): Promise<unknown> {
+	const row = await (await db()).getFirstAsync<{ state: string }>(
+		"SELECT state FROM inbox_read WHERE ws = ?",
+		ws,
+	);
+	if (!row) return null;
+	try {
+		return JSON.parse(row.state);
+	} catch {
+		return null;
+	}
+}
+
+export async function saveInboxRead(ws: string, state: unknown): Promise<void> {
+	await (await db()).runAsync(
+		"INSERT INTO inbox_read (ws, state) VALUES (?, ?) ON CONFLICT(ws) DO UPDATE SET state = excluded.state",
+		ws,
+		JSON.stringify(state),
 	);
 }
 

@@ -8,6 +8,7 @@ import NetInfo from "@react-native-community/netinfo";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { AppState } from "react-native";
 import { forgetEverything } from "./cache";
+import { resetInboxRead } from "./inboxRead";
 import { Outbox } from "./outbox";
 import {
 	clearSession,
@@ -38,6 +39,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 				await saveSession(next);
 				disposeAllSyncs();
 				disposeOutbox();
+				resetInboxRead();
 				setSession(next);
 			},
 			async signOut() {
@@ -46,6 +48,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 				await clearSession();
 				// Another person may sign in on this phone next: no leftovers.
 				await forgetEverything();
+				resetInboxRead();
 				setSession(null);
 			},
 		}),

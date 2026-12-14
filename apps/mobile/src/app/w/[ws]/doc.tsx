@@ -23,9 +23,11 @@ import {
 	useDocComments,
 } from "../../../lib/docComments";
 import { describe } from "../../../lib/errors";
+import { markThreadRead } from "../../../lib/inboxRead";
 import { authOf } from "../../../lib/session";
 import { SCHEMA_PATH } from "../../../lib/workspaceSync";
 import { openPlan } from "../../../model/cachePolicy";
+import { threadKey } from "../../../model/inboxReadState";
 import {
 	blockText,
 	docPlainText,
@@ -382,9 +384,16 @@ export default function Doc() {
 											now={now}
 											pending={comments?.pending ?? new Map()}
 											draftKey={`reply:${ws}:${th.id}`}
-											onReply={(text) =>
-												commentAction({ kind: "reply", threadId: th.id, text })
-											}
+											onReply={(text) => {
+												const sent = commentAction({
+													kind: "reply",
+													threadId: th.id,
+													text,
+												});
+												if (sent && comments?.docId)
+													markThreadRead(ws, threadKey(comments.docId, th.id));
+												return sent;
+											}}
 											onResolve={() =>
 												commentAction({ kind: "resolve", threadId: th.id })
 											}

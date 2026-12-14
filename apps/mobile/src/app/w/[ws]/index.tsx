@@ -18,6 +18,7 @@ import {
 } from "react-native";
 import { useWorkspaceSync } from "../../../lib/appState";
 import { listFileMeta } from "../../../lib/cache";
+import { useInbox } from "../../../lib/inboxRead";
 import {
 	Empty,
 	Screen,
@@ -58,6 +59,7 @@ export default function Docs() {
 
 	const rows = useMemo(() => visibleDocs(docs ?? [], query), [docs, query]);
 	const syncing = state.status === "syncing";
+	const unreadCount = useInbox(ws).unread.size;
 
 	return (
 		<Screen>
@@ -66,13 +68,41 @@ export default function Docs() {
 					title: ws,
 					headerRight: () => (
 						<Pressable
-							accessibilityLabel="Inbox"
+							accessibilityLabel={
+								unreadCount ? `Inbox, ${unreadCount} unread` : "Inbox"
+							}
 							hitSlop={12}
 							onPress={() =>
 								router.push({ pathname: "/w/[ws]/inbox", params: { ws } })
 							}
 						>
 							<Inbox size={20} color={theme.color.text} />
+							{unreadCount > 0 ? (
+								<View
+									style={{
+										position: "absolute",
+										top: -6,
+										right: -10,
+										minWidth: 16,
+										height: 16,
+										borderRadius: 8,
+										paddingHorizontal: 4,
+										alignItems: "center",
+										justifyContent: "center",
+										backgroundColor: theme.color.accent,
+									}}
+								>
+									<Text
+										style={{
+											color: theme.color.onAccent,
+											fontSize: 11,
+											fontWeight: "700",
+										}}
+									>
+										{unreadCount > 99 ? "99+" : unreadCount}
+									</Text>
+								</View>
+							) : null}
 						</Pressable>
 					),
 				}}
