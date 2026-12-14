@@ -189,6 +189,28 @@ export function rememberCommentsOpen(path: string, open: boolean) {
 	update((s) => setCommentsOpenFor(s, path, open));
 }
 
+// ── Comments open by default ────────────────────────────────────────
+
+/** Notes whose comments the user closed this session: they stay closed, even when a comment arrives. */
+const commentsDismissed = new Set<string>();
+
+export function dismissComments(path: string) {
+	commentsDismissed.add(path);
+}
+
+export function commentsDismissedFor(path: string): boolean {
+	return commentsDismissed.has(path);
+}
+
+/** Comments open by themselves when the note has open threads, unless the user closed them for this note. */
+export function shouldAutoOpenComments(state: {
+	openThreadCount: number;
+	open: boolean;
+	dismissed: boolean;
+}): boolean {
+	return state.openThreadCount > 0 && !state.open && !state.dismissed;
+}
+
 // ── Selection memory for unmounted notes ────────────────────────────
 
 const selectionByPath = new Map<string, { anchor: number; head: number }>();

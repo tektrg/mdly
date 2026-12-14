@@ -18,7 +18,13 @@ export {
 } from "./CommentExtension.js";
 export { CommentMarkdown } from "./CommentMarkdown.js";
 export { CommentParagraphMarker } from "./CommentParagraphMarker.js";
-export { ThreadItem, ThreadPanel } from "./ThreadPanel.js";
+export { layoutThreads, type ThreadAnchor } from "./layoutThreads.js";
+export {
+	MARGIN_COMMENTS_MEDIA_QUERY,
+	ThreadItem,
+	type ThreadMarginOptions,
+	ThreadPanel,
+} from "./ThreadPanel.js";
 export type {
 	AnchorResolution,
 	AnchorStatus,

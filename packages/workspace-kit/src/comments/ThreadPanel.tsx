@@ -1,4 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import {
+	type ReactNode,
+	type RefObject,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
+import MingcuteCloseLine from "~icons/mingcute/close-line";
 import {
 	AUTO_GROW_TEXTAREA_CLASS,
 	useAutoGrowTextarea,
@@ -8,6 +16,7 @@ import { BottomSheet } from "../primitives/bottomSheet.js";
 import { Button } from "../primitives/button.js";
 import { SidePanel } from "../primitives/sidePanel.js";
 import { CommentMarkdown } from "./CommentMarkdown.js";
+import { layoutThreads } from "./layoutThreads.js";
 import {
 	isSubmitShortcut,
 	SUBMIT_SHORTCUT_ARIA,
@@ -226,9 +235,12 @@ export function ThreadItem({
 	onReopen,
 	onDelete,
 	onJumpToThread,
+	variant = "panel",
 }: {
 	thread: ResolvedThread;
 	focused: boolean;
+	/** `margin`: a standalone card floating beside the text (no panel behind it). */
+	variant?: "panel" | "margin";
 	onReply: (threadId: string, text: string) => Promise<void>;
 	onResolve: (threadId: string) => Promise<void>;
 	onReopen: (threadId: string) => Promise<void>;
@@ -300,7 +312,11 @@ export function ThreadItem({
 
 	return (
 		<li
-			className="flex flex-col gap-2 rounded-mdly-control bg-foreground/[0.04] p-2.5 transition-[background-color] duration-150 ease-snappy data-[thread-focused=true]:bg-foreground/[0.08] data-[thread-state=resolved]:opacity-80 motion-reduce:transition-none"
+			className={
+				variant === "margin"
+					? MARGIN_CARD_CLASS
+					: "flex flex-col gap-2 rounded-mdly-control bg-foreground/[0.04] p-2.5 transition-[background-color] duration-150 ease-snappy data-[thread-focused=true]:bg-foreground/[0.08] data-[thread-state=resolved]:opacity-80 motion-reduce:transition-none"
+			}
 			data-comment-thread
 			data-thread-id={thread.id}
 			data-thread-focused={focused}
@@ -469,6 +485,136 @@ export function ThreadItem({
 	);
 }
 
+/** Readable card on the bare page: card surface + hairline ring, stronger ring when focused. */
+const MARGIN_CARD_CLASS =
+	"flex flex-col gap-2 rounded-mdly-control bg-card p-2.5 ring-1 ring-foreground/[0.06] transition-[box-shadow] duration-150 ease-snappy data-[thread-focused=true]:ring-foreground/[0.16] data-[thread-state=resolved]:opacity-80 motion-reduce:transition-none";
+
+/** Wide enough for the text plus a 20rem comment margin; narrower falls back to the side panel. */
+export const MARGIN_COMMENTS_MEDIA_QUERY = "(min-width: 1024px)";
+
+/** Editor geometry the margin layout reads (all tops are viewport `clientY`). */
+export type ThreadMarginOptions = {
+	scrollContainer: HTMLElement | null;
+	contentElement: HTMLElement | null;
+	anchorTop: (threadId: string) => number | null;
+	composeTop: () => number | null;
+};
+
+const COMPOSE_ID = "\u0000compose";
+/** `--space-2` (8px): minimum gap between stacked margin cards. */
+const MARGIN_GAP = 8;
+
+/**
+ * Keeps each card's top beside its anchor highlight. All reads happen in one
+ * requestAnimationFrame, then all writes (transform only), so scrolling and
+ * typing never interleave layout reads and writes.
+ */
+function useMarginPlacement(
+	columnRef: RefObject<HTMLElement | null>,
+	margin: ThreadMarginOptions,
+	ids: readonly string[],
+	activeId: string | null,
+) {
+	const latest = useRef({ margin, ids, activeId });
+	latest.current = { margin, ids, activeId };
+	const frame = useRef(0);
+	const schedule = useRef(() => {});
+	schedule.current = () => {
+		if (frame.current) return;
+		frame.current = requestAnimationFrame(() => {
+			frame.current = 0;
+			const column = columnRef.current;
+			if (!column) return;
+			const { margin: m, ids: currentIds, activeId: active } = latest.current;
+			const columnTop = column.getBoundingClientRect().top;
+			const cards = new Map<string, HTMLElement>();
+			for (const el of column.querySelectorAll<HTMLElement>(
+				"[data-margin-card]",
+			)) {
+				const id = el.dataset.marginCard;
+				if (id) cards.set(id, el);
+			}
+			const heights = new Map<string, number>();
+			const anchors = currentIds.map((id) => {
+				heights.set(id, cards.get(id)?.offsetHeight ?? 0);
+				const top = id === COMPOSE_ID ? m.composeTop() : m.anchorTop(id);
+				return { id, anchorTop: top === null ? null : top - columnTop };
+			});
+			const tops = layoutThreads(anchors, heights, active, MARGIN_GAP);
+			for (const [id, el] of cards) {
+				const top = tops.get(id);
+				el.style.transform = `translateY(${Math.round(top ?? 0)}px)`;
+				el.style.visibility = top === undefined ? "hidden" : "";
+			}
+		});
+	};
+
+	const { scrollContainer, contentElement } = margin;
+	const idsKey = ids.join("\n");
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `idsKey` re-subscribes the observer when cards mount or unmount.
+	useEffect(() => {
+		const run = () => schedule.current();
+		const observer = new ResizeObserver(run);
+		const column = columnRef.current;
+		if (column) {
+			observer.observe(column);
+			for (const el of column.querySelectorAll("[data-margin-card]")) {
+				observer.observe(el);
+			}
+		}
+		if (contentElement) observer.observe(contentElement);
+		scrollContainer?.addEventListener("scroll", run, { passive: true });
+		window.addEventListener("resize", run);
+		document.fonts?.ready.then(run, () => {});
+		run();
+		return () => {
+			observer.disconnect();
+			scrollContainer?.removeEventListener("scroll", run);
+			window.removeEventListener("resize", run);
+			cancelAnimationFrame(frame.current);
+			frame.current = 0;
+		};
+	}, [columnRef, scrollContainer, contentElement, idsKey]);
+
+	// Comment changes, focus changes and every editor transaction re-render
+	// this (threads get a new identity), so content edits re-place too.
+	useLayoutEffect(() => {
+		schedule.current();
+	});
+}
+
+function MarginThreads({
+	margin,
+	ids,
+	activeId,
+	onClose,
+	children,
+}: {
+	margin: ThreadMarginOptions;
+	ids: readonly string[];
+	activeId: string | null;
+	onClose: () => void;
+	children: ReactNode;
+}) {
+	const columnRef = useRef<HTMLElement | null>(null);
+	useMarginPlacement(columnRef, margin, ids, activeId);
+	return (
+		<aside
+			ref={columnRef}
+			aria-label="Comments"
+			className="pointer-events-none fixed inset-y-0 end-0 z-(--z-panel) w-80 max-w-[calc(100vw-2rem)] overflow-hidden"
+			data-comment-margin
+			onKeyDown={(event) => {
+				if (event.key !== "Escape" || event.defaultPrevented) return;
+				event.preventDefault();
+				onClose();
+			}}
+		>
+			{children}
+		</aside>
+	);
+}
+
 export function ThreadPanel(props: {
 	threads: ResolvedThread[];
 	currentAuthor: CommentAuthor;
@@ -489,6 +635,8 @@ export function ThreadPanel(props: {
 	composing?: { anchor: TextAnchor; quoteText: string } | null;
 	onSubmitNewThread?: (anchor: TextAnchor, text: string) => Promise<void>;
 	onCancelCompose?: () => void;
+	/** Editor geometry; when given (and the window is wide enough) threads float beside their highlights instead of in a side panel. */
+	margin?: ThreadMarginOptions;
 }) {
 	const {
 		threads,
@@ -505,6 +653,7 @@ export function ThreadPanel(props: {
 		composing,
 		onSubmitNewThread,
 		onCancelCompose,
+		margin,
 	} = props;
 	const listRef = useRef<HTMLUListElement | null>(null);
 
@@ -625,6 +774,90 @@ export function ThreadPanel(props: {
 			)}
 		</div>
 	);
+
+	const isWide = useMediaQuery(MARGIN_COMMENTS_MEDIA_QUERY);
+	if (margin && isWide && !isMobile && !error) {
+		if (!resolvedOpen) return null;
+		const showComposer = Boolean(
+			composing && onSubmitNewThread && onCancelCompose,
+		);
+		const ids = [
+			...(showComposer ? [COMPOSE_ID] : []),
+			...threads.map((thread) => thread.id),
+		];
+		const activeId = showComposer ? COMPOSE_ID : (focusedThreadId ?? null);
+		return (
+			<MarginThreads
+				margin={margin}
+				ids={ids}
+				activeId={activeId}
+				onClose={() => handleOpenChange(false)}
+			>
+				<div className="pointer-events-auto absolute end-4 top-2 flex items-center gap-2">
+					{hint ? (
+						<output
+							className="m-0 block rounded-mdly-control bg-mdly-control px-3 py-1 text-muted-foreground text-xs"
+							data-comment-panel-hint
+						>
+							{hint}
+						</output>
+					) : null}
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						className="rounded-mdly-control hover:bg-mdly-control focus-visible:ring-mdly-ink/20"
+						aria-label="Close comments"
+						type="button"
+						data-comment-margin-close
+						onClick={() => handleOpenChange(false)}
+					>
+						<MingcuteCloseLine />
+					</Button>
+				</div>
+				<div data-comment-thread-list>
+					{showComposer && composing && onSubmitNewThread && onCancelCompose ? (
+						<div
+							className="pointer-events-auto absolute inset-x-4 top-0 [&>[data-new-thread-composer]]:bg-card [&>[data-new-thread-composer]]:ring-1 [&>[data-new-thread-composer]]:ring-foreground/[0.16]"
+							data-margin-card={COMPOSE_ID}
+							style={{ visibility: "hidden" }}
+						>
+							<NewThreadComposer
+								focusKey={composing}
+								quoteText={composing.quoteText}
+								draft={newThreadDraft}
+								onDraftChange={setNewThreadDraft}
+								submitting={newThreadSubmitting}
+								onSubmittingChange={setNewThreadSubmitting}
+								error={newThreadError}
+								onErrorChange={setNewThreadError}
+								onSubmit={(text) => onSubmitNewThread(composing.anchor, text)}
+								onCancel={onCancelCompose}
+							/>
+						</div>
+					) : null}
+					{threads.map((thread) => (
+						<ul
+							key={thread.id}
+							className="pointer-events-auto absolute inset-x-4 top-0 m-0 list-none p-0"
+							data-margin-card={thread.id}
+							style={{ visibility: "hidden" }}
+						>
+							<ThreadItem
+								thread={thread}
+								focused={thread.id === focusedThreadId}
+								onReply={onReply}
+								onResolve={onResolve}
+								onReopen={onReopen}
+								onDelete={onDelete}
+								onJumpToThread={onJumpToThread}
+								variant="margin"
+							/>
+						</ul>
+					))}
+				</div>
+			</MarginThreads>
+		);
+	}
 
 	if (isMobile) {
 		return (

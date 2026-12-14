@@ -7,6 +7,7 @@ import {
 	MAX_MOUNTED_DOCS,
 	park,
 	setCommentsOpenFor,
+	shouldAutoOpenComments,
 	touchLru,
 } from "./mountedDocs";
 
@@ -101,5 +102,21 @@ describe("drop and comments", () => {
 		const s = setCommentsOpenFor(EMPTY_MOUNTED, "a", true);
 		expect(s.commentsOpen.a).toBe(true);
 		expect(setCommentsOpenFor(s, "a", true)).toBe(s);
+	});
+});
+
+describe("comments open by default", () => {
+	const base = { openThreadCount: 2, open: false, dismissed: false };
+	it("opens when the note has open threads", () => {
+		expect(shouldAutoOpenComments(base)).toBe(true);
+	});
+	it("stays hidden with no open threads", () => {
+		expect(shouldAutoOpenComments({ ...base, openThreadCount: 0 })).toBe(false);
+	});
+	it("stays closed once the user closed it for this note", () => {
+		expect(shouldAutoOpenComments({ ...base, dismissed: true })).toBe(false);
+	});
+	it("does nothing when already open", () => {
+		expect(shouldAutoOpenComments({ ...base, open: true })).toBe(false);
 	});
 });

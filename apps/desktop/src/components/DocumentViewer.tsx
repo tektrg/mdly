@@ -60,7 +60,13 @@ import {
 	viewerStore,
 	workspaceStore,
 } from "../store/state";
-import { rememberSelection, takeSelection } from "../tabs/mountedDocs";
+import {
+	commentsDismissedFor,
+	dismissComments,
+	rememberSelection,
+	shouldAutoOpenComments,
+	takeSelection,
+} from "../tabs/mountedDocs";
 import { takeOpenIntent } from "../tabs/openIntent";
 import { AgentHookBar, useAgentHookState } from "./AgentHookBar";
 import { NotionDatabaseViewer } from "./NotionDatabaseViewer";
@@ -410,6 +416,38 @@ function MarkdownEditor({
 				: null,
 		[active, commentFocusRequest, path],
 	);
+	// Comments open by default when the note has open threads (first open,
+	// tab return, a comment arriving live); a user close sticks for the note.
+	const commentsOpenRef = useRef(commentsOpen);
+	commentsOpenRef.current = commentsOpen;
+	const activeRef = useRef(active);
+	activeRef.current = active;
+	const handleOpenThreadCount = useCallback(
+		(openThreadCount: number) => {
+			// Next frame: on a tab switch MainPanel restores the note's saved
+			// flag in a parent effect that runs after this one, and would undo it.
+			requestAnimationFrame(() => {
+				if (
+					activeRef.current &&
+					shouldAutoOpenComments({
+						openThreadCount,
+						open: commentsOpenRef.current,
+						dismissed: commentsDismissedFor(path),
+					})
+				) {
+					onCommentsOpenChange(true);
+				}
+			});
+		},
+		[path, onCommentsOpenChange],
+	);
+	const handlePanelOpenChange = useCallback(
+		(open: boolean) => {
+			if (!open) dismissComments(path);
+			onCommentsOpenChange(open);
+		},
+		[path, onCommentsOpenChange],
+	);
 	const commentOptions = useMemo<CommentOptions | undefined>(() => {
 		if (!hasWorkspaceSidecar || !commentIdentity) return undefined;
 		return {
@@ -443,7 +481,8 @@ function MarkdownEditor({
 			// A hidden editor's panel stays shut; its own open state is kept
 			// per note by the host and comes back with the tab.
 			panelOpen: active && commentsOpen,
-			onPanelOpenChange: active ? onCommentsOpenChange : undefined,
+			onPanelOpenChange: active ? handlePanelOpenChange : undefined,
+			onOpenThreadCount: active ? handleOpenThreadCount : undefined,
 			focusThreadRequest,
 		};
 	}, [
@@ -453,7 +492,8 @@ function MarkdownEditor({
 		path,
 		commentRefreshSignal,
 		commentsOpen,
-		onCommentsOpenChange,
+		handlePanelOpenChange,
+		handleOpenThreadCount,
 		active,
 	]);
 

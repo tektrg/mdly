@@ -28,6 +28,7 @@ import {
 	setCommentThreads,
 	setPendingCommentAnchor,
 	type TextAnchor,
+	type ThreadMarginOptions,
 	ThreadPanel,
 	useCommentMarkClick,
 	useCommentThreads,
@@ -292,6 +293,8 @@ export function EditorView({
 		quoteText: string;
 		range: { from: number; to: number };
 	} | null>(null);
+	const composingAnchorRef = useRef(composingAnchor);
+	composingAnchorRef.current = composingAnchor;
 	const initialFrontMatter = useMemo(
 		() => parseMarkdownFrontMatter(initialMarkdown),
 		[initialMarkdown],
@@ -769,6 +772,41 @@ export function EditorView({
 		[editor],
 	);
 
+	// Lets the host open the panel by default when the note has open comments.
+	const openThreadCount = resolvedThreads.filter(
+		(thread) => thread.state !== "resolved",
+	).length;
+	const onOpenThreadCount = commentOptions?.onOpenThreadCount;
+	useEffect(() => {
+		onOpenThreadCount?.(openThreadCount);
+	}, [openThreadCount, onOpenThreadCount]);
+
+	// Margin layout (Google Docs style): where each thread's highlight sits.
+	// Scoped to `editor.view.dom` so the paragraph marker buttons (which carry
+	// the same `data-thread-id`) never match.
+	const threadMargin = useMemo<ThreadMarginOptions | undefined>(() => {
+		if (!editor) return undefined;
+		return {
+			scrollContainer: editorViewportEl,
+			contentElement: editor.view.dom as HTMLElement,
+			anchorTop: (threadId) =>
+				editor.view.dom
+					.querySelector<HTMLElement>(
+						`[data-thread-id="${CSS.escape(threadId)}"]`,
+					)
+					?.getBoundingClientRect().top ?? null,
+			composeTop: () => {
+				const range = composingAnchorRef.current?.range;
+				if (!range) return null;
+				try {
+					return editor.view.coordsAtPos(range.from).top;
+				} catch {
+					return null;
+				}
+			},
+		};
+	}, [editor, editorViewportEl]);
+
 	// Host-driven focus (the Inbox opening a note at one thread): runs once per
 	// request nonce, as soon as that thread is among the loaded threads.
 	const focusThreadRequest = commentOptions?.focusThreadRequest ?? null;
@@ -1032,6 +1070,7 @@ export function EditorView({
 					composing={composingAnchor}
 					onSubmitNewThread={handleSubmitNewThread}
 					onCancelCompose={clearComposing}
+					margin={threadMargin}
 				/>
 			) : null}
 		</div>
