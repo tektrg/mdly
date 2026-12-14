@@ -10,6 +10,11 @@ import {
 import MingcuteCloseLine from "~icons/mingcute/close-line";
 import MingcuteDownLine from "~icons/mingcute/down-line";
 import {
+	Tooltip,
+	TooltipContent,
+	TooltipTrigger,
+} from "../components/ui/tooltip";
+import {
 	AnchoredPropertyMenu,
 	type MenuAnchor,
 	PropertyMenuItem,
@@ -24,7 +29,7 @@ import {
 	WINDOW_BAND_ROW_CLASS,
 } from "../documentTable/windowChromeInset";
 import { cn } from "../lib/utils";
-import { viewerStore } from "../store/state";
+import { viewerStore, workspaceStore } from "../store/state";
 import { BAND_PILL_ATTR, tabBandInsets } from "./bandLayout";
 import {
 	activateTab,
@@ -34,11 +39,13 @@ import {
 	moveTabStep,
 	reopenClosedTab,
 } from "./tabActions";
-import type { Tab } from "./tabModel";
+import { type Tab, tabPathLabel } from "./tabModel";
 import { tabsEnabledStore, tabsStore } from "./tabStore";
 
 /** Below this strip width tabs go compact: close button only on hover/current. */
 const COMPACT_WIDTH = 520;
+/** Same delay as the view bar tooltips (NavViewBar NAV_TOOLTIP_DELAY_MS). */
+const TAB_TOOLTIP_DELAY_MS = 300;
 
 type TabMenu = { tab: Tab; anchor: MenuAnchor; open: boolean };
 
@@ -290,84 +297,103 @@ const TabButton = memo(function TabButton({
 	onMenu: (event: ReactMouseEvent<HTMLElement>) => void;
 }) {
 	const label = tab.deleted ? `${tab.title} (deleted)` : tab.title;
+	const workspacePath = useStoreValue(workspaceStore, (w) => w.workspacePath);
 	return (
-		<div
-			{...itemProps}
-			role="tab"
-			// Clickable inside the window's drag band.
-			data-window-no-drag
-			tabIndex={current ? 0 : -1}
-			aria-selected={current}
-			title={`${label}${index < 8 ? ` (⌘${index + 1})` : ""}\n${tab.path}`}
-			className={cn(
-				// Same chip as the ⋯ pill (2rem, frosted). Shrinks to min-w-28 (7rem: a few
-				// title characters + the ×), never below (owner 2026-12-14), then the row scrolls.
-				"group/tab relative flex h-8 min-w-28 max-w-52 shrink cursor-default select-none items-center gap-1 ps-3 pe-1.5 text-[12px] outline-hidden transition-colors duration-150 focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20 motion-reduce:transition-none",
-				WINDOW_BAND_CHIP_CLASS,
-				current
-					? "bg-background font-medium text-foreground ring-1 ring-border"
-					: "text-muted-foreground hover:bg-accent hover:text-foreground",
-				compact && "ps-2",
-				dragging && "opacity-60",
-				dropClass,
-			)}
-			onClick={() => activateTab(tab.id)}
-			onKeyDown={(event) => {
-				if (event.key === "Enter" || event.key === " ") {
-					event.preventDefault();
-					activateTab(tab.id);
+		// No tooltip mid-drag (it would trail the dragged chip).
+		<Tooltip disabled={dragging}>
+			<TooltipTrigger
+				delay={TAB_TOOLTIP_DELAY_MS}
+				render={
+					<div
+						{...itemProps}
+						role="tab"
+						// Clickable inside the window's drag band.
+						data-window-no-drag
+						tabIndex={current ? 0 : -1}
+						aria-selected={current}
+						className={cn(
+							// Same chip as the ⋯ pill (2rem, frosted). Shrinks to min-w-28 (7rem: a few
+							// title characters + the ×), never below (owner 2026-12-14), then the row scrolls.
+							"group/tab relative flex h-8 min-w-28 max-w-52 shrink cursor-default select-none items-center gap-1 ps-3 pe-1.5 text-[12px] outline-hidden transition-colors duration-150 focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20 motion-reduce:transition-none",
+							WINDOW_BAND_CHIP_CLASS,
+							current
+								? "bg-background font-medium text-foreground ring-1 ring-border"
+								: "text-muted-foreground hover:bg-accent hover:text-foreground",
+							compact && "ps-2",
+							dragging && "opacity-60",
+							dropClass,
+						)}
+						onClick={() => activateTab(tab.id)}
+						onKeyDown={(event) => {
+							if (event.key === "Enter" || event.key === " ") {
+								event.preventDefault();
+								activateTab(tab.id);
+							}
+						}}
+						onAuxClick={(event) => {
+							if (event.button !== 1) return;
+							event.preventDefault();
+							closeTab(tab.id);
+						}}
+						onMouseDown={(event) => {
+							// Middle-click must not start Chromium's autoscroll.
+							if (event.button === 1) event.preventDefault();
+						}}
+						onContextMenu={onMenu}
+					>
+						<span
+							className={cn(
+								"min-w-0 flex-1 truncate",
+								tab.deleted && "line-through decoration-muted-foreground/60",
+							)}
+						>
+							{tab.title}
+						</span>
+						<span className="relative inline-flex size-5 shrink-0 items-center justify-center">
+							{dirty ? (
+								<span
+									role="img"
+									aria-label="Unsaved changes"
+									className="size-1.5 rounded-full bg-current group-hover/tab:hidden"
+								/>
+							) : null}
+							<button
+								type="button"
+								aria-label={`Close ${tab.title}`}
+								title="Close Tab (⌘W)"
+								tabIndex={-1}
+								className={cn(
+									"absolute inset-0 inline-flex items-center justify-center rounded-full text-muted-foreground outline-hidden hover:bg-accent hover:text-foreground",
+									// Chrome on intent: the × shows on the current tab and on hover.
+									dirty
+										? "hidden group-hover/tab:inline-flex"
+										: current && !compact
+											? "opacity-100"
+											: "opacity-0 group-hover/tab:opacity-100",
+								)}
+								onPointerDown={(event) => event.stopPropagation()}
+								onClick={(event) => {
+									event.stopPropagation();
+									closeTab(tab.id);
+								}}
+							>
+								<MingcuteCloseLine aria-hidden="true" className="size-3" />
+							</button>
+						</span>
+					</div>
 				}
-			}}
-			onAuxClick={(event) => {
-				if (event.button !== 1) return;
-				event.preventDefault();
-				closeTab(tab.id);
-			}}
-			onMouseDown={(event) => {
-				// Middle-click must not start Chromium's autoscroll.
-				if (event.button === 1) event.preventDefault();
-			}}
-			onContextMenu={onMenu}
-		>
-			<span
-				className={cn(
-					"min-w-0 flex-1 truncate",
-					tab.deleted && "line-through decoration-muted-foreground/60",
-				)}
-			>
-				{tab.title}
-			</span>
-			<span className="relative inline-flex size-5 shrink-0 items-center justify-center">
-				{dirty ? (
-					<span
-						role="img"
-						aria-label="Unsaved changes"
-						className="size-1.5 rounded-full bg-current group-hover/tab:hidden"
-					/>
-				) : null}
-				<button
-					type="button"
-					aria-label={`Close ${tab.title}`}
-					title="Close Tab (⌘W)"
-					tabIndex={-1}
-					className={cn(
-						"absolute inset-0 inline-flex items-center justify-center rounded-full text-muted-foreground outline-hidden hover:bg-accent hover:text-foreground",
-						// Chrome on intent: the × shows on the current tab and on hover.
-						dirty
-							? "hidden group-hover/tab:inline-flex"
-							: current && !compact
-								? "opacity-100"
-								: "opacity-0 group-hover/tab:opacity-100",
-					)}
-					onPointerDown={(event) => event.stopPropagation()}
-					onClick={(event) => {
-						event.stopPropagation();
-						closeTab(tab.id);
-					}}
-				>
-					<MingcuteCloseLine aria-hidden="true" className="size-3" />
-				</button>
-			</span>
-		</div>
+			/>
+			<TooltipContent side="bottom">
+				<div className="font-medium">
+					{label}
+					{index < 8 ? (
+						<span className="ms-1 text-muted-foreground">⌘{index + 1}</span>
+					) : null}
+				</div>
+				<div className="text-[10px] text-muted-foreground">
+					{tabPathLabel(tab.path, workspacePath)}
+				</div>
+			</TooltipContent>
+		</Tooltip>
 	);
 });

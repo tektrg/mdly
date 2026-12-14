@@ -315,3 +315,20 @@ export function newTabId(): string {
 	idCounter += 1;
 	return `t${Date.now().toString(36)}${idCounter.toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }
+
+/**
+ * The path line of a tab's tooltip: relative to the workspace when the note is
+ * inside it, else absolute with the home folder shortened to `~`.
+ */
+export function tabPathLabel(
+	path: string,
+	workspacePath: string | null,
+): string {
+	if (workspacePath) {
+		const root = workspacePath.endsWith("/")
+			? workspacePath
+			: `${workspacePath}/`;
+		if (path.startsWith(root)) return path.slice(root.length);
+	}
+	return path.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, "~");
+}

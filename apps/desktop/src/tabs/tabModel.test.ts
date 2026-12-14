@@ -6,6 +6,7 @@ import {
 	reduceTabs,
 	type TabAction,
 	type TabsState,
+	tabPathLabel,
 	tabUrl,
 	titleForPath,
 } from "./tabModel";
@@ -252,5 +253,25 @@ describe("tab model", () => {
 		expect(tabUrl(null, "/w/$(echo INJECTED)&x=1.md")).toBe(
 			"mdly://open?path=%2Fw%2F%24%28echo+INJECTED%29%26x%3D1.md",
 		);
+	});
+});
+
+describe("tabPathLabel", () => {
+	it("is relative inside the workspace", () => {
+		expect(tabPathLabel("/Users/me/notes/a/b.md", "/Users/me/notes")).toBe(
+			"a/b.md",
+		);
+		expect(tabPathLabel("/Users/me/notes/b.md", "/Users/me/notes/")).toBe(
+			"b.md",
+		);
+	});
+	it("shortens home to ~ outside it, and leaves other paths alone", () => {
+		expect(tabPathLabel("/Users/me/other/b.md", "/Users/me/notes")).toBe(
+			"~/other/b.md",
+		);
+		expect(tabPathLabel("/Users/me/notesX/b.md", "/Users/me/notes")).toBe(
+			"~/notesX/b.md",
+		);
+		expect(tabPathLabel("/Volumes/x/b.md", null)).toBe("/Volumes/x/b.md");
 	});
 });

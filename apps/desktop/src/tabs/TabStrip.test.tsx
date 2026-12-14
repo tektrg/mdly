@@ -45,6 +45,11 @@ describe("TabStrip in the window's drag band", () => {
 		expect(tabs).toHaveLength(2);
 		for (const tab of tabs)
 			expect(tab.hasAttribute("data-window-no-drag")).toBe(true);
+		// Hover shows the view-bar style tooltip (title + path), not a native title.
+		for (const tab of tabs) {
+			expect(tab.getAttribute("data-slot")).toBe("tooltip-trigger");
+			expect(tab.hasAttribute("title")).toBe(false);
+		}
 	});
 
 	it("draws tabs as band chips, not as a row under the band", () => {
