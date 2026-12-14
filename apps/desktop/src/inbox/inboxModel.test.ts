@@ -191,6 +191,11 @@ describe("filter + sort", () => {
 		).toEqual(["agent"]);
 		// no identity yet: "me" matches nothing rather than everything
 		expect(visibleInboxRows(rows, { ...all, author: "me" }, null)).toEqual([]);
+		const unreadOnly = { ...all, read: "unread" as const };
+		expect(visibleInboxRows(rows, unreadOnly, me)).toEqual([]);
+		expect(
+			keys(visibleInboxRows(rows, unreadOnly, me, new Set([rows[0].key]))),
+		).toEqual(keys([rows[0]]));
 	});
 	it("oldest and by document (deleted notes last)", () => {
 		const all = { ...DEFAULT_INBOX_PREFS, state: "all" as const };
@@ -239,7 +244,9 @@ describe("prefs", () => {
 			sort: "oldest",
 			state: "open",
 			author: "anyone",
+			read: "all",
 		});
+		expect(sanitizeInboxPrefs({ read: "unread" }).read).toBe("unread");
 		expect(sanitizeInboxPrefs(null)).toEqual(DEFAULT_INBOX_PREFS);
 		expect(sanitizeInboxPrefsMap([1])).toEqual({});
 		expect(Object.keys(sanitizeInboxPrefsMap({ "/ws": {} }))).toEqual(["/ws"]);

@@ -10,7 +10,12 @@ import {
 	sanitizeDocumentViews,
 	type WorkspaceDocumentViews,
 } from "../documentTable/properties/documentViews";
-import { type InboxPrefs, sanitizeInboxPrefsMap } from "../inbox/inboxModel";
+import {
+	type InboxPrefs,
+	type InboxReadState,
+	sanitizeInboxPrefsMap,
+	sanitizeReadStateMap,
+} from "../inbox/inboxModel";
 import {
 	type ContrastPreference,
 	DEFAULT_HEADING_FONT_PREFERENCE,
@@ -73,6 +78,11 @@ type WorkspaceState = {
 	navViewSorts: Record<string, NavViewSorts>;
 	/** Inbox sort + filters, per workspace (`inbox/inboxModel.ts`). */
 	inboxPrefs: Record<string, InboxPrefs>;
+	/**
+	 * Inbox read state (thread → last seen), per workspace. Personal, so it
+	 * stays local: never synced, never written to the shared comment files.
+	 */
+	inboxRead: Record<string, InboxReadState>;
 	/**
 	 * Nav entries (saved views, plugin screens) the user has seen, per
 	 * workspace; anything else gets a "new" dot (`documentTable/navNewEntries.ts`).
@@ -183,6 +193,7 @@ type Persisted = {
 		navHiddenViews?: Record<string, string[]>;
 		navViewSorts?: Record<string, NavViewSorts>;
 		inboxPrefs?: unknown;
+		inboxRead?: unknown;
 		navSeenEntries?: unknown;
 		selectedSavedViews?: unknown;
 		documentViews?: unknown;
@@ -361,6 +372,7 @@ function hydrateWorkspace(ws: Persisted["workspace"]): WorkspaceState {
 		navHiddenViews: sanitizeNavHiddenViews(ws?.navHiddenViews),
 		navViewSorts: sanitizeNavViewSorts(ws?.navViewSorts),
 		inboxPrefs: sanitizeInboxPrefsMap(ws?.inboxPrefs),
+		inboxRead: sanitizeReadStateMap(ws?.inboxRead),
 		navSeenEntries: sanitizeNavSeenEntries(ws?.navSeenEntries),
 		selectedSavedViews: sanitizeSelectedSavedViews(ws?.selectedSavedViews),
 		documentViews: sanitizeDocumentViews(ws?.documentViews),
@@ -477,6 +489,7 @@ export function serialize(state: DesktopState): Persisted {
 			navHiddenViews: state.workspace.navHiddenViews,
 			navViewSorts: state.workspace.navViewSorts,
 			inboxPrefs: state.workspace.inboxPrefs,
+			inboxRead: state.workspace.inboxRead,
 			navSeenEntries: state.workspace.navSeenEntries,
 			selectedSavedViews: state.workspace.selectedSavedViews,
 			documentViews: state.workspace.documentViews,

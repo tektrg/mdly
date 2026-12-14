@@ -52,22 +52,27 @@ export type CommentInboxDocument = {
 export type InboxSort = "recent" | "oldest" | "document";
 export type InboxStateFilter = "open" | "resolved" | "all";
 export type InboxAuthorFilter = "anyone" | "me" | "agents";
+/** "unread" keeps threads with comments you haven't seen (`inboxRead.ts`). */
+export type InboxReadFilter = "all" | "unread";
 
 export interface InboxPrefs {
 	sort: InboxSort;
 	state: InboxStateFilter;
 	author: InboxAuthorFilter;
+	read: InboxReadFilter;
 }
 
 export const DEFAULT_INBOX_PREFS: InboxPrefs = {
 	sort: "recent",
 	state: "open",
 	author: "anyone",
+	read: "all",
 };
 
 const SORTS: readonly InboxSort[] = ["recent", "oldest", "document"];
 const STATES: readonly InboxStateFilter[] = ["open", "resolved", "all"];
 const AUTHORS: readonly InboxAuthorFilter[] = ["anyone", "me", "agents"];
+const READS: readonly InboxReadFilter[] = ["all", "unread"];
 
 function pick<T extends string>(
 	value: unknown,
@@ -87,6 +92,7 @@ export function sanitizeInboxPrefs(value: unknown): InboxPrefs {
 		sort: pick(raw.sort, SORTS, DEFAULT_INBOX_PREFS.sort),
 		state: pick(raw.state, STATES, DEFAULT_INBOX_PREFS.state),
 		author: pick(raw.author, AUTHORS, DEFAULT_INBOX_PREFS.author),
+		read: pick(raw.read, READS, DEFAULT_INBOX_PREFS.read),
 	};
 }
 
@@ -244,13 +250,18 @@ export function isMe(author: CommentAuthor, me: CommentAuthor | null): boolean {
 	return me !== null && author.kind === me.kind && author.id === me.id;
 }
 
-/** "Author" filters by who started the thread. */
+/**
+ * "Author" filters by who started the thread. "Unread" keeps the keys in
+ * `unread` (from `unreadKeys`, inboxRead.ts); no set means nothing is unread.
+ */
 export function filterInboxRows(
 	rows: readonly InboxRow[],
-	prefs: Pick<InboxPrefs, "state" | "author">,
+	prefs: Pick<InboxPrefs, "state" | "author"> & { read?: InboxReadFilter },
 	me: CommentAuthor | null,
+	unread: ReadonlySet<string> = new Set(),
 ): InboxRow[] {
 	return rows.filter((row) => {
+		if (prefs.read === "unread" && !unread.has(row.key)) return false;
 		// "Open" keeps resolved threads too: they sink below, faded, instead of vanishing.
 		if (prefs.state === "resolved" && row.state !== "resolved") return false;
 		if (prefs.author === "me") return isMe(row.openedBy, me);
@@ -290,8 +301,12 @@ export function visibleInboxRows(
 	rows: readonly InboxRow[],
 	prefs: InboxPrefs,
 	me: CommentAuthor | null,
+	unread?: ReadonlySet<string>,
 ): InboxRow[] {
-	const sorted = sortInboxRows(filterInboxRows(rows, prefs, me), prefs.sort);
+	const sorted = sortInboxRows(
+		filterInboxRows(rows, prefs, me, unread),
+		prefs.sort,
+	);
 	if (prefs.state !== "open") return sorted;
 	return [
 		...sorted.filter((row) => row.state === "open"),
@@ -335,6 +350,7 @@ export function relativeTime(at: number | null, now: number): string {
 
 /** Empty-state text for the current filter. */
 export function emptyLabel(prefs: InboxPrefs): string {
+	if (prefs.read === "unread") return "You're all caught up";
 	if (prefs.state === "open") return "No open comments";
 	if (prefs.state === "resolved") return "No resolved comments";
 	return "No comments yet";

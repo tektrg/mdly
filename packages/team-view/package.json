@@ -23,6 +23,10 @@
 			"types": "./dist/inbox.d.ts",
 			"default": "./dist/inbox.js"
 		},
+		"./inboxRead": {
+			"types": "./dist/inboxRead.d.ts",
+			"default": "./dist/inboxRead.js"
+		},
 		"./frontMatter": {
 			"types": "./dist/frontMatter.d.ts",
 			"default": "./dist/frontMatter.js"

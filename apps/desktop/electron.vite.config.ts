@@ -58,6 +58,7 @@ export default defineConfig({
 					"@mdly/team-view",
 					"@mdly/team-view/frontMatter",
 					"@mdly/team-view/inbox",
+					"@mdly/team-view/inboxRead",
 					"@mdly/agent-hook",
 					"@mdly/plugin-host",
 					// Previously externalized and only resolvable by luck of

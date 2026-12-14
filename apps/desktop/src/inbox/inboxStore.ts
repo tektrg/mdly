@@ -5,9 +5,17 @@ import { desktopApi } from "../desktopApi";
 import type { CommentAuthor, CommentInboxDocument } from "../desktopApi/types";
 import { workspacePathStore, workspaceStore } from "../store/state";
 import {
+	buildInboxRows,
 	DEFAULT_INBOX_PREFS,
 	type InboxPrefs,
+	type InboxReadState,
+	type InboxRow,
+	initialReadState,
+	markAllRead,
+	markRead,
+	markUnread,
 	mergeFullListing,
+	pruneReadState,
 } from "./inboxModel";
 
 /**
@@ -67,6 +75,7 @@ export async function loadInbox(workspacePath: string | null): Promise<void> {
 				startedSeq,
 			),
 		}));
+		syncReadStateAfterListing(workspacePath);
 	} catch (error) {
 		if (inboxStore.get().workspacePath !== workspacePath) return;
 		inboxStore.set((state) => ({
@@ -175,4 +184,72 @@ export function useInboxPrefs(): InboxPrefs {
 		workspacePath ? workspace.inboxPrefs[workspacePath] : undefined,
 	);
 	return stored ?? DEFAULT_INBOX_PREFS;
+}
+
+// --- read state (per workspace, persisted locally through workspaceStore) ---
+
+function setReadState(
+	workspacePath: string,
+	edit: (state: InboxReadState) => InboxReadState,
+): void {
+	const current = workspaceStore.get().inboxRead[workspacePath];
+	if (!current) return;
+	const next = edit(current);
+	if (next === current) return;
+	workspaceStore.set((state) => ({
+		...state,
+		inboxRead: { ...state.inboxRead, [workspacePath]: next },
+	}));
+}
+
+/**
+ * After a full listing: the first time a workspace's Inbox loads, start
+ * tracking now (existing threads count as read, no flood); afterwards drop
+ * entries for threads that were deleted.
+ */
+function syncReadStateAfterListing(workspacePath: string): void {
+	if (!workspaceStore.get().inboxRead[workspacePath]) {
+		workspaceStore.set((state) => ({
+			...state,
+			inboxRead: {
+				...state.inboxRead,
+				[workspacePath]: initialReadState(Date.now()),
+			},
+		}));
+		return;
+	}
+	const rows = buildInboxRows(
+		Object.values(inboxStore.get().byDocId).map((entry) => entry.document),
+	);
+	setReadState(workspacePath, (state) => pruneReadState(state, rows));
+}
+
+export function markThreadRead(row: InboxRow): void {
+	const workspacePath = workspacePathStore.get();
+	if (workspacePath)
+		setReadState(workspacePath, (state) => markRead(state, row, Date.now()));
+}
+
+export function markThreadUnread(row: InboxRow): void {
+	const workspacePath = workspacePathStore.get();
+	if (workspacePath)
+		setReadState(workspacePath, (state) => markUnread(state, row));
+}
+
+export function markAllThreadsRead(rows: readonly InboxRow[]): void {
+	const workspacePath = workspacePathStore.get();
+	if (workspacePath)
+		setReadState(workspacePath, (state) =>
+			markAllRead(state, rows, Date.now()),
+		);
+}
+
+/** Null until the workspace's Inbox has loaded once (nothing counts as unread before that). */
+export function useInboxReadState(): InboxReadState | null {
+	const workspacePath = useStoreValue(workspacePathStore) ?? null;
+	return (
+		useStoreValue(workspaceStore, (workspace) =>
+			workspacePath ? workspace.inboxRead[workspacePath] : undefined,
+		) ?? null
+	);
 }

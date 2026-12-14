@@ -59,6 +59,9 @@ export default function InboxScreen() {
 			sort: "recent" as const,
 			state: filter,
 			author: "anyone" as const,
+			// Read/unread (team-view/inboxRead.ts) isn't wired here yet: the phone
+			// has no comment identity ("me") or per-workspace local store for it.
+			read: "all" as const,
 		}),
 		[filter],
 	);

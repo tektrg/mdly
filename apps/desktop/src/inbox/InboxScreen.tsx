@@ -45,19 +45,25 @@ import {
 	type InboxActionOp,
 	type InboxActionState,
 	type InboxAuthorFilter,
+	type InboxReadFilter,
 	type InboxRow,
 	type InboxSort,
 	type InboxStateFilter,
 	relativeTime,
 	stepRow,
+	unreadKeys,
 	visibleInboxRows,
 } from "./inboxModel";
 import {
 	inboxStore,
 	loadInbox,
+	markAllThreadsRead,
+	markThreadRead,
+	markThreadUnread,
 	refreshInboxPathNow,
 	setInboxPrefs,
 	useInboxPrefs,
+	useInboxReadState,
 } from "./inboxStore";
 
 const SORT_OPTIONS: { value: InboxSort; label: string }[] = [
@@ -69,6 +75,10 @@ const STATE_OPTIONS: { value: InboxStateFilter; label: string }[] = [
 	{ value: "open", label: "Open" },
 	{ value: "resolved", label: "Resolved" },
 	{ value: "all", label: "All" },
+];
+const READ_OPTIONS: { value: InboxReadFilter; label: string }[] = [
+	{ value: "all", label: "All" },
+	{ value: "unread", label: "Unread" },
 ];
 const AUTHOR_OPTIONS: { value: InboxAuthorFilter; label: string }[] = [
 	{ value: "anyone", label: "Anyone" },
@@ -96,6 +106,7 @@ export function InboxScreen({
 	const byDocId = useStoreValue(inboxStore, (s) => s.byDocId);
 	const me = useStoreValue(inboxStore, (s) => s.currentAuthor);
 	const prefs = useInboxPrefs();
+	const readState = useInboxReadState();
 
 	const allRows = useMemo(
 		() => buildInboxRows(Object.values(byDocId).map((entry) => entry.document)),
@@ -105,12 +116,34 @@ export function InboxScreen({
 	/** Reply drafts per thread: survive collapse, failure and re-render; cleared only when a reply lands. */
 	const [drafts, setDrafts] = useState<Record<string, string>>({});
 	const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+	const unread = useMemo(
+		() => (readState ? unreadKeys(allRows, readState, me) : new Set<string>()),
+		[allRows, readState, me],
+	);
+	/**
+	 * Under the Unread filter, a thread you just opened stays listed (shown as
+	 * read) until the filter changes, so the row doesn't vanish under the cursor.
+	 */
+	const [keptVisible, setKeptVisible] = useState<ReadonlySet<string>>(
+		new Set(),
+	);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: reset only when the Read filter changes.
+	useEffect(() => setKeptVisible(new Set()), [prefs.read, workspacePath]);
+	const markRead = (row: InboxRow) => {
+		if (prefs.read === "unread" && unread.has(row.key)) {
+			setKeptVisible((current) => new Set(current).add(row.key));
+		}
+		markThreadRead(row);
+	};
 	const rows = useMemo(
 		() =>
-			visibleInboxRows(allRows, prefs, me).map((row) =>
-				applyPendingAction(row, actions[row.key], me),
-			),
-		[allRows, prefs, me, actions],
+			visibleInboxRows(
+				allRows,
+				prefs,
+				me,
+				keptVisible.size > 0 ? new Set([...unread, ...keptVisible]) : unread,
+			).map((row) => applyPendingAction(row, actions[row.key], me)),
+		[allRows, prefs, me, actions, unread, keptVisible],
 	);
 
 	const toggleExpanded = (key: string) =>
@@ -151,6 +184,7 @@ export function InboxScreen({
 				setDrafts(({ [row.key]: _sent, ...rest }) => rest);
 			}
 			await refreshInboxPathNow(path);
+			if (op.kind === "reply") markRead(row);
 			setActions(({ [row.key]: _done, ...rest }) => rest);
 		} catch (error) {
 			setActions((current) => ({
@@ -189,6 +223,7 @@ export function InboxScreen({
 		mode: "preview" | "full" | "tab" = "preview",
 	) => {
 		setSelectedKey(row.key);
+		markRead(row);
 		if (!row.path) {
 			toast.error("This note was deleted, so its comment can't be opened.");
 			return;
@@ -258,7 +293,7 @@ export function InboxScreen({
 					<PropertyMenu
 						trigger={<span>{menuLabel(STATE_OPTIONS, prefs.state)}</span>}
 						triggerClassName={MENU_TRIGGER_CLASS}
-						triggerLabel={`Show: ${menuLabel(STATE_OPTIONS, prefs.state)}, by ${menuLabel(AUTHOR_OPTIONS, prefs.author)}`}
+						triggerLabel={`Show: ${menuLabel(STATE_OPTIONS, prefs.state)}, ${menuLabel(READ_OPTIONS, prefs.read)}, by ${menuLabel(AUTHOR_OPTIONS, prefs.author)}`}
 					>
 						<PropertyMenuLabel>Status</PropertyMenuLabel>
 						{STATE_OPTIONS.map((option) => (
@@ -267,6 +302,19 @@ export function InboxScreen({
 								checked={prefs.state === option.value}
 								onClick={() =>
 									setInboxPrefs(workspacePath, { state: option.value })
+								}
+							>
+								{option.label}
+							</PropertyMenuItem>
+						))}
+						<PropertyMenuSeparator />
+						<PropertyMenuLabel>Read</PropertyMenuLabel>
+						{READ_OPTIONS.map((option) => (
+							<PropertyMenuItem
+								key={option.value}
+								checked={prefs.read === option.value}
+								onClick={() =>
+									setInboxPrefs(workspacePath, { read: option.value })
 								}
 							>
 								{option.label}
@@ -285,6 +333,13 @@ export function InboxScreen({
 								{option.label}
 							</PropertyMenuItem>
 						))}
+						<PropertyMenuSeparator />
+						<PropertyMenuItem
+							disabled={unread.size === 0}
+							onClick={() => markAllThreadsRead(allRows)}
+						>
+							Mark All as Read
+						</PropertyMenuItem>
 					</PropertyMenu>
 					<PropertyMenu
 						trigger={
@@ -356,6 +411,10 @@ export function InboxScreen({
 								row={row}
 								me={me}
 								now={now}
+								unread={unread.has(row.key)}
+								onToggleRead={() =>
+									unread.has(row.key) ? markRead(row) : markThreadUnread(row)
+								}
 								selected={row.key === selectedKey}
 								expanded={expanded.has(row.key)}
 								action={actions[row.key]}
@@ -395,6 +454,8 @@ function InboxRowItem({
 	row,
 	me,
 	now,
+	unread,
+	onToggleRead,
 	selected,
 	expanded,
 	action,
@@ -408,6 +469,8 @@ function InboxRowItem({
 	row: InboxRow;
 	me: InboxRow["openedBy"] | null;
 	now: number;
+	unread: boolean;
+	onToggleRead: () => void;
 	selected: boolean;
 	expanded: boolean;
 	action: InboxActionState | undefined;
@@ -429,6 +492,7 @@ function InboxRowItem({
 				tabIndex={-1}
 				aria-selected={selected}
 				data-inbox-row={row.key}
+				data-unread={unread ? "" : undefined}
 				className={cn(
 					"group mx-1 flex cursor-default flex-col gap-1 rounded-mdly-control outline-hidden [padding-block:0.5rem] [padding-inline:0.75rem]",
 					selected ? "bg-selected text-selected-foreground" : "hover:bg-accent",
@@ -443,7 +507,6 @@ function InboxRowItem({
 				}}
 				onDoubleClick={() => onOpen("full")}
 				onContextMenu={(event) => {
-					if (!row.path) return;
 					event.preventDefault();
 					onSelect();
 					setRowMenu({ x: event.clientX, y: event.clientY });
@@ -480,7 +543,20 @@ function InboxRowItem({
 							)}
 						/>
 					</button>
-					<span className="min-w-0 truncate text-[13px] font-medium">
+					{unread ? (
+						<span
+							data-unread-dot
+							role="img"
+							aria-label="Unread"
+							className="size-1.5 shrink-0 rounded-full bg-primary"
+						/>
+					) : null}
+					<span
+						className={cn(
+							"min-w-0 truncate text-[13px]",
+							unread ? "font-semibold" : "font-medium",
+						)}
+					>
 						{row.title}
 					</span>
 					{row.relativePath && row.relativePath !== `${row.title}.md` ? (
@@ -549,14 +625,22 @@ function InboxRowItem({
 				align="start"
 				onClose={() => setRowMenu(null)}
 			>
-				<PropertyMenuItem onClick={() => onOpen("preview")} hint="↵">
-					Open
-				</PropertyMenuItem>
-				<PropertyMenuItem onClick={() => onOpen("full")}>
-					Open Full Size
-				</PropertyMenuItem>
-				<PropertyMenuItem onClick={() => onOpen("tab")} hint="⌘-click">
-					Open in New Tab
+				{row.path ? (
+					<>
+						<PropertyMenuItem onClick={() => onOpen("preview")} hint="↵">
+							Open
+						</PropertyMenuItem>
+						<PropertyMenuItem onClick={() => onOpen("full")}>
+							Open Full Size
+						</PropertyMenuItem>
+						<PropertyMenuItem onClick={() => onOpen("tab")} hint="⌘-click">
+							Open in New Tab
+						</PropertyMenuItem>
+						<PropertyMenuSeparator />
+					</>
+				) : null}
+				<PropertyMenuItem onClick={onToggleRead}>
+					{unread ? "Mark as Read" : "Mark as Unread"}
 				</PropertyMenuItem>
 			</AnchoredPropertyMenu>
 		</>
