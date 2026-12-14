@@ -9,6 +9,12 @@ import {
 } from "./config.js";
 import type { FileSystem, InitFileSystem } from "./fs.js";
 import { contentHash } from "./fs.js";
+import {
+	loadRemoteView,
+	type RemoteView,
+	refreshRemoteView,
+	toRemoteIndex,
+} from "./remoteIndex.js";
 import { isUnchangedByStat } from "./scope.js";
 import { mergeJsonlUnion, mergeViewsJson } from "./sidecarMerge.js";
 import {
@@ -30,6 +36,7 @@ import type {
 	SyncProgress,
 	SyncProgressCallback,
 	SyncResult,
+	SyncState,
 	WorkspaceConfig,
 } from "./types.js";
 
@@ -137,6 +144,27 @@ export async function plan(
 	fs: FileSystem,
 	workspacePath: string,
 ): Promise<SyncPlan> {
+	const first = await planWith(backend, fs, workspacePath, false);
+	if (first) return first;
+	// The plan needs a body only the server has (an index-only row): list
+	// everything once. Rare — the index and state normally agree.
+	return (await planWith(backend, fs, workspacePath, true)) as SyncPlan;
+}
+
+/**
+ * The remote view each plan was built from, for execute()'s fresh delta.
+ * A WeakMap, not a plan field, so plans sent over IPC / to previews stay
+ * the same shape and size.
+ */
+const planViews = new WeakMap<SyncPlan, RemoteView>();
+
+/** Returns null when `forceFull` is false and a needed body is missing. */
+async function planWith(
+	backend: SyncBackend,
+	fs: FileSystem,
+	workspacePath: string,
+	forceFull: boolean,
+): Promise<SyncPlan | null> {
 	const config = await readConfig(fs, workspacePath);
 	if (!config.cloudSync) {
 		throw new Error(
@@ -154,9 +182,11 @@ export async function plan(
 	const localFiles = await fs.listMarkdownFiles(workspacePath);
 	const localByPath = new Map(localFiles.map((f) => [f.relativePath, f]));
 
-	const remoteFiles = await backend.getFiles(workspaceId, {
-		includeDeleted: true,
+	const view = await loadRemoteView(backend, workspaceId, state.remoteIndex, {
+		now: Date.now(),
+		forceFull,
 	});
+	const remoteFiles = [...view.files.values()];
 	// tombstone-then-403-fence (Step 1): remote `.mdly/**` rows are sidecars
 	// the local walkers prune, so they must never enter the note paths below
 	// — otherwise a cloud comment log pulls once, then reads as
@@ -277,8 +307,8 @@ export async function plan(
 	const prevAssets = state.assets ?? {};
 	const localAssets = await localAssetsPromise;
 	const localAssetByPath = new Map(localAssets.map((a) => [a.relativePath, a]));
-	const remoteAssets = await backend.getAssets(workspaceId);
-	const remoteAssetByPath = new Map(remoteAssets.map((a) => [a.path, a]));
+	const remoteAssets = [...view.assets.values()];
+	const remoteAssetByPath = view.assets;
 
 	for (const local of localAssets) {
 		const prev = prevAssets[local.relativePath];
@@ -347,6 +377,18 @@ export async function plan(
 		state.sidecars ?? {},
 	);
 
+	// Every op that reads a remote body must have it: index-only rows carry
+	// no content. Missing → caller re-plans from a full listing.
+	if (view.bodiless.size > 0) {
+		const needsBody = [
+			...nextPlan.toPull.map((op) => op.path),
+			...nextPlan.conflicts,
+			...(nextPlan.sidecarOps?.toPull ?? []).map((op) => op.path),
+			...(nextPlan.sidecarOps?.merged ?? []).map((op) => op.path),
+		];
+		if (needsBody.some((path) => view.bodiless.has(path))) return null;
+	}
+
 	// Permanently-rejected files (HTTP 413 on an earlier run) are not
 	// re-planned while their content is unchanged — retrying them every run
 	// would jam the loop the same way the original failure did. An edited
@@ -392,6 +434,7 @@ export async function plan(
 		(nextPlan.sidecarOps?.toPush.length ?? 0) +
 		(nextPlan.sidecarOps?.toPull.length ?? 0) +
 		(nextPlan.sidecarOps?.merged.length ?? 0);
+	planViews.set(nextPlan, view);
 	return nextPlan;
 }
 
@@ -751,6 +794,11 @@ export async function execute(
 	};
 	const prevAssets = state.assets ?? {};
 	const nextAssets: Record<string, FileState> = { ...prevAssets };
+	// Set once the execute-time view exists; the final writeState persists
+	// it as a complete index. Until then checkpoints mark the index
+	// incomplete, so a crash mid-run makes the next run list in full.
+	let finalView: RemoteView | undefined;
+	let finished = false;
 	// Sidecar baseline accumulator (Round 4): carried forward from state so
 	// paths untouched this run keep their entries, and persisted by every
 	// writeState() checkpoint below. Declared here — not at the sidecar
@@ -893,9 +941,15 @@ export async function execute(
 
 	// Pulls + deletes + conflicts need remote content fresh at execute time
 	// for correctness; re-fetch once rather than per file.
-	const remoteFiles = await backend.getFiles(workspaceId, {
-		includeDeleted: true,
-	});
+	// Incremental: only rows changed since plan() (version-gated, so an
+	// untouched workspace costs one 1-row read). Plans without a recorded
+	// view (hand-built) list in full, like before.
+	const planView = planViews.get(computed);
+	const view = planView
+		? await refreshRemoteView(backend, planView, { now })
+		: await loadRemoteView(backend, workspaceId, undefined, { now });
+	finalView = view;
+	const remoteFiles = [...view.files.values()];
 	// Same fence as plan(): execute-time lookups run against notes only, so
 	// a sidecar row can never leak into pull/delete/conflict handling here.
 	const remoteByPath = new Map(
@@ -923,8 +977,10 @@ export async function execute(
 
 	for (const op of computed.toPull) {
 		const remote = remoteByPath.get(op.path);
-		const content = remote && !remote.deleted ? remote.content : op.content;
-		const hash = remote && !remote.deleted ? remote.contentHash : op.hash;
+		// An index-only row has no body: the planned content stands.
+		const live = remote && !remote.deleted && !view.bodiless.has(op.path);
+		const content = live ? remote.content : op.content;
+		const hash = live ? remote.contentHash : op.hash;
 		await ensureParentDir(op.path);
 		await fs.writeFile(`${workspacePath}/${op.path}`, content);
 		nextFiles[op.path] = statFor(hash);
@@ -989,7 +1045,7 @@ export async function execute(
 	// `.mdly` never enters conflicts.
 	const sidecarRemoteByPath = new Map(
 		remoteFiles
-			.filter((f) => isSyncedSidecarPath(f.path))
+			.filter((f) => isSyncedSidecarPath(f.path) && !view.bodiless.has(f.path))
 			.map((f) => [f.path, f]),
 	);
 	await executeSidecars(
@@ -1014,8 +1070,8 @@ export async function execute(
 	await writeState();
 
 	// --- Asset execution ---
-	const remoteAssets = await backend.getAssets(workspaceId);
-	const remoteAssetByPath = new Map(remoteAssets.map((a) => [a.path, a]));
+	// Assets came in the same execute-time delta as files above.
+	const remoteAssetByPath = view.assets;
 
 	async function pushAsset(
 		path: string,
@@ -1097,6 +1153,7 @@ export async function execute(
 		tick(path, "assets");
 	}
 
+	finished = true;
 	await writeState();
 	throttle.flush({ phase: "done", done: total, total });
 	return result;
@@ -1125,7 +1182,16 @@ export async function execute(
 			...(Object.keys(nextRejected).length > 0
 				? { rejectedFiles: nextRejected }
 				: {}),
+			...remoteIndexToWrite(),
 		});
+	}
+
+	function remoteIndexToWrite(): Pick<SyncState, "remoteIndex"> {
+		if (finished && finalView)
+			return { remoteIndex: toRemoteIndex(finalView, true) };
+		if (state.remoteIndex)
+			return { remoteIndex: { ...state.remoteIndex, complete: false } };
+		return {};
 	}
 }
 

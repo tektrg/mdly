@@ -1,4 +1,5 @@
 import { z } from "zod/v4";
+import { RemoteIndexSchema } from "./remoteIndex.js";
 
 // Stage 4 finding: `.hubble/config.json` is shared with the desktop app's own
 // `pinnedNotes`/`version` fields (apps/desktop/electron/main.ts's
@@ -97,6 +98,10 @@ export const SyncStateSchema = z.object({
 	// that was refused: an unchanged file is not retried on later runs, an
 	// edited file (new hash) is. Optional so older state files still parse.
 	rejectedFiles: z.record(z.string(), RejectedFileSchema).optional(),
+	// Body-free copy of the server's rows + delta cursor (incremental
+	// fetch, `remoteIndex.ts`). A malformed index just means one full
+	// listing, never an unreadable state file.
+	remoteIndex: RemoteIndexSchema.optional().catch(undefined),
 });
 export type SyncState = z.infer<typeof SyncStateSchema>;
 
