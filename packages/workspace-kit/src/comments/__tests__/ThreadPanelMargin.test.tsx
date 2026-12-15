@@ -167,3 +167,49 @@ describe("ThreadPanel margin mode", () => {
 		expect(document.querySelector("[data-comment-margin]")).toBeNull();
 	});
 });
+
+describe("ThreadItem reply collapse", () => {
+	it("shows the latest 2 replies, expands in place, re-collapses when deselected", async () => {
+		const { ThreadItem } = await import("../ThreadPanel");
+		const container = document.createElement("ul");
+		document.body.append(container);
+		const root = createRoot(container);
+		const t = thread("a");
+		t.events = [1, 2, 3, 4].map((n) => ({
+			id: `e${n}`,
+			kind: "replied",
+			by: AUTHOR,
+			at: "2026-12-15T00:00:00Z",
+			text: `reply ${n}`,
+		})) as unknown as ResolvedThread["events"];
+		const draw = (focused: boolean) =>
+			act(() => {
+				root.render(
+					<ThreadItem
+						thread={t}
+						focused={focused}
+						onReply={vi.fn()}
+						onResolve={vi.fn()}
+						onReopen={vi.fn()}
+					/>,
+				);
+			});
+		const texts = () =>
+			[...container.querySelectorAll("[data-comment-log-text]")].map(
+				(el) => el.textContent,
+			);
+		draw(true);
+		expect(texts()).toEqual(["note a", "reply 3", "reply 4"]);
+		const more = container.querySelector<HTMLElement>(
+			"[data-show-earlier-replies]",
+		);
+		expect(more?.textContent).toBe("Show 2 earlier replies");
+		act(() => more?.click());
+		expect(texts()).toHaveLength(5);
+		expect(container.querySelector("[data-show-earlier-replies]")).toBeNull();
+		draw(false);
+		expect(texts()).toEqual(["note a", "reply 3", "reply 4"]);
+		act(() => root.unmount());
+		container.remove();
+	});
+});

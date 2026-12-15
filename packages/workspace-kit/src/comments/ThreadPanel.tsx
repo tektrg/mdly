@@ -26,6 +26,7 @@ import {
 } from "./submitShortcut.js";
 import type { CommentAuthor, CommentThreadEvent, TextAnchor } from "./types.js";
 import type { ResolvedThread } from "./useCommentThreads.js";
+import { visibleReplies } from "./visibleReplies.js";
 
 function authorLabel(author: CommentAuthor): string {
 	return author.label ?? author.id;
@@ -256,6 +257,17 @@ export function ThreadItem({
 	useAutoGrowTextarea(replyRef, draft);
 	const [actionError, setActionError] = useState<string | null>(null);
 	const [confirmingDelete, setConfirmingDelete] = useState(false);
+	// Collapsed to the latest replies; stays expanded while selected or while
+	// a reply is being typed, and re-collapses once the thread loses both.
+	const [expanded, setExpanded] = useState(false);
+	const replying = draft.trim().length > 0;
+	useEffect(() => {
+		if (!focused && !replying) setExpanded(false);
+	}, [focused, replying]);
+	const { hiddenCount, shown: shownEvents } = visibleReplies(
+		thread.events,
+		expanded,
+	);
 	const isResolved = thread.state === "resolved";
 	const isOrphaned = thread.anchorResolution.status === "orphaned";
 
@@ -321,6 +333,13 @@ export function ThreadItem({
 			}
 			data-comment-thread
 			data-thread-id={thread.id}
+			onBlur={(event) => {
+				// Expanded without selecting it: collapse once focus leaves the card.
+				if (focused || replying) return;
+				const next = event.relatedTarget;
+				if (next instanceof Node && event.currentTarget.contains(next)) return;
+				setExpanded(false);
+			}}
 			data-thread-focused={focused}
 			data-thread-state={thread.state}
 		>
@@ -369,7 +388,26 @@ export function ThreadItem({
 						verb="opened"
 						text={thread.opener.text}
 					/>
-					{thread.events.map((event) => (
+					{hiddenCount > 0 ? (
+						<li>
+							<button
+								type="button"
+								className="rounded-mdly-control px-1 text-[12px] text-muted-foreground hover:text-mdly-strong focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20 outline-hidden"
+								data-show-earlier-replies
+								onClick={(event) => {
+									// Expanding is not a jump to the quote.
+									event.stopPropagation();
+									setExpanded(true);
+								}}
+								onKeyDown={(event) => event.stopPropagation()}
+							>
+								{hiddenCount === 1
+									? "Show 1 earlier reply"
+									: `Show ${hiddenCount} earlier replies`}
+							</button>
+						</li>
+					) : null}
+					{shownEvents.map((event) => (
 						<ThreadLogLine
 							key={event.id}
 							by={event.by}
