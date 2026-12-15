@@ -148,6 +148,8 @@ export interface SendEditsOptions {
 	openDocs?: readonly string[];
 	fetchImpl?: typeof fetch;
 	timeoutMs?: number;
+	/** Whether a local herdr pane still exists; a gone pane is not offered to agent-relay. Absent = trust the record. */
+	paneExists?: (pane: string) => Promise<boolean>;
 }
 
 /**
@@ -366,7 +368,14 @@ async function postWebhook(
 			options.openDocs ?? [],
 		);
 		const events = eventsPath(target.workspaceRoot, target.doc);
-		const pointer = agentPointer(agent?.subscriber);
+		let pointer = agentPointer(agent?.subscriber);
+		if (
+			pointer &&
+			!pointer.host &&
+			options.paneExists &&
+			!(await options.paneExists(pointer.herdrPane).catch(() => false))
+		)
+			pointer = undefined;
 		options.onPointer?.(pointer !== undefined);
 		const payload = {
 			...body,

@@ -65,6 +65,7 @@ import {
 	errorResult,
 	toDescriptor,
 } from "./agentToolContract";
+import { createCallerPaneResolver } from "./callerPane";
 
 /** Fixed, memorable default (per the plan); falls back to an OS-assigned free port if it's taken (never crashes the app over a busy port). */
 export const DEFAULT_AGENT_MCP_PORT = 7331;
@@ -145,6 +146,7 @@ function createRequestScopedMcpServer(
 	source: AgentToolSource,
 	getContext: () => AgentToolContext,
 	appVersion: string,
+	callerPane?: () => Promise<string | null>,
 ): Server {
 	const currentTools = async () =>
 		typeof source === "function" ? await source() : source;
@@ -171,7 +173,7 @@ function createRequestScopedMcpServer(
 			}
 			try {
 				const input = request.params.arguments ?? {};
-				const ctx = getContext();
+				const ctx = callerPane ? { ...getContext(), callerPane } : getContext();
 				const result = await tool.execute(input, ctx);
 				if (!result.isError) await recordAgentPresence(tool, input, ctx);
 				return toCallToolResult(result);
@@ -231,6 +233,10 @@ export async function startAgentMcpServer(
 	const { tools, getContext, token, appVersion } = options;
 	const preferredPort = options.port ?? DEFAULT_AGENT_MCP_PORT;
 
+	// Set once the port is bound (lsof matches connections to it).
+	let resolveCallerPane:
+		| ((clientPort: number | undefined) => Promise<string | null>)
+		| undefined;
 	const httpServer = http.createServer((req, res) => {
 		if (req.url !== MCP_PATH) {
 			res.writeHead(404).end();
@@ -243,10 +249,12 @@ export async function startAgentMcpServer(
 			return;
 		}
 
+		const clientPort = req.socket.remotePort;
 		const mcpServer = createRequestScopedMcpServer(
 			tools,
 			getContext,
 			appVersion,
+			() => resolveCallerPane?.(clientPort) ?? Promise.resolve(null),
 		);
 		const transport = new StreamableHTTPServerTransport({
 			sessionIdGenerator: undefined,
@@ -275,6 +283,7 @@ export async function startAgentMcpServer(
 	// Binding explicitly to 127.0.0.1 — see module comment. Never "0.0.0.0" or
 	// an unspecified host, which would expose this to the local network.
 	const port = await listenOnLoopback(httpServer, preferredPort, LOOPBACK_HOST);
+	resolveCallerPane = createCallerPaneResolver({ serverPort: port });
 
 	let stopped = false;
 	return {

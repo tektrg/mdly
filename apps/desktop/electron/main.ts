@@ -1,3 +1,4 @@
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import fsSync from "node:fs";
 import fs from "node:fs/promises";
@@ -1219,6 +1220,16 @@ function agentToolContext(): AgentToolContext {
 // --- Agent hook ---------------------------------------------------------
 
 /** A doc's event stream: its `.mdly` workspace, else the standalone store in app data. */
+/** `herdr pane get <id>` succeeds only while that pane is open (herdr in ~/.local/bin). */
+function herdrPaneExists(pane: string): Promise<boolean> {
+	const bin = path.join(os.homedir(), ".local", "bin", "herdr");
+	return new Promise((resolve) => {
+		execFile(bin, ["pane", "get", pane], { timeout: 3_000 }, (error) =>
+			resolve(!error),
+		);
+	});
+}
+
 function hookTarget(resolved: string) {
 	return resolveHookTarget(resolved, grantedRoots, app.getPath("userData"));
 }
@@ -2716,6 +2727,7 @@ function registerIpc() {
 			return sendEditsToAgent(hookTarget(resolved), String(markdown), {
 				appDataDir: app.getPath("userData"),
 				openDocs: openDocsTracker().list(),
+				paneExists: herdrPaneExists,
 			});
 		},
 	);

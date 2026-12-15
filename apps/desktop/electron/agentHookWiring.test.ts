@@ -414,6 +414,28 @@ describe("send edits webhook", () => {
 		});
 	});
 
+	it("remembered pane that is gone: no pointer sent, reports no listener", async () => {
+		const { appData, doc, target } = await setup({ url: "http://sink/hook" });
+		await rememberSubscriber(
+			appData,
+			fakeSub({
+				scope: { kind: "file", path: doc },
+				meta: { herdrPaneId: "w1:pGONE" },
+			}),
+		);
+		let body = "";
+		const result = await sendEditsToAgent(target, "hello world", {
+			appDataDir: appData,
+			paneExists: async (pane) => pane !== "w1:pGONE",
+			fetchImpl: (async (_u: string, init: RequestInit) => {
+				body = String(init.body);
+				return new Response(null, { status: 200 });
+			}) as typeof fetch,
+		});
+		expect(JSON.parse(body).agent).toBeUndefined();
+		expect(result).toMatchObject({ listener: "none" });
+	});
+
 	it("no webhook.json: no post, status none", async () => {
 		const { appData, target } = await setup();
 		let calls = 0;

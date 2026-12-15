@@ -85,6 +85,8 @@ export interface AgentToolContext {
 	appDataDir?: string;
 	/** The human's document tabs (main-process owned); absent in tests/older hosts. */
 	tabs?: AgentTabsBridge;
+	/** The calling agent's herdr pane id (from its MCP connection), or null outside herdr. */
+	callerPane?: () => Promise<string | null>;
 }
 
 /** A descriptor plus its implementation. */

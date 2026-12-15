@@ -147,6 +147,17 @@ async function resolveScope(
 	throw new Error('"scope" must be "file", "open" or "workspace".');
 }
 
+/** The agent's own meta, else its herdr pane found from the MCP connection. */
+async function metaWithPane(
+	input: Record<string, unknown>,
+	ctx: AgentToolContext,
+): Promise<{ meta?: Record<string, string> }> {
+	const given = metaInput(input);
+	if (given.meta?.herdrPaneId) return given;
+	const pane = (await ctx.callerPane?.().catch(() => null)) ?? null;
+	return pane ? { meta: { ...given.meta, herdrPaneId: pane } } : given;
+}
+
 function metaInput(input: Record<string, unknown>): {
 	meta?: Record<string, string>;
 } {
@@ -223,7 +234,7 @@ export const WATCH_EVENTS_TOOL: AgentTool = {
 				pid: process.pid,
 				startedAt: now,
 				heartbeatAt: now,
-				...metaInput(input),
+				...(await metaWithPane(input, ctx)),
 			});
 			const { events, cursor } = await readScopeEvents(
 				ctx.appDataDir,
@@ -276,6 +287,7 @@ export async function recordAgentPresence(
 			startedAt: at,
 			heartbeatAt: at,
 			liveForMs: PRESENCE_MS,
+			...(await metaWithPane({}, ctx)),
 		});
 	} catch {
 		// no open note / outside granted roots: nothing to mark

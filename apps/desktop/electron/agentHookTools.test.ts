@@ -130,6 +130,41 @@ describe("recordAgentPresence", () => {
 		);
 	});
 
+	it("records the calling agent's herdr pane, so Send can type into it", async () => {
+		const doc = path.join(ws, "a.md");
+		await recordAgentPresence(
+			PROPOSE_EDIT_TOOL,
+			{ path: doc },
+			{
+				...ctx(),
+				callerPane: async () => "w1:pNB",
+			},
+		);
+		const [live] = await listLiveSubscribers(appData);
+		expect(live.meta).toEqual({ herdrPaneId: "w1:pNB" });
+	});
+
+	it("watch_events also records the pane unless the agent passed its own meta", async () => {
+		const doc = path.join(ws, "a.md");
+		await WATCH_EVENTS_TOOL.execute(
+			{ scope: "file", path: doc },
+			{ ...ctx(), callerPane: async () => "w1:pNB" },
+		);
+		await WATCH_EVENTS_TOOL.execute(
+			{
+				scope: "file",
+				path: doc,
+				name: "Other",
+				meta: { herdrPaneId: "w9:p1" },
+			},
+			{ ...ctx(), callerPane: async () => "w1:pNB" },
+		);
+		const panes = (await listLiveSubscribers(appData))
+			.map((s) => s.meta?.herdrPaneId)
+			.sort();
+		expect(panes).toEqual(["w1:pNB", "w9:p1"]);
+	});
+
 	it("skips watch_events, tools without a path, and calls with no note", async () => {
 		await recordAgentPresence(
 			WATCH_EVENTS_TOOL,
