@@ -945,6 +945,8 @@ export type AgentHookSendResult =
 				| { status: "none" }
 				| { status: "delivered"; httpStatus: number }
 				| { status: "failed"; error: string };
+			/** Who sees it now: watcher, the agent's pane, or nobody (see agentHookWiring `SendListener`). */
+			listener?: "live" | "pane" | "none";
 	  }
 	| { status: "unchanged" };
 

@@ -88,6 +88,14 @@ export function sendToastMessage(result: AgentHookSendResult): {
 	]
 		.filter(Boolean)
 		.join(" and ");
+	// A webhook failure says more than "nobody listening", so it wins.
+	if (result.listener === "none" && result.webhook.status !== "failed") {
+		const them = result.comments + result.changes === 1 ? "it" : "them";
+		return {
+			kind: "warning",
+			message: `No agent listening for this file: saved ${sent}; an agent sees ${them} the next time it checks this note`,
+		};
+	}
 	if (result.webhook.status === "delivered")
 		return {
 			kind: "success",

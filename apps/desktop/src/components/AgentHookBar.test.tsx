@@ -175,6 +175,19 @@ describe("AgentHookBar", () => {
 		expect(
 			sendToastMessage({
 				status: "sent",
+				changes: 0,
+				comments: 2,
+				webhook: { status: "delivered", httpStatus: 200 },
+				listener: "none",
+			}),
+		).toEqual({
+			kind: "warning",
+			message:
+				"No agent listening for this file: saved 2 comments; an agent sees them the next time it checks this note",
+		});
+		expect(
+			sendToastMessage({
+				status: "sent",
 				changes: 1,
 				comments: 0,
 				webhook: { status: "failed", error: "HTTP 500" },

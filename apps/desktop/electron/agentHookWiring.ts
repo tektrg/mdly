@@ -123,12 +123,22 @@ export type WebhookStatus =
 	| { status: "delivered"; httpStatus: number }
 	| { status: "failed"; error: string };
 
+/**
+ * Who will actually see a send: `live` = an agent is watching now (mdly watch
+ * or watch_events polling); `pane` = no watcher, but the webhook reached the
+ * remembered agent's herdr pane (agent-relay types a line); `none` = nobody
+ * now -- it waits in the events file for an agent's next look. Set when the
+ * host passes `appDataDir` (the app always does).
+ */
+export type SendListener = "live" | "pane" | "none";
+
 export type SendEditsResult =
 	| {
 			status: "sent";
 			changes: number;
 			comments: number;
 			webhook: WebhookStatus;
+			listener?: SendListener;
 	  }
 	| { status: "unchanged" };
 
@@ -194,6 +204,7 @@ export async function sendEditsToAgent(
 		eventId: last.id,
 		at: last.at,
 	});
+	let toPane = false;
 	const webhook = options.appDataDir
 		? await postSendWebhook(
 				target,
@@ -203,14 +214,29 @@ export async function sendEditsToAgent(
 					comments: comments.length,
 					eventIds: sent.map((e) => e.id),
 				},
-				{ ...options, appDataDir: options.appDataDir },
+				{
+					...options,
+					appDataDir: options.appDataDir,
+					onPointer: (has) => {
+						toPane = has;
+					},
+				},
 			)
 		: ({ status: "none" } as const);
+	const listener: SendListener | undefined = options.appDataDir
+		? (await listWatchers(target, options.appDataDir, options.openDocs ?? []))
+				.length > 0
+			? "live"
+			: webhook.status === "delivered" && toPane
+				? "pane"
+				: "none"
+		: undefined;
 	return {
 		status: "sent",
 		changes: changes.length,
 		comments: comments.length,
 		webhook,
+		...(listener ? { listener } : {}),
 	};
 }
 
@@ -298,10 +324,16 @@ export function agentPointer(
 		: { herdrPane: pane };
 }
 
+type WebhookOptions = SendEditsOptions & {
+	appDataDir: string;
+	/** Told whether the event carried an agent pane pointer. */
+	onPointer?: (hasPointer: boolean) => void;
+};
+
 function postSendWebhook(
 	target: HookTarget,
 	sent: { at: string; eventIds: string[]; changes: number; comments: number },
-	options: SendEditsOptions & { appDataDir: string },
+	options: WebhookOptions,
 ): Promise<WebhookStatus> {
 	return postWebhook(
 		target,
@@ -323,7 +355,7 @@ function postSendWebhook(
 async function postWebhook(
 	target: HookTarget,
 	body: SpecBody,
-	options: SendEditsOptions & { appDataDir: string },
+	options: WebhookOptions,
 ): Promise<WebhookStatus> {
 	try {
 		const config = await readWebhookConfig(options.appDataDir);
@@ -335,6 +367,7 @@ async function postWebhook(
 		);
 		const events = eventsPath(target.workspaceRoot, target.doc);
 		const pointer = agentPointer(agent?.subscriber);
+		options.onPointer?.(pointer !== undefined);
 		const payload = {
 			...body,
 			v: 1 as const,

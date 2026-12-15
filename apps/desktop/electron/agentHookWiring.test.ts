@@ -367,6 +367,7 @@ describe("send edits webhook", () => {
 				changes: 1,
 				comments: 0,
 				webhook: { status: "delivered", httpStatus: 204 },
+				listener: "pane",
 			});
 			expect(received).toHaveLength(1);
 			expect(received[0].auth).toBe("Bearer s3cret");
@@ -392,6 +393,25 @@ describe("send edits webhook", () => {
 		} finally {
 			await new Promise((r) => server.close(r));
 		}
+	});
+
+	it("webhook accepted but no agent pane and nobody watching: reports no listener (the silent 'sent' bug)", async () => {
+		const { appData, doc, target } = await setup({ url: "http://sink/hook" });
+		// An MCP agent that looked once (no herdr pane): agent-relay has no one to type into.
+		await rememberSubscriber(
+			appData,
+			fakeSub({ scope: { kind: "file", path: doc }, meta: {} }),
+		);
+		const result = await sendEditsToAgent(target, "hello world", {
+			appDataDir: appData,
+			fetchImpl: (async () =>
+				new Response(null, { status: 200 })) as typeof fetch,
+		});
+		expect(result).toMatchObject({
+			status: "sent",
+			webhook: { status: "delivered" },
+			listener: "none",
+		});
 	});
 
 	it("no webhook.json: no post, status none", async () => {
