@@ -213,3 +213,79 @@ describe("ThreadItem reply collapse", () => {
 		container.remove();
 	});
 });
+
+describe("autofocus when a comment is opened from its highlight", () => {
+	it("focuses the reply box on a focus-reply request, not on mere selection", async () => {
+		const { ThreadItem } = await import("../ThreadPanel");
+		const container = document.createElement("ul");
+		document.body.append(container);
+		const root = createRoot(container);
+		const draw = (focused: boolean, focusReplyKey?: number) =>
+			act(() => {
+				root.render(
+					<ThreadItem
+						thread={thread("a")}
+						focused={focused}
+						focusReplyKey={focusReplyKey}
+						onReply={vi.fn()}
+						onResolve={vi.fn()}
+						onReopen={vi.fn()}
+					/>,
+				);
+			});
+		const reply = () =>
+			container.querySelector<HTMLTextAreaElement>("[data-reply-textarea]");
+		draw(true); // selected by scroll / live / Inbox: no focus steal
+		expect(document.activeElement).not.toBe(reply());
+		draw(true, 1); // opened from its highlight
+		expect(document.activeElement).toBe(reply());
+		act(() => root.unmount());
+		container.remove();
+	});
+
+	it("margin cards wait for placement with opacity, not visibility (hidden boxes can't take focus)", () => {
+		scroller = document.createElement("div");
+		document.body.append(scroller);
+		vi.stubGlobal("matchMedia", (q: string) => ({
+			matches: q.includes("min-width"),
+			addEventListener: () => {},
+			removeEventListener: () => {},
+		}));
+		vi.stubGlobal("requestAnimationFrame", () => 1); // placement never runs
+		const container = document.createElement("div");
+		document.body.append(container);
+		const root = createRoot(container);
+		act(() => {
+			root.render(
+				<ThreadPanel
+					threads={[thread("a")]}
+					currentAuthor={AUTHOR}
+					open
+					onOpenChange={vi.fn()}
+					onReply={vi.fn()}
+					onResolve={vi.fn()}
+					onReopen={vi.fn()}
+					composing={{
+						anchor: { from: 0, to: 1, quote: "H", mode: "quote" },
+						quoteText: "H",
+					}}
+					onSubmitNewThread={vi.fn()}
+					onCancelCompose={vi.fn()}
+					margin={margin()}
+				/>,
+			);
+		});
+		const cards = [
+			...document.querySelectorAll<HTMLElement>("[data-margin-card]"),
+		];
+		expect(cards.length).toBe(2);
+		for (const card of cards) expect(card.style.visibility).not.toBe("hidden");
+		expect(document.activeElement).toBe(
+			document.querySelector("[data-new-thread-textarea]"),
+		);
+		act(() => root.unmount());
+		container.remove();
+		scroller.remove();
+		vi.unstubAllGlobals();
+	});
+});

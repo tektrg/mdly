@@ -703,10 +703,21 @@ export function EditorView({
 	// mounted alongside the now-focused thread -- one active "thing being
 	// highlighted" at a time.
 	const jumpToThreadRef = useRef<((threadId: string) => void) | null>(null);
+	// Opening a thread from its highlight (mark click, paragraph marker) puts
+	// the caret in its reply box; a host-driven select (Inbox) does not.
+	const [focusReplyRequest, setFocusReplyRequest] = useState<{
+		threadId: string;
+		nonce: number;
+	} | null>(null);
 	const handleSelectThread = useCallback(
-		(threadId: string) => {
+		(threadId: string, options?: { focusReply?: boolean }) => {
 			if (composingAnchor) clearComposing();
 			setFocusedThreadId(threadId);
+			if (options?.focusReply)
+				setFocusReplyRequest((prev) => ({
+					threadId,
+					nonce: (prev?.nonce ?? 0) + 1,
+				}));
 			commentOptions?.onPanelOpenChange?.(true);
 			jumpToThreadRef.current?.(threadId);
 		},
@@ -717,7 +728,11 @@ export function EditorView({
 	// rail marker, paragraph marker) -- ignores the mouseup of a
 	// drag-selection that happens to start/end on a mark (see the hook's own
 	// doc comment), which `CommentComposer`'s trigger handles instead.
-	useCommentMarkClick(editor, handleSelectThread);
+	const openThreadFromHighlight = useCallback(
+		(threadId: string) => handleSelectThread(threadId, { focusReply: true }),
+		[handleSelectThread],
+	);
+	useCommentMarkClick(editor, openThreadFromHighlight);
 
 	// Mirrors what CommentComposer's own (now-removed) submit() did: write the
 	// thread, then clear both the composing state and the pending-range
@@ -1018,7 +1033,7 @@ export function EditorView({
 							editor={editor}
 							containerRef={editorRootRef}
 							threads={resolvedThreads}
-							onSelectThread={handleSelectThread}
+							onSelectThread={openThreadFromHighlight}
 						/>
 						{/* Hidden once a draft is in progress -- the panel's own
 						NewThreadComposer is now the one "start a comment" affordance
@@ -1058,6 +1073,7 @@ export function EditorView({
 					threads={resolvedThreads}
 					currentAuthor={commentOptions.currentAuthor}
 					focusedThreadId={focusedThreadId}
+					focusReplyRequest={focusReplyRequest}
 					open={commentOptions.panelOpen}
 					onOpenChange={handlePanelOpenChange}
 					onReply={handleReplyToThread}

@@ -239,9 +239,12 @@ export function ThreadItem({
 	onDelete,
 	onJumpToThread,
 	variant = "panel",
+	focusReplyKey,
 }: {
 	thread: ResolvedThread;
 	focused: boolean;
+	/** A new value focuses the reply box (comment opened from its highlight); selection alone never does. */
+	focusReplyKey?: number;
 	/** `margin`: a standalone card floating beside the text (no panel behind it). */
 	variant?: "panel" | "margin";
 	onReply: (threadId: string, text: string) => Promise<void>;
@@ -268,6 +271,10 @@ export function ThreadItem({
 		thread.events,
 		expanded,
 	);
+	useEffect(() => {
+		if (focusReplyKey === undefined) return;
+		replyRef.current?.focus({ preventScroll: true });
+	}, [focusReplyKey]);
 	const isResolved = thread.state === "resolved";
 	const isOrphaned = thread.anchorResolution.status === "orphaned";
 
@@ -596,7 +603,8 @@ function useMarginPlacement(
 			for (const [id, el] of cards) {
 				const top = tops.get(id);
 				el.style.transform = `translateY(${Math.round((top ?? 0) - highest)}px)`;
-				el.style.visibility = top === undefined ? "hidden" : "";
+				// Opacity, not visibility: a hidden card could not take focus.
+				el.style.opacity = top === undefined ? "0" : "";
 			}
 			column.style.blockSize = `${Math.ceil(lowest - highest)}px`;
 		});
@@ -683,6 +691,8 @@ export function ThreadPanel(props: {
 	threads: ResolvedThread[];
 	currentAuthor: CommentAuthor;
 	focusedThreadId?: string | null;
+	/** Focus that thread's reply box (opened from its highlight); a new nonce re-focuses. */
+	focusReplyRequest?: { threadId: string; nonce: number } | null;
 	open?: boolean;
 	onOpenChange?: (open: boolean) => void;
 	onReply: (threadId: string, text: string) => Promise<void>;
@@ -718,7 +728,12 @@ export function ThreadPanel(props: {
 		onSubmitNewThread,
 		onCancelCompose,
 		margin,
+		focusReplyRequest,
 	} = props;
+	const focusReplyKeyFor = (threadId: string) =>
+		focusReplyRequest?.threadId === threadId
+			? focusReplyRequest.nonce
+			: undefined;
 	const listRef = useRef<HTMLUListElement | null>(null);
 
 	// Controlled when the host passes both `open` and `onOpenChange` (so it
@@ -827,6 +842,7 @@ export function ThreadPanel(props: {
 							key={thread.id}
 							thread={thread}
 							focused={thread.id === focusedThreadId}
+							focusReplyKey={focusReplyKeyFor(thread.id)}
 							onReply={onReply}
 							onResolve={onResolve}
 							onReopen={onReopen}
@@ -891,7 +907,7 @@ export function ThreadPanel(props: {
 						<div
 							className="pointer-events-auto absolute inset-x-4 top-0 [&>[data-new-thread-composer]]:bg-card [&>[data-new-thread-composer]]:ring-1 [&>[data-new-thread-composer]]:ring-foreground/[0.16]"
 							data-margin-card={COMPOSE_ID}
-							style={{ visibility: "hidden" }}
+							style={{ opacity: 0 }}
 						>
 							<NewThreadComposer
 								focusKey={composing}
@@ -912,11 +928,12 @@ export function ThreadPanel(props: {
 							key={thread.id}
 							className="pointer-events-auto absolute inset-x-4 top-0 m-0 list-none p-0"
 							data-margin-card={thread.id}
-							style={{ visibility: "hidden" }}
+							style={{ opacity: 0 }}
 						>
 							<ThreadItem
 								thread={thread}
 								focused={thread.id === focusedThreadId}
+								focusReplyKey={focusReplyKeyFor(thread.id)}
 								onReply={onReply}
 								onResolve={onResolve}
 								onReopen={onReopen}
@@ -951,6 +968,11 @@ export function ThreadPanel(props: {
 			// Opening for a new comment lands in the composer, not on Close.
 			initialFocus={() =>
 				document.querySelector<HTMLElement>("[data-new-thread-textarea]") ??
+				(focusReplyRequest
+					? document.querySelector<HTMLElement>(
+							`[data-reply-textarea][data-thread-id="${CSS.escape(focusReplyRequest.threadId)}"]`,
+						)
+					: null) ??
 				true
 			}
 		>
