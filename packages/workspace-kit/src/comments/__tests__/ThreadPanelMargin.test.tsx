@@ -252,6 +252,7 @@ describe("autofocus when a comment is opened from its highlight", () => {
 			removeEventListener: () => {},
 		}));
 		vi.stubGlobal("requestAnimationFrame", () => 1); // placement never runs
+		const focusSpy = vi.spyOn(HTMLTextAreaElement.prototype, "focus");
 		const container = document.createElement("div");
 		document.body.append(container);
 		const root = createRoot(container);
@@ -280,6 +281,12 @@ describe("autofocus when a comment is opened from its highlight", () => {
 		];
 		expect(cards.length).toBe(2);
 		for (const card of cards) expect(card.style.visibility).not.toBe("hidden");
+		// The unplaced card sits at the top of the note: a plain focus() would
+		// scroll the note to the top (owner bug: "page auto-scrolls to the top").
+		expect(focusSpy).toHaveBeenCalled();
+		for (const call of focusSpy.mock.calls)
+			expect(call[0]).toEqual({ preventScroll: true });
+		focusSpy.mockRestore();
 		expect(document.activeElement).toBe(
 			document.querySelector("[data-new-thread-textarea]"),
 		);

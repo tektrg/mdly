@@ -143,7 +143,7 @@ function NewThreadComposer({
 	// lifted state above.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `focusKey` is the re-focus trigger.
 	useEffect(() => {
-		textareaRef.current?.focus();
+		textareaRef.current?.focus({ preventScroll: true });
 	}, [focusKey]);
 	useAutoGrowTextarea(textareaRef, draft);
 
