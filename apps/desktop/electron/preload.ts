@@ -95,6 +95,11 @@ const desktopApi = {
 		ipcRenderer.invoke("desktop:files-scope-save-defaults", { scope }),
 	countFilesInScope: (workspacePath, scope) =>
 		ipcRenderer.invoke("desktop:files-scope-count", { workspacePath, scope }),
+	listNestedRepos: (workspacePath, scope) =>
+		ipcRenderer.invoke("desktop:files-scope-nested-repos", {
+			workspacePath,
+			scope,
+		}),
 	setCloudSyncExcludedFolders: (workspacePath, folders) =>
 		ipcRenderer.invoke("desktop:cloud-sync-set-excluded-folders", {
 			workspacePath,

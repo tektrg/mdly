@@ -6,6 +6,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
+import { findNestedRepos, type NestedRepo } from "@hubble.md/sync/node";
 import {
 	appExcludedEntries,
 	BUILT_IN_DEFAULT_FILES_SCOPE,
@@ -16,6 +17,7 @@ import {
 	parseFilesScope,
 	resolveWorkspaceFilesScope,
 	SYNCED_NOTE_EXTENSION_RE,
+	syncDocsOnlyRepos,
 	syncExcludedEntries,
 	WorkspaceTraversalLimitError,
 } from "@mdly/workspace-kit/file-discovery";
@@ -77,6 +79,8 @@ export async function saveFilesScopeDefaults(
 	const parsed = parseFilesScope(scope);
 	if (!parsed) throw new Error("Invalid Files settings.");
 	if (!defaultsFilePath) throw new Error("Files defaults are not loaded yet.");
+	// Repos are chosen per workspace; a default must never opt one in.
+	delete parsed.docsOnlyRepos;
 	await fs.writeFile(defaultsFilePath, `${JSON.stringify(parsed, null, 2)}\n`);
 	savedDefaults = parsed;
 	return parsed;
@@ -122,6 +126,15 @@ export function effectiveSyncExcludedEntries(
 	config: FilesScopeConfigSource | null | undefined,
 ): string[] {
 	return syncExcludedEntries(
+		resolveWorkspaceFilesScope(config, getFilesScopeDefaults()),
+	);
+}
+
+/** The nested repos Cloud Sync walks as "docs only" for a parsed workspace config (never from the global defaults). */
+export function effectiveSyncDocsOnlyRepos(
+	config: FilesScopeConfigSource | null | undefined,
+): string[] {
+	return syncDocsOnlyRepos(
 		resolveWorkspaceFilesScope(config, getFilesScopeDefaults()),
 	);
 }
@@ -212,10 +225,25 @@ export async function countFilesInScope(
 					...pendingSyncFolders,
 				],
 				pruneNestedRepos: true,
+				docsOnlyRepos: syncDocsOnlyRepos(scope),
 				maxEntries: COUNT_MAX_ENTRIES,
 			});
 			return result.files.length;
 		}),
 	]);
 	return { visible, synced };
+}
+
+/**
+ * Settings → Files "Sync docs" rows: the workspace's nested repos outside
+ * non-synced folders, each with the note count docs-only sync would upload
+ * (bounded — "1,000+" instead of walking a huge repo exactly).
+ */
+export async function listNestedReposInScope(
+	workspaceRoot: string,
+	scope: FilesScope,
+): Promise<NestedRepo[]> {
+	return findNestedRepos(workspaceRoot, {
+		excludedEntries: syncExcludedEntries(scope),
+	});
 }

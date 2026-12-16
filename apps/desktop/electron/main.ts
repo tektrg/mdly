@@ -132,6 +132,7 @@ import { collectDocumentFiles } from "./fileDiscovery";
 import {
 	appListingOptions,
 	countFilesInScope,
+	listNestedReposInScope,
 	loadFilesScopeDefaults,
 	readWorkspaceFilesScope,
 	saveFilesScopeDefaults,
@@ -2383,6 +2384,16 @@ function registerIpc() {
 				parsed,
 				pendingFolders.map((folder) => folder.path),
 			);
+		},
+	);
+
+	ipcMain.handle(
+		"desktop:files-scope-nested-repos",
+		async (_event, { workspacePath, scope }) => {
+			const root = assertGrantedRoot(workspacePath);
+			const parsed = parseFilesScope(scope);
+			if (!parsed) throw new Error("Invalid Files settings.");
+			return listNestedReposInScope(root, parsed);
 		},
 	);
 

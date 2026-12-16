@@ -25,6 +25,7 @@ import {
 	onCloudSyncStatusChange,
 	prepareCloudSyncPreview,
 	readCloudSyncWorkspaceState,
+	restartCloudSyncWatcher,
 	SHARED_CLOUD_SYNC_ACCOUNT,
 	setCloudSyncExcludedFolders,
 	startCloudSyncWatcherIfEnabled,
@@ -130,6 +131,77 @@ describe("pending folders (D-LW5)", () => {
 
 		expect(await detectAndHoldPendingFolders(workspaceRoot, deps)).toEqual([]);
 	}, 30000);
+
+	async function chooseDocsRepos(repos: string[]) {
+		const configPath = path.join(workspaceRoot, ".hubble", "config.json");
+		const raw = JSON.parse(await fs.readFile(configPath, "utf8"));
+		raw.scope = { respectGitignore: true, rules: [], docsOnlyRepos: repos };
+		await fs.writeFile(configPath, JSON.stringify(raw));
+	}
+
+	it("a repo ticked 'Sync docs' syncs its Markdown only; code never; unchosen repos stay out", async () => {
+		await fs.writeFile(path.join(workspaceRoot, "keep.md"), "keep");
+		await fs.mkdir(path.join(workspaceRoot, "acme-notes", ".git"), {
+			recursive: true,
+		});
+		await fs.mkdir(path.join(workspaceRoot, "acme-notes", "src"));
+		await fs.writeFile(
+			path.join(workspaceRoot, "acme-notes", "README.md"),
+			"r",
+		);
+		await fs.writeFile(
+			path.join(workspaceRoot, "acme-notes", "src", "app.ts"),
+			"code",
+		);
+		await fs.mkdir(path.join(workspaceRoot, "other", ".git"), {
+			recursive: true,
+		});
+		await fs.writeFile(path.join(workspaceRoot, "other", "x.md"), "x");
+		const { deps, calls } = depsFor();
+		await writeCloudSyncConfigFixture(workspaceRoot, {
+			backgroundSync: true,
+			workspaceId: "ws-1",
+			deploymentUrl: "http://127.0.0.1:8787",
+		});
+		await chooseDocsRepos(["acme-notes"]);
+		await startCloudSyncWatcherIfEnabled(workspaceRoot, deps);
+		expect(calls.pushFile).toContain("acme-notes/README.md");
+		expect(calls.pushFile.some((p) => p.startsWith("other/"))).toBe(false);
+		expect(calls.pushFile.some((p) => p.endsWith(".ts"))).toBe(false);
+
+		// Unticking: the next sync treats its notes as gone and deletes the
+		// remote copies, exactly like any other exclusion change.
+		await chooseDocsRepos([]);
+		await restartCloudSyncWatcher(workspaceRoot, deps);
+		const deadline = Date.now() + 10_000;
+		while (
+			!calls.softDeleteFile.includes("acme-notes/README.md") &&
+			Date.now() < deadline
+		)
+			await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(calls.softDeleteFile).toContain("acme-notes/README.md");
+		expect(calls.softDeleteFile).not.toContain("keep.md");
+	}, 30000);
+
+	it("a ticked repo is held pending by its doc count, not its code", async () => {
+		const repo = path.join(workspaceRoot, "acme-notes");
+		await fs.mkdir(path.join(repo, ".git"), { recursive: true });
+		await fs.mkdir(path.join(repo, "src"));
+		for (let i = 0; i < 1050; i++)
+			await fs.writeFile(path.join(repo, "src", `f${i}.ts`), "code");
+		await fs.writeFile(path.join(repo, "README.md"), "r");
+		await writeFiles(path.join(workspaceRoot, "big-docs", "n"), 1050);
+		await fs.mkdir(path.join(workspaceRoot, "big-docs", ".git"));
+		const { deps } = depsFor();
+		await writeCloudSyncConfigFixture(workspaceRoot, {
+			backgroundSync: false,
+			workspaceId: "ws-1",
+			deploymentUrl: "http://127.0.0.1:8787",
+		});
+		await chooseDocsRepos(["acme-notes", "big-docs"]);
+		const held = await detectAndHoldPendingFolders(workspaceRoot, deps);
+		expect(held.map((p) => p.path)).toEqual(["big-docs"]);
+	}, 60000);
 });
 
 describe("structured progress (D-LW3)", () => {

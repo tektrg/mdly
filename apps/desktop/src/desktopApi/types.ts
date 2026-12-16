@@ -37,6 +37,16 @@ export type FilesScopeCounts = {
 	synced: number | null;
 };
 
+/** A folder with its own `.git` that Settings offers as a "Sync docs" row. */
+export type NestedRepoRow = {
+	/** Workspace-relative path — the value stored in `scope.docsOnlyRepos`. */
+	path: string;
+	/** A git worktree or submodule (`.git` is a file). */
+	isWorktree: boolean;
+	/** Notes "Sync docs" would upload; null = more than 1,000. */
+	markdownCount: number | null;
+};
+
 export type FileEntry = {
 	path: string;
 	modified_at: number;
@@ -624,6 +634,11 @@ export type DesktopApi = {
 		workspacePath: string,
 		scope: FilesScope,
 	): Promise<FilesScopeCounts>;
+	/** Settings → Files: nested repos the workspace holds, for the "Sync docs" rows. */
+	listNestedRepos(
+		workspacePath: string,
+		scope: FilesScope,
+	): Promise<NestedRepoRow[]>;
 	/** First-sync review preview — prepares (password, remote record, dormant config) then returns the SAME plan the real sync will execute. */
 	getCloudSyncPreview(
 		workspacePath: string,

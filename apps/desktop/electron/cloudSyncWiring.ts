@@ -23,6 +23,7 @@ import type { SyncBackend } from "@hubble.md/sync";
 import {
 	type CloudSyncConfig,
 	classifyExcludedTop,
+	countDocsOnlyRepoSubtree,
 	countSubtreeWithEarlyBail,
 	execute as executeSyncPlan,
 	type FolderSummaryEntry,
@@ -77,6 +78,7 @@ import {
 	type SelfWriteEchoTracker,
 } from "./docHistoryWiring";
 import {
+	effectiveSyncDocsOnlyRepos,
 	effectiveSyncExcludedEntries,
 	readRawWorkspaceConfigFile,
 	updateCustomizedFilesScope,
@@ -1252,6 +1254,7 @@ export async function vetUnvettedDirs(
 		(cloudSync.pendingFolders ?? []).map((p) => p.path),
 	);
 	const approvedPaths = new Set(cloudSync.approvedFolders ?? []);
+	const docsOnlyRepos = new Set(effectiveSyncDocsOnlyRepos(config));
 
 	const now = Date.now();
 	const newlyHeld: PendingFolder[] = [];
@@ -1297,6 +1300,19 @@ export async function vetUnvettedDirs(
 			} catch {
 				isRepo = false;
 			}
+		}
+		// A repo ticked "Sync docs" is held like any big folder, but counted
+		// by its docs only — its code never syncs.
+		if (isRepo && docsOnlyRepos.has(top)) {
+			const docs = await countDocsOnlyRepoSubtree(workspaceRoot, top, excluded);
+			if (isOverPendingThreshold(docs))
+				newlyHeld.push({
+					path: top,
+					fileCountAtLeast: docs.files,
+					discoveredAt: Date.now(),
+				});
+			drop(top, { vetted: !isOverPendingThreshold(docs) });
+			continue;
 		}
 		if (isRepo) {
 			drop(top);
@@ -1519,6 +1535,8 @@ export async function startCloudSyncWatcherIfEnabled(
 					...excludedFolders,
 					...pendingFolders.map((p) => p.path),
 				],
+				// Repos the owner ticked "Sync docs" for: walked for Markdown only.
+				docsOnlyRepos: effectiveSyncDocsOnlyRepos(fresh),
 				maxEntries: SYNC_MAX_ENTRIES,
 				maxDirectories: SYNC_MAX_DIRECTORIES,
 				// Honest indeterminate progress: a throttled count-up ("scanned N
@@ -2089,6 +2107,7 @@ export async function prepareCloudSyncPreview(
 	const previewFs = createCloudAwareFileSystem(
 		createNodeFileSystem({
 			excludedFolders: [...excluded, ...pendingPaths],
+			docsOnlyRepos: effectiveSyncDocsOnlyRepos(prepared),
 			maxEntries: SYNC_MAX_ENTRIES,
 			maxDirectories: SYNC_MAX_DIRECTORIES,
 			onScan: (() => {
@@ -2166,6 +2185,8 @@ export async function detectAndHoldPendingFolders(
 	);
 	const excludedSet = new Set(excluded);
 	const approvedSet = new Set(cloudSync.approvedFolders ?? []);
+	// Repos ticked "Sync docs" are vetted by their docs count; others stay pruned (D-LW1).
+	const docsOnlyRepos = new Set(effectiveSyncDocsOnlyRepos(config));
 	let topEntries: import("node:fs").Dirent[];
 	try {
 		topEntries = await fs.readdir(workspaceRoot, { withFileTypes: true });
@@ -2189,8 +2210,12 @@ export async function detectAndHoldPendingFolders(
 		} catch {
 			isRepo = false;
 		}
-		if (isRepo) continue;
-		const count = countSubtreeWithEarlyBail(workspaceRoot, rel);
+		const count = isRepo
+			? docsOnlyRepos.has(rel)
+				? await countDocsOnlyRepoSubtree(workspaceRoot, rel, excluded)
+				: null
+			: countSubtreeWithEarlyBail(workspaceRoot, rel);
+		if (!count) continue;
 		if (!isOverPendingThreshold(count)) continue;
 		newly.push({
 			path: rel,
