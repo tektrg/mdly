@@ -19,6 +19,7 @@ import { createNodeWebSocketFactory } from "@mdly/cloudflare-client/node-ws";
 import {
 	isExcludedByEntries,
 	resolveWorkspaceFilesScope,
+	syncDocsOnlyRepos,
 	syncExcludedEntries,
 } from "@mdly/workspace-scan";
 import chokidar from "chokidar";
@@ -241,21 +242,28 @@ async function syncOnce(
 	reason: string,
 ) {
 	const backend = createBackend(cloudSync.deploymentUrl);
-	const excludedFolders = await workspaceSyncExclusions(workspacePath);
+	const scope = await workspaceScope(workspacePath);
 	const result = await runSync(
 		backend,
-		createNodeFileSystem({ excludedFolders }),
+		createNodeFileSystem({
+			excludedFolders: syncExcludedEntries(scope),
+			docsOnlyRepos: syncDocsOnlyRepos(scope),
+		}),
 		workspacePath,
 	);
 	logResult(reason, result);
 	return result;
 }
 
-/** The same Files-scope "Synced" rules the desktop app applies (Settings → Files). */
-async function workspaceSyncExclusions(workspacePath: string) {
-	return syncExcludedEntries(
-		resolveWorkspaceFilesScope(await readConfigOrDefault(fs, workspacePath)),
+/** The same Files scope the desktop app applies (Settings → Files): "Synced" rules and docs-only repos. */
+async function workspaceScope(workspacePath: string) {
+	return resolveWorkspaceFilesScope(
+		await readConfigOrDefault(fs, workspacePath),
 	);
+}
+
+async function workspaceSyncExclusions(workspacePath: string) {
+	return syncExcludedEntries(await workspaceScope(workspacePath));
 }
 
 async function syncContinuously(

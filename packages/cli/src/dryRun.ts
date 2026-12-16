@@ -1,7 +1,16 @@
 import type { Dirent } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { assetsWalker, notesWalker } from "@mdly/workspace-scan";
+import { readConfigOrDefault } from "@hubble.md/sync";
+import { createNodeFileSystem } from "@hubble.md/sync/node";
+import {
+	assetsWalker,
+	findNestedRepos,
+	notesWalker,
+	resolveWorkspaceFilesScope,
+	syncDocsOnlyRepos,
+	syncExcludedEntries,
+} from "@mdly/workspace-scan";
 
 export type DryRunReport = {
 	workspacePath: string;
@@ -14,6 +23,13 @@ export type DryRunReport = {
 	/** Files the old rule would have synced that the new .gitignore-aware
 	 * rules now exclude — informational, so nothing goes quiet unexplained. */
 	noLongerSynced: string[];
+	/** With `useWorkspaceScope`: every nested repo, whether its docs sync, and how many notes it holds (null = over 1,000). */
+	repos?: { path: string; syncsDocs: boolean; markdownCount: number | null }[];
+};
+
+export type DryRunOptions = {
+	/** Apply the workspace's own Files scope (`.hubble/config.json` → `scope`): its sync exclusions and docs-only repos — exactly what `cloud sync` would walk. */
+	useWorkspaceScope?: boolean;
 };
 
 const OLD_NOTE_EXTENSIONS = new Set(["md", "markdown", "mdown"]);
@@ -80,11 +96,23 @@ async function oldRuleWalk(
  */
 export async function computeDryRunReport(
 	workspacePath: string,
+	options: DryRunOptions = {},
 ): Promise<DryRunReport> {
 	const root = path.resolve(workspacePath);
+	const scope = options.useWorkspaceScope
+		? resolveWorkspaceFilesScope(
+				await readConfigOrDefault(createNodeFileSystem(), root),
+			)
+		: null;
+	const walkOptions = scope
+		? {
+				excludedFolders: syncExcludedEntries(scope),
+				docsOnlyRepos: syncDocsOnlyRepos(scope),
+			}
+		: undefined;
 	const [notes, assets] = await Promise.all([
-		notesWalker(root),
-		assetsWalker(root),
+		notesWalker(root, walkOptions),
+		assetsWalker(root, walkOptions),
 	]);
 	const wouldSync = [...notes.files, ...assets.files].sort();
 
@@ -98,7 +126,25 @@ export async function computeDryRunReport(
 		.filter((file) => !newRuleSet.has(file))
 		.sort();
 
-	return { workspacePath: root, wouldSync, newlyExposed, noLongerSynced };
+	const report: DryRunReport = {
+		workspacePath: root,
+		wouldSync,
+		newlyExposed,
+		noLongerSynced,
+	};
+	if (scope && walkOptions) {
+		const chosen = new Set(walkOptions.docsOnlyRepos);
+		report.repos = (
+			await findNestedRepos(root, {
+				excludedEntries: walkOptions.excludedFolders,
+			})
+		).map((repo) => ({
+			path: repo.path,
+			syncsDocs: chosen.has(repo.path),
+			markdownCount: repo.markdownCount,
+		}));
+	}
+	return report;
 }
 
 export function formatDryRunReport(report: DryRunReport): string {
@@ -124,6 +170,22 @@ export function formatDryRunReport(report: DryRunReport): string {
 		for (const file of report.noLongerSynced) lines.push(`  - ${file}`);
 	}
 
+	if (report.repos && report.repos.length > 0) {
+		lines.push("");
+		lines.push(
+			`Nested repos (${report.repos.length}) — only those marked "docs synced" upload their Markdown; code never syncs:`,
+		);
+		for (const repo of report.repos) {
+			const count =
+				repo.markdownCount === null
+					? "1,000+ notes"
+					: `${repo.markdownCount} notes`;
+			lines.push(
+				`  ${repo.syncsDocs ? "✓ docs synced" : "· skipped    "}  ${repo.path} (${count})`,
+			);
+		}
+	}
+
 	if (report.newlyExposed.length === 0 && report.noLongerSynced.length === 0) {
 		lines.push("");
 		lines.push("No change from the old sync rules for this workspace.");
@@ -137,7 +199,9 @@ export function formatDryRunReport(report: DryRunReport): string {
 export async function runDryRunCommand(
 	workspacePath: string,
 ): Promise<DryRunReport> {
-	const report = await computeDryRunReport(workspacePath);
+	const report = await computeDryRunReport(workspacePath, {
+		useWorkspaceScope: true,
+	});
 	console.log(formatDryRunReport(report));
 	return report;
 }

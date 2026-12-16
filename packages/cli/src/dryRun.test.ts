@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { assetsWalker, notesWalker } from "@mdly/workspace-scan";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { computeDryRunReport } from "./dryRun.js";
+import { computeDryRunReport, formatDryRunReport } from "./dryRun.js";
 
 let workspaceRoot: string;
 
@@ -86,5 +86,39 @@ describe("computeDryRunReport (R16)", () => {
 		} finally {
 			await fs.rm(otherRoot, { recursive: true, force: true });
 		}
+	});
+});
+
+describe("dry run with the workspace's Files scope (docs-only repos)", () => {
+	beforeEach(async () => {
+		workspaceRoot = await fs.mkdtemp(path.join(os.tmpdir(), "dry-run-repos-"));
+		await writeFixture("AGENTS.md");
+		await writeFixture("acme-notes/.git/HEAD", "ref\n");
+		await writeFixture("acme-notes/README.md");
+		await writeFixture("acme-notes/src/app.ts");
+		await writeFixture("acme-notes/src/logo.png");
+		await writeFixture("other-repo/.git/HEAD", "ref\n");
+		await writeFixture("other-repo/README.md");
+		await writeFixture(
+			".hubble/config.json",
+			JSON.stringify({ scope: { rules: [], docsOnlyRepos: ["acme-notes"] } }),
+		);
+	});
+	afterEach(async () => {
+		await fs.rm(workspaceRoot, { recursive: true, force: true });
+	});
+
+	it("previews the chosen repo's Markdown and lists every repo with its doc count", async () => {
+		const report = await computeDryRunReport(workspaceRoot, {
+			useWorkspaceScope: true,
+		});
+		expect(report.wouldSync).toEqual(["AGENTS.md", "acme-notes/README.md"]);
+		expect(report.repos).toEqual([
+			{ path: "acme-notes", syncsDocs: true, markdownCount: 1 },
+			{ path: "other-repo", syncsDocs: false, markdownCount: 1 },
+		]);
+		const text = formatDryRunReport(report);
+		expect(text).toContain("acme-notes");
+		expect(text).toContain("docs synced");
 	});
 });
