@@ -41,6 +41,7 @@ export function NavListHeader({
 	hasUnsavedChanges = false,
 	trailing,
 	end,
+	controls = true,
 }: {
 	navTier?: NavDensityTier;
 	/**
@@ -52,6 +53,11 @@ export function NavListHeader({
 	trailing?: ReactNode;
 	/** Tabs variant: pushed to the row's far end, before the sort button. */
 	end?: ReactNode;
+	/**
+	 * Strip variant: render the shape + sort buttons here. The narrow list
+	 * passes false because its top row (search line) already carries them.
+	 */
+	controls?: boolean;
 }) {
 	const isTabs = variant === "tabs";
 	const {
@@ -80,6 +86,9 @@ export function NavListHeader({
 	const showViewBar = useStoreValue(showViewBarStore);
 	const isRail = navTier === "rail";
 	const showDots = isRail && entries.length > 1;
+	// Nothing left to show: the view bar owns the switcher and the caller owns
+	// the controls, so drop the empty row (menus still mount for renames).
+	if (!isTabs && !controls && showViewBar && !renaming) return <>{menus}</>;
 
 	return (
 		<div
@@ -231,8 +240,8 @@ export function NavListHeader({
 				</>
 			) : null}
 			{menus}
-			{isTabs ? null : <ListShapeMenu />}
-			<NavSortButton />
+			{isTabs || !controls ? null : <ListShapeMenu />}
+			{controls ? <NavSortButton /> : null}
 		</div>
 	);
 }

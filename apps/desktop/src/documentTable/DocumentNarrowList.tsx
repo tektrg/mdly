@@ -19,7 +19,8 @@ import {
 import type { DocumentTableRow, DocumentTableView } from "./documentTableView";
 import { FilterEmptyMessage } from "./FilterEmptyMessage";
 import { NavFooterStrip } from "./NavFooterStrip";
-import { NavListHeader } from "./NavListHeader";
+import { ListShapeMenu } from "./ListShapeMenu";
+import { NavListHeader, NavSortButton } from "./NavListHeader";
 import {
 	columnsForTier,
 	NAV_TABLE_MIN_WIDTH,
@@ -238,22 +239,33 @@ export function DocumentNarrowList({
 			className="flex shrink-0 flex-col bg-sidebar"
 			style={{ inlineSize: listInlineSize }}
 		>
+			{/* One line: back arrow, filter (takes the rest, shrinks to ~80px),
+			    then the shape and sort buttons, which never shrink away. */}
 			<header
-				className={`flex shrink-0 flex-col gap-2 px-3 [padding-block-end:0.5rem] ${WINDOW_CHROME_INSET_CLASS}`}
+				className={`flex shrink-0 items-center gap-1 px-3 [padding-block-end:0.5rem] ${WINDOW_CHROME_INSET_CLASS}`}
 			>
 				<button
 					type="button"
-					className="flex h-8 w-full items-center gap-1.5 rounded-mdly-control [padding-inline:var(--row-pad-inline)] text-start text-[length:var(--font-size-sidebar)] text-muted-foreground outline-hidden transition-[background-color,color] duration-150 ease-snappy hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20 motion-reduce:transition-none"
+					aria-label="All documents"
+					title="All documents"
+					className="flex size-8 shrink-0 items-center justify-center rounded-mdly-control text-muted-foreground outline-hidden transition-[background-color,color] duration-150 ease-snappy hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-mdly-ink/20 motion-reduce:transition-none"
 					onClick={onShowAllDocuments}
 				>
 					<MingcuteArrowLeftLine aria-hidden="true" className="size-3.5" />
-					<span className="min-w-0 truncate">All documents</span>
 				</button>
-				<DocumentFilterInput value={view.filter} onChange={onFilterChange} />
+				<DocumentFilterInput
+					value={view.filter}
+					onChange={onFilterChange}
+					className="min-w-20 flex-1"
+				/>
+				<div className="flex shrink-0 items-center gap-1">
+					<ListShapeMenu />
+					<NavSortButton />
+				</div>
 			</header>
 			{isBoard ? (
 				<div className="shrink-0 px-3">
-					<NavListHeader navTier={navTier} />
+					<NavListHeader navTier={navTier} controls={false} />
 				</div>
 			) : null}
 			{isBoard ? (
@@ -279,7 +291,7 @@ export function DocumentNarrowList({
 					className="flex min-h-0 flex-1 flex-col px-2 pb-2"
 				>
 					<div className="shrink-0 px-1">
-						<NavListHeader navTier={navTier} />
+						<NavListHeader navTier={navTier} controls={false} />
 					</div>
 					{isGrid ? (
 						<NarrowGridHeader

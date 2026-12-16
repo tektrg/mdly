@@ -130,7 +130,7 @@ describe("DocumentNarrowList", () => {
 		renderList({ rows: buildRows({ activePath: "/ws/alpha.md" }) });
 
 		const allDocuments = Array.from(container.querySelectorAll("button")).find(
-			(button) => button.textContent === "All documents",
+			(button) => button.getAttribute("aria-label") === "All documents",
 		);
 		expect(allDocuments).toBeTruthy();
 
@@ -201,7 +201,7 @@ describe("DocumentNarrowList", () => {
 
 		expect(container.querySelector("input")).toBeTruthy();
 		const allDocuments = Array.from(container.querySelectorAll("button")).find(
-			(button) => button.textContent === "All documents",
+			(button) => button.getAttribute("aria-label") === "All documents",
 		);
 		act(() => allDocuments?.click());
 		expect(onShowAllDocuments).toHaveBeenCalledTimes(1);
