@@ -24,6 +24,7 @@ build/
 out/
 /release/
 apps/*/release/
+apps/*/release-public/
 packages/*/release/
 coverage/
 **/.astro/

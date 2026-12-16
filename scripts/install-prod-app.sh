@@ -32,7 +32,18 @@ fi
 APP_NAME="mdly"
 # RELEASE_APP override: install from a private staging copy (push/pull wrappers
 # rsync the bundle into a per-run temp dir, never into a shared release dir).
-RELEASE_APP="${RELEASE_APP:-$REPO_DIR/apps/desktop/release/mac-arm64/$APP_NAME.app}"
+# NOTARIZE=1 writes to its own folder, apps/desktop/release-public/<version>/, which the daily ship
+# never touches (2026-12-16: a daily ship rebuilt release/ after the notarized build, and the
+# non-notarized 0.1.15 files were uploaded to GitHub). scripts/publish-public-release.sh reads it.
+OUT_REL="release"
+if [[ "${NOTARIZE:-0}" == "1" ]]; then
+	PKG_VERSION="$(sed -n 's/^[[:space:]]*"version": "\(.*\)",/\1/p' "$REPO_DIR/apps/desktop/package.json" | head -1)"
+	[[ -n "$PKG_VERSION" ]] || { echo "[prod-app] cannot read version" >&2; exit 1; }
+	OUT_REL="release-public/$PKG_VERSION"
+	rm -rf "$REPO_DIR/apps/desktop/$OUT_REL"
+fi
+RELEASE_DIR="$REPO_DIR/apps/desktop/$OUT_REL"
+RELEASE_APP="${RELEASE_APP:-$RELEASE_DIR/mac-arm64/$APP_NAME.app}"
 INSTALLED_APP="${INSTALLED_APP:-/Applications/$APP_NAME.app}"
 PREV_APP="$INSTALLED_APP.prev"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -150,21 +161,21 @@ if [[ "${SKIP_BUILD:-0}" != "1" ]]; then
 		BUILDER_ARGS+=(--config.mac.hardenedRuntime=false)
 	fi
 	if [[ "${NOTARIZE:-0}" == "1" ]]; then
-		BUILDER_ARGS+=(--config.dmg.sign=true)
+		BUILDER_ARGS+=(--config.dmg.sign=true "--config.directories.output=$OUT_REL")
 	fi
 	"$PNPM" --filter @hubble.md/desktop exec electron-builder "${BUILDER_ARGS[@]}"
 	if [[ "${NOTARIZE:-0}" == "1" ]]; then
 		# electron-builder notarized + stapled the app (so the zip carries a stapled app); the DMG
 		# itself still needs its own ticket for "source=Notarized Developer ID" on download.
 		VERSION="$("$NODE_BIN" -p 'require(process.argv[1]).version' "$REPO_DIR/apps/desktop/package.json")"
-		DMG="$REPO_DIR/apps/desktop/release/$APP_NAME-$VERSION-arm64.dmg"
+		DMG="$RELEASE_DIR/$APP_NAME-$VERSION-arm64.dmg"
 		[[ -f "$DMG" ]] || { echo "[prod-app] BUILD FAILED: no DMG at $DMG" >&2; exit 1; }
 		echo "[prod-app] notarizing $DMG (waits on Apple)"
 		xcrun notarytool submit "$DMG" --keychain-profile "$APPLE_KEYCHAIN_PROFILE" --wait \
 			|| { echo "[prod-app] BUILD FAILED: DMG notarization" >&2; exit 1; }
 		xcrun stapler staple "$DMG" || { echo "[prod-app] BUILD FAILED: stapling the DMG" >&2; exit 1; }
 		# Stapling rewrote the DMG: its sha512/size in latest-mac.yml and its blockmap are now stale.
-		"$NODE_BIN" "$SCRIPT_DIR/restamp-latest-mac.mjs" "$REPO_DIR/apps/desktop/release/latest-mac.yml" "$DMG" \
+		"$NODE_BIN" "$SCRIPT_DIR/restamp-latest-mac.mjs" "$RELEASE_DIR/latest-mac.yml" "$DMG" \
 			|| { echo "[prod-app] BUILD FAILED: refreshing latest-mac.yml" >&2; exit 1; }
 		rm -f "$DMG.blockmap"
 	fi
