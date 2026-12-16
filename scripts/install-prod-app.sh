@@ -11,9 +11,24 @@ set -euo pipefail
 # needs no node_modules. This is why the standard signed electron-builder output
 # works — earlier "blank window" builds were caused by externalized deps missing
 # from the asar, not by signing. It is signed with the machine's Developer ID
-# (electron-builder's default); no notarization is required for local use.
+# (electron-builder's default); no notarization is required for local use
+# (NOTARIZE=1 below for the public release).
 
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+# NOTARIZE=1 — public-release build: Developer-ID sign (hardened runtime), let electron-builder
+# notarize + staple the app (APPLE_KEYCHAIN_PROFILE, default profile mdly-notary), sign the DMG, then
+# notarize + staple the DMG and refresh its sha512/size in latest-mac.yml. Implies MDLY_RELEASE_UPDATES=1
+# (the updater stamp) and BUILD_ONLY=1 (never installs over /Applications). Must run in a GUI session
+# (herdr pane on the Pro): the login keychain is locked over plain ssh. Off by default: the daily ship
+# stays fast (Developer-ID signed when an identity exists, not notarized).
+if [[ "${NOTARIZE:-0}" == "1" ]]; then
+	[[ "${CSC_IDENTITY_AUTO_DISCOVERY:-}" != "false" ]] || { echo "[prod-app] NOTARIZE=1 needs a signing identity (unset CSC_IDENTITY_AUTO_DISCOVERY)" >&2; exit 1; }
+	export MDLY_RELEASE_UPDATES=1 BUILD_ONLY=1
+	export APPLE_KEYCHAIN_PROFILE="${APPLE_KEYCHAIN_PROFILE:-mdly-notary}"
+else
+	# A profile left in the environment would silently make every daily ship wait on Apple.
+	unset APPLE_KEYCHAIN_PROFILE
+fi
 APP_NAME="mdly"
 # RELEASE_APP override: install from a private staging copy (push/pull wrappers
 # rsync the bundle into a per-run temp dir, never into a shared release dir).
@@ -134,7 +149,25 @@ if [[ "${SKIP_BUILD:-0}" != "1" ]]; then
 	if [[ "${CSC_IDENTITY_AUTO_DISCOVERY:-}" == "false" ]]; then
 		BUILDER_ARGS+=(--config.mac.hardenedRuntime=false)
 	fi
+	if [[ "${NOTARIZE:-0}" == "1" ]]; then
+		BUILDER_ARGS+=(--config.dmg.sign=true)
+	fi
 	"$PNPM" --filter @hubble.md/desktop exec electron-builder "${BUILDER_ARGS[@]}"
+	if [[ "${NOTARIZE:-0}" == "1" ]]; then
+		# electron-builder notarized + stapled the app (so the zip carries a stapled app); the DMG
+		# itself still needs its own ticket for "source=Notarized Developer ID" on download.
+		VERSION="$("$NODE_BIN" -p 'require(process.argv[1]).version' "$REPO_DIR/apps/desktop/package.json")"
+		DMG="$REPO_DIR/apps/desktop/release/$APP_NAME-$VERSION-arm64.dmg"
+		[[ -f "$DMG" ]] || { echo "[prod-app] BUILD FAILED: no DMG at $DMG" >&2; exit 1; }
+		echo "[prod-app] notarizing $DMG (waits on Apple)"
+		xcrun notarytool submit "$DMG" --keychain-profile "$APPLE_KEYCHAIN_PROFILE" --wait \
+			|| { echo "[prod-app] BUILD FAILED: DMG notarization" >&2; exit 1; }
+		xcrun stapler staple "$DMG" || { echo "[prod-app] BUILD FAILED: stapling the DMG" >&2; exit 1; }
+		# Stapling rewrote the DMG: its sha512/size in latest-mac.yml and its blockmap are now stale.
+		"$NODE_BIN" "$SCRIPT_DIR/restamp-latest-mac.mjs" "$REPO_DIR/apps/desktop/release/latest-mac.yml" "$DMG" \
+			|| { echo "[prod-app] BUILD FAILED: refreshing latest-mac.yml" >&2; exit 1; }
+		rm -f "$DMG.blockmap"
+	fi
 	fp_after="$(out_fingerprint)"
 	if [[ "$fp_before" != "$fp_after" ]]; then
 		echo "[prod-app] BUILD FAILED: apps/desktop/out changed while electron-builder packed it (a dev watcher or another build wrote into it). Stop it and rebuild." >&2

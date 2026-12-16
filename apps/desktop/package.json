@@ -1,7 +1,7 @@
 {
 	"name": "@hubble.md/desktop",
 	"private": true,
-	"version": "0.1.14",
+	"version": "0.1.15",
 	"description": "Desktop app for mdly",
 	"license": "MIT",
 	"author": "tektrg",
@@ -126,6 +126,9 @@
 				}
 			],
 			"category": "public.app-category.productivity",
+			"hardenedRuntime": true,
+			"entitlements": "build/entitlements.mac.plist",
+			"entitlementsInherit": "build/entitlements.mac.plist",
 			"extendInfo": {
 				"NSAppleScriptEnabled": true,
 				"OSAScriptingDefinition": "mdly.sdef"

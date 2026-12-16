@@ -2,9 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Minimal hardened-runtime set Electron (V8) needs. No native .node modules ship in the app,
-	     so disable-library-validation is deliberately NOT granted. Used by scripts/release-dmg-pro.sh
-	     and picked up by electron-builder (default build/entitlements.mac.plist). -->
+	<!-- Minimal hardened-runtime set Electron (V8) needs; also the inherit set for helpers.
+	     disable-library-validation is deliberately NOT granted: the only native code loaded at runtime
+	     (Resources/applescript-bridge.node, MacOS/mdly-writing-helper) is signed by electron-builder with
+	     the same Developer ID team, which library validation accepts; plugins are JS only.
+	     No get-task-allow (notarization rejects it). -->
 	<key>com.apple.security.cs.allow-jit</key>
 	<true/>
 	<key>com.apple.security.cs.allow-unsigned-executable-memory</key>
