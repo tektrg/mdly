@@ -404,7 +404,7 @@ describe("saved views in the view switcher", () => {
 		await act(async () => {});
 		const button = () =>
 			container.querySelector(
-				'[data-nav-list-header] button[aria-label="Sort documents"]',
+				'button[aria-label="Sort documents"]',
 			) as HTMLButtonElement;
 		expect(getNavViewSort(WORKSPACE, "recent").column).toBe("modified");
 		expect(button().getAttribute("aria-pressed")).toBe("true");

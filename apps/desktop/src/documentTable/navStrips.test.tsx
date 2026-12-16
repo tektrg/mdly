@@ -50,7 +50,11 @@ describe("nav strips", () => {
 			);
 		});
 
-		const listHeader = container.querySelector("[data-nav-list-header]");
+		// Shape + sort live on the search line now; the strip row below only
+		// shows the view switcher when the left view bar is off.
+		const listHeader = container.querySelector(
+			'header button[aria-label="Sort documents"]',
+		);
 		const footerStrip = container.querySelector("[data-nav-footer-strip]");
 		showViewBarStore.set(before);
 		// With the left view bar on, the tabs row folds into the toolbar row:
@@ -64,7 +68,7 @@ describe("nav strips", () => {
 		expect(footerStrip).not.toBeNull();
 	});
 
-	it("DocumentNarrowList renders both nav strip hooks", () => {
+	it("DocumentNarrowList renders the header controls and footer strip", () => {
 		act(() => {
 			root.render(
 				<DocumentNarrowList
@@ -79,7 +83,11 @@ describe("nav strips", () => {
 			);
 		});
 
-		const listHeader = container.querySelector("[data-nav-list-header]");
+		// Shape + sort live on the search line now; the strip row below only
+		// shows the view switcher when the left view bar is off.
+		const listHeader = container.querySelector(
+			'header button[aria-label="Sort documents"]',
+		);
 		const footerStrip = container.querySelector("[data-nav-footer-strip]");
 		expect(listHeader).not.toBeNull();
 		expect(footerStrip).not.toBeNull();
