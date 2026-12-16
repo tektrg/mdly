@@ -1,0 +1,38 @@
+{
+	"name": "@mdly/saved-views",
+	"version": "0.0.1",
+	"description": "Pure saved-view model shared by mdly surfaces: read .hubble/views.json records, evaluate a view (filter, sort, group, board columns) over documents. No fs, no DOM, no React.",
+	"license": "MIT",
+	"author": "tektrg",
+	"private": true,
+	"type": "module",
+	"sideEffects": false,
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		},
+		"./textPattern": {
+			"types": "./dist/textPattern.d.ts",
+			"default": "./dist/textPattern.js"
+		}
+	},
+	"files": [
+		"dist"
+	],
+	"scripts": {
+		"build": "tsc -p tsconfig.json",
+		"typecheck": "tsc -p tsconfig.json --noEmit",
+		"dev": "tsc -p tsconfig.json --watch --preserveWatchOutput",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@tektrg/table-core": "^1.7.1"
+	},
+	"devDependencies": {
+		"typescript": "~5.8.3",
+		"vitest": "^3.2.4"
+	}
+}

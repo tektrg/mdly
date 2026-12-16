@@ -14,6 +14,7 @@
 	},
 	"dependencies": {
 		"@mdly/cloudflare-client": "workspace:*",
+		"@mdly/saved-views": "workspace:*",
 		"@mdly/team-view": "workspace:*",
 		"@react-native-community/netinfo": "12.0.1",
 		"@tektrg/design-tokens": "file:./vendor/design-tokens",

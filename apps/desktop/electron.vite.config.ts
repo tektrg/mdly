@@ -55,6 +55,9 @@ export default defineConfig({
 					"@mdly/doc-history/node",
 					"@mdly/doc-comments",
 					// Shared with mdly Mobile; workspace-kit (bundled) imports its subpaths.
+					// Path patterns + saved-view model, shared with mdly Mobile.
+					"@mdly/saved-views",
+					"@mdly/saved-views/textPattern",
 					"@mdly/team-view",
 					"@mdly/team-view/frontMatter",
 					"@mdly/team-view/inbox",

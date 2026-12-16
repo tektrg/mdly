@@ -50,6 +50,9 @@ importers:
       '@mdly/plugin-host':
         specifier: workspace:*
         version: link:../../packages/plugin-host
+      '@mdly/saved-views':
+        specifier: workspace:*
+        version: link:../../packages/saved-views
       '@mdly/team-view':
         specifier: workspace:*
         version: link:../../packages/team-view
@@ -195,6 +198,9 @@ importers:
       '@mdly/cloudflare-client':
         specifier: workspace:*
         version: link:../../packages/cloudflare-client
+      '@mdly/saved-views':
+        specifier: workspace:*
+        version: link:../../packages/saved-views
       '@mdly/team-view':
         specifier: workspace:*
         version: link:../../packages/team-view
@@ -604,6 +610,19 @@ importers:
         version: 3.2.4(@types/debug@4.1.12)(@types/node@25.5.0)(happy-dom@20.10.3)(jiti@2.6.1)(lightningcss@1.30.2)(msw@2.12.13(@types/node@25.5.0)(typescript@5.8.3))(terser@5.51.4)(yaml@2.9.0)
 
   packages/runtime: {}
+
+  packages/saved-views:
+    dependencies:
+      '@tektrg/table-core':
+        specifier: ^1.7.1
+        version: 1.7.1(esbuild@0.28.1)
+    devDependencies:
+      typescript:
+        specifier: ~5.8.3
+        version: 5.8.3
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.4(@types/debug@4.1.12)(@types/node@25.5.0)(happy-dom@20.10.3)(jiti@2.6.1)(lightningcss@1.30.2)(msw@2.12.13(@types/node@25.5.0)(typescript@5.8.3))(terser@5.51.4)(yaml@2.9.0)
 
   packages/sync:
     dependencies:

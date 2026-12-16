@@ -1,6 +1,8 @@
 import type { CachedRow } from "@mdly/team-view";
+import { isNotePath } from "@mdly/team-view";
 import * as SQLite from "expo-sqlite";
 import type { BodyRow } from "../model/cachePolicy";
+import { frontMatterProps } from "../model/viewDocs";
 
 /**
  * Local offline cache (SQLite). Per workspace: the file listing (metadata
@@ -49,6 +51,15 @@ function db(): Promise<SQLite.SQLiteDatabase> {
 				ws TEXT PRIMARY KEY, state TEXT NOT NULL
 			);
 		`);
+		// Front matter per note (JSON) for saved views; survives body eviction
+		// so views work offline. propsHash = the contentHash it was read from.
+		const cols = await d.getAllAsync<{ name: string }>(
+			"PRAGMA table_info(files)",
+		);
+		if (!cols.some((c) => c.name === "props"))
+			await d.execAsync(
+				"ALTER TABLE files ADD COLUMN props TEXT; ALTER TABLE files ADD COLUMN propsHash TEXT;",
+			);
 		return d;
 	})();
 	return dbPromise;
@@ -311,8 +322,8 @@ export async function applyCatchUp(
 	await d.withTransactionAsync(async () => {
 		for (const r of upserts) {
 			await d.runAsync(
-				`INSERT INTO files (ws, path, contentHash, updatedAt, size, updatedByName, content, bodyHash)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+				`INSERT INTO files (ws, path, contentHash, updatedAt, size, updatedByName, content, bodyHash, props, propsHash)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 				 ON CONFLICT(ws, path) DO UPDATE SET
 					contentHash = excluded.contentHash,
 					updatedAt = excluded.updatedAt,
@@ -322,7 +333,10 @@ export async function applyCatchUp(
 					-- contentHash, so the reader shows it as stale and refreshes.
 					content = COALESCE(excluded.content, files.content),
 					bodyHash = CASE WHEN excluded.content IS NOT NULL THEN excluded.contentHash
-						ELSE files.bodyHash END`,
+						ELSE files.bodyHash END,
+					-- Old front matter stays (stale) until a body brings new.
+					props = COALESCE(excluded.props, files.props),
+					propsHash = COALESCE(excluded.propsHash, files.propsHash)`,
 				ws,
 				r.path,
 				r.contentHash,
@@ -331,6 +345,7 @@ export async function applyCatchUp(
 				r.updatedByName,
 				r.content,
 				r.content !== null ? r.contentHash : null,
+				...propsOf(r.path, r.content, r.contentHash),
 			);
 		}
 		for (const path of deletes) {
@@ -414,11 +429,63 @@ export async function storeBody(
 	content: string,
 	contentHash: string,
 ): Promise<void> {
+	const [props, propsHash] = propsOf(path, content, contentHash);
 	await (await db()).runAsync(
-		"UPDATE files SET content = ?, bodyHash = ?, openedAt = ? WHERE ws = ? AND path = ?",
+		`UPDATE files SET content = ?, bodyHash = ?, openedAt = ?,
+			props = COALESCE(?, props), propsHash = COALESCE(?, propsHash)
+		 WHERE ws = ? AND path = ?`,
 		content,
 		contentHash,
 		Date.now(),
+		props,
+		propsHash,
+		ws,
+		path,
+	);
+}
+
+/** [props JSON, hash] for a note body; [null, null] otherwise. */
+function propsOf(
+	path: string,
+	content: string | null,
+	contentHash: string,
+): [string | null, string | null] {
+	if (content === null || !isNotePath(path)) return [null, null];
+	return [JSON.stringify(frontMatterProps(content)), contentHash];
+}
+
+export type ViewDocRow = {
+	path: string;
+	updatedAt: number;
+	contentHash: string;
+	props: string | null;
+	propsHash: string | null;
+};
+
+/** Every file's path + stored front matter, for saved views (no bodies). */
+export async function viewDocRows(ws: string): Promise<ViewDocRow[]> {
+	return (await db()).getAllAsync<ViewDocRow>(
+		"SELECT path, updatedAt, contentHash, props, propsHash FROM files WHERE ws = ?",
+		ws,
+	);
+}
+
+/**
+ * Stores front matter fetched for a view without keeping the body as
+ * "opened" (it is evictable at once; props stay).
+ */
+export async function storeProps(
+	ws: string,
+	path: string,
+	content: string,
+	contentHash: string,
+): Promise<void> {
+	const [props, propsHash] = propsOf(path, content, contentHash);
+	if (props === null) return;
+	await (await db()).runAsync(
+		"UPDATE files SET props = ?, propsHash = ? WHERE ws = ? AND path = ?",
+		props,
+		propsHash,
 		ws,
 		path,
 	);

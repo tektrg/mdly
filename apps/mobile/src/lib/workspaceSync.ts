@@ -27,6 +27,8 @@ import { authOf, type Session } from "./session";
  */
 /** Synced workspace field settings (`review:` options); see @hubble.md/sync. */
 export const SCHEMA_PATH = ".hubble/schema.json";
+/** The Mac's saved views (synced sidecar): kept fresh like the schema. */
+export const VIEWS_PATH = ".hubble/views.json";
 
 export type SyncListener = (state: SyncState, dataVersion: number) => void;
 
@@ -128,19 +130,17 @@ export class WorkspaceSync {
 				if (file)
 					await cache.storeBody(ws, path, file.content, file.contentHash);
 			}
-			// The workspace's field settings (review options): small, always kept fresh.
-			const schema = await cache.docBody(ws, SCHEMA_PATH);
-			if (schema && schema.bodyHash !== schema.contentHash) {
-				const file = await getFileContent(options, ws, SCHEMA_PATH);
+			// Field settings (review options) and saved views: small, always kept fresh.
+			for (const sidecar of [SCHEMA_PATH, VIEWS_PATH]) {
+				const row = await cache.docBody(ws, sidecar);
+				if (!row || row.bodyHash === row.contentHash) continue;
+				const file = await getFileContent(options, ws, sidecar);
 				if (file && !file.deleted)
-					await cache.storeBody(
-						ws,
-						SCHEMA_PATH,
-						file.content,
-						file.contentHash,
-					);
+					await cache.storeBody(ws, sidecar, file.content, file.contentHash);
 			}
-			const evict = bodiesToEvict(rows).filter((p) => p !== SCHEMA_PATH);
+			const evict = bodiesToEvict(rows).filter(
+				(p) => p !== SCHEMA_PATH && p !== VIEWS_PATH,
+			);
 			if (evict.length) await cache.dropBodies(ws, evict);
 
 			this.running = false;
@@ -235,6 +235,32 @@ export class WorkspaceSync {
 			if (event.type !== "failed") this.dispatch(event);
 			throw error;
 		}
+	}
+
+	/**
+	 * Fetches front matter for notes a view needs but the phone never saw
+	 * (online only, newest first, capped). Returns how many arrived.
+	 */
+	async fillProps(paths: readonly string[], cap = 300): Promise<number> {
+		const options = {
+			baseUrl: this.session.baseUrl,
+			auth: authOf(this.session),
+		};
+		let done = 0;
+		for (const path of paths.slice(0, cap)) {
+			if (this.disposed) break;
+			const file = await getFileContent(options, this.workspaceId, path);
+			if (!file || file.deleted) continue;
+			await cache.storeProps(
+				this.workspaceId,
+				path,
+				file.content,
+				file.contentHash,
+			);
+			done++;
+		}
+		if (done > 0) this.notifyData();
+		return done;
 	}
 
 	dispose(): void {

@@ -6,7 +6,7 @@ import {
 	visibleDocs,
 } from "@mdly/team-view";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { Inbox, Pin } from "lucide-react-native";
+import { Inbox, LayoutGrid, Pin } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import {
 	FlatList,
@@ -67,43 +67,60 @@ export default function Docs() {
 				options={{
 					title: ws,
 					headerRight: () => (
-						<Pressable
-							accessibilityLabel={
-								unreadCount ? `Inbox, ${unreadCount} unread` : "Inbox"
-							}
-							hitSlop={12}
-							onPress={() =>
-								router.push({ pathname: "/w/[ws]/inbox", params: { ws } })
-							}
+						<View
+							style={{
+								flexDirection: "row",
+								alignItems: "center",
+								gap: theme.space["5"],
+							}}
 						>
-							<Inbox size={20} color={theme.color.text} />
-							{unreadCount > 0 ? (
-								<View
-									style={{
-										position: "absolute",
-										top: -6,
-										right: -10,
-										minWidth: 16,
-										height: 16,
-										borderRadius: 8,
-										paddingHorizontal: 4,
-										alignItems: "center",
-										justifyContent: "center",
-										backgroundColor: theme.color.accent,
-									}}
-								>
-									<Text
+							<Pressable
+								accessibilityLabel="Views"
+								hitSlop={12}
+								onPress={() =>
+									router.push({ pathname: "/w/[ws]/views", params: { ws } })
+								}
+							>
+								<LayoutGrid size={20} color={theme.color.text} />
+							</Pressable>
+							<Pressable
+								accessibilityLabel={
+									unreadCount ? `Inbox, ${unreadCount} unread` : "Inbox"
+								}
+								hitSlop={12}
+								onPress={() =>
+									router.push({ pathname: "/w/[ws]/inbox", params: { ws } })
+								}
+							>
+								<Inbox size={20} color={theme.color.text} />
+								{unreadCount > 0 ? (
+									<View
 										style={{
-											color: theme.color.onAccent,
-											fontSize: 11,
-											fontWeight: "700",
+											position: "absolute",
+											top: -6,
+											right: -10,
+											minWidth: 16,
+											height: 16,
+											borderRadius: 8,
+											paddingHorizontal: 4,
+											alignItems: "center",
+											justifyContent: "center",
+											backgroundColor: theme.color.accent,
 										}}
 									>
-										{unreadCount > 99 ? "99+" : unreadCount}
-									</Text>
-								</View>
-							) : null}
-						</Pressable>
+										<Text
+											style={{
+												color: theme.color.onAccent,
+												fontSize: 11,
+												fontWeight: "700",
+											}}
+										>
+											{unreadCount > 99 ? "99+" : unreadCount}
+										</Text>
+									</View>
+								) : null}
+							</Pressable>
+						</View>
 					),
 				}}
 			/>
