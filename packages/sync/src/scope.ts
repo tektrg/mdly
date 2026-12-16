@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
+	countDocsOnlyRepoNotes,
 	isExcludedByEntries,
 	notesWalker,
 	WorkspaceDirectoryLimitError,
@@ -149,6 +150,25 @@ export function countSubtreeWithEarlyBail(
 		}
 	}
 	return { files, dirs, bailed, isNestedRepo };
+}
+
+/**
+ * Pending-threshold count for a repo chosen as "docs only": only the notes
+ * it would sync count (its code never syncs, so it must not hold the repo
+ * back). Past the threshold — or too big to walk — it reports "1,001+".
+ */
+export async function countDocsOnlyRepoSubtree(
+	workspaceRoot: string,
+	repoRelativePath: string,
+	excludedEntries: readonly string[] = [],
+): Promise<SubtreeCount> {
+	const notes = await countDocsOnlyRepoNotes(workspaceRoot, repoRelativePath, {
+		excludedEntries,
+		maxCount: PENDING_FILE_THRESHOLD,
+	});
+	return notes === null
+		? { files: PENDING_BAIL_COUNT, dirs: 0, bailed: true, isNestedRepo: true }
+		: { files: notes, dirs: 0, bailed: false, isNestedRepo: true };
 }
 
 /** True when a counted subtree trips the pending threshold. */

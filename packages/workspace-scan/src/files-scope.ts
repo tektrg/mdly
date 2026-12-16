@@ -1,3 +1,5 @@
+import { isExcludedByEntries } from "./file-discovery.js";
+
 /**
  * "Files in scope" — the ONE rules module deciding which workspace files the
  * app shows ("In app") and which Cloud Sync uploads ("Synced"). Every
@@ -22,6 +24,13 @@ export type FilesScope = {
 	/** Hide files matched by `.gitignore`/`.ignore` from the app. Sync always honors them. */
 	respectGitignore: boolean;
 	rules: FilesScopeRule[];
+	/**
+	 * Nested repos (workspace-relative paths) Cloud Sync walks as "docs
+	 * only" instead of pruning (D-LW1): their Markdown syncs, their code
+	 * never does. Per workspace only — never seeded from the global
+	 * defaults, so no repo syncs without being chosen. Absent = none.
+	 */
+	docsOnlyRepos?: string[];
 };
 
 /** Locked rows: never shown, never synced. Not stored in a workspace's rules. */
@@ -88,6 +97,32 @@ export function normalizeFilesScopeRules(
 	return normalized;
 }
 
+/** Workspace-relative POSIX repo paths: trimmed, slashes stripped, blanks/escapes/duplicates dropped. */
+export function normalizeDocsOnlyRepos(raw: unknown): string[] {
+	if (!Array.isArray(raw)) return [];
+	const normalized: string[] = [];
+	for (const candidate of raw) {
+		if (typeof candidate !== "string") continue;
+		const entry = candidate
+			.trim()
+			.replace(/\\/g, "/")
+			.replace(/^\/+|\/+$/g, "");
+		if (entry === "" || entry.includes("//")) continue;
+		if (entry.split("/").some((segment) => segment === ".." || segment === "."))
+			continue;
+		if (!normalized.includes(entry)) normalized.push(entry);
+	}
+	return normalized;
+}
+
+/** The docs-only repos the sync walk should enter: the list minus any under a non-synced rule or a built-in. */
+export function syncDocsOnlyRepos(scope: FilesScope): string[] {
+	const excluded = syncExcludedEntries(scope);
+	return normalizeDocsOnlyRepos(scope.docsOnlyRepos).filter(
+		(repo) => !isExcludedByEntries(repo, excluded),
+	);
+}
+
 /** Parses an untrusted `scope` value (config file / IPC); `null` when it is not a usable scope. */
 export function parseFilesScope(raw: unknown): FilesScope | null {
 	if (!isRecord(raw) || !Array.isArray(raw.rules)) return null;
@@ -100,9 +135,12 @@ export function parseFilesScope(raw: unknown): FilesScope | null {
 			synced: candidate.synced === true,
 		});
 	}
+	const docsOnlyRepos = normalizeDocsOnlyRepos(raw.docsOnlyRepos);
 	return {
 		respectGitignore: raw.respectGitignore !== false,
 		rules: normalizeFilesScopeRules(rules),
+		// Omitted when empty, so configs that never chose a repo stay unchanged.
+		...(docsOnlyRepos.length > 0 ? { docsOnlyRepos } : {}),
 	};
 }
 
@@ -147,6 +185,7 @@ export function resolveWorkspaceFilesScope(
 		);
 	return {
 		respectGitignore: defaults.respectGitignore,
+		// `docsOnlyRepos` deliberately not carried over from the defaults.
 		rules: normalizeFilesScopeRules(defaults.rules),
 	};
 }

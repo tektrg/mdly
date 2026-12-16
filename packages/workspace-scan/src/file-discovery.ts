@@ -45,6 +45,21 @@ export function statFingerprint(stat: {
 
 export type WorkspaceFolderEntry = WorkspaceFileEntry;
 
+const DOCS_NOTE_RE = /\.(md|markdown|mdown)$/i;
+const DOCS_IMAGE_RE = /\.(png|jpe?g|gif|bmp|svg|webp)$/i;
+
+/**
+ * What a "docs only" repo contributes (path relative to anywhere above the
+ * file): Markdown notes, plus images inside a note's `*.assets` folder —
+ * never code, never stray images beside code.
+ */
+export function isDocsOnlyRepoFile(candidatePath: string): boolean {
+	if (DOCS_NOTE_RE.test(candidatePath)) return true;
+	if (!DOCS_IMAGE_RE.test(candidatePath)) return false;
+	const segments = candidatePath.split(/[\\/]/);
+	return segments.slice(0, -1).some((segment) => segment.endsWith(".assets"));
+}
+
 /**
  * A single path the walk could not fully inspect (permission denied, a
  * directory that vanished mid-walk, etc). The walk always keeps going past
@@ -95,6 +110,15 @@ export type WorkspaceDiscoveryOptions = {
 	 * directory, not per file.
 	 */
 	pruneNestedRepos?: boolean;
+	/**
+	 * Nested repos (workspace-relative POSIX paths, e.g. `notes` or
+	 * `team/handbook`) that `pruneNestedRepos` walks instead of pruning, as
+	 * "docs only": inside them only files passing `isDocsOnlyRepoFile`
+	 * (notes, plus images in a note's `*.assets` folder) are returned. Matched
+	 * on the walk path, so a symlink to a repo never inherits its opt-in.
+	 * Repos nested inside a chosen repo stay pruned unless listed themselves.
+	 */
+	docsOnlyRepos?: readonly string[];
 	signal?: AbortSignal;
 	isVisibleFolderName?: (folderName: string) => boolean;
 	/**
@@ -196,6 +220,10 @@ type DiscoveryContext = {
 	exclusionKey: string;
 	/** Every directory path this walk entered (cache sweep). */
 	walkedDirs: Set<string>;
+	/** Workspace-relative paths of repos walked as docs-only. */
+	docsOnlyRepos: ReadonlySet<string>;
+	/** Absolute walk paths of the docs-only repos actually entered. */
+	docsOnlyRoots: string[];
 	startedAtMs: number;
 	stats: Omit<WorkspaceDiscoveryStats, "durationMs">;
 	errors: WorkspaceDiscoveryError[];
@@ -902,8 +930,15 @@ async function walkDirectory(
 			isRepoBoundary = false;
 		}
 		if (isRepoBoundary) {
-			context.stats.prunedNestedRepoCount += 1;
-			return;
+			const relative = path
+				.relative(context.workspaceRootPath, dir)
+				.split(path.sep)
+				.join("/");
+			if (!context.docsOnlyRepos.has(relative)) {
+				context.stats.prunedNestedRepoCount += 1;
+				return;
+			}
+			context.docsOnlyRoots.push(dir);
 		}
 	}
 
@@ -1187,6 +1222,12 @@ export async function discoverWorkspaceFiles(
 		alwaysIgnoredDirectoryNames,
 		excludedEntries: [...(options.alwaysIgnoredDirectoryNames ?? [])],
 		walkedDirs: new Set(),
+		docsOnlyRepos: new Set(
+			(options.docsOnlyRepos ?? []).map((entry) =>
+				entry.replace(/\\/g, "/").replace(/^\/+|\/+$/g, ""),
+			),
+		),
+		docsOnlyRoots: [],
 		exclusionKey: JSON.stringify([
 			workspaceRoot,
 			[...alwaysIgnoredDirectoryNames],
@@ -1203,7 +1244,7 @@ export async function discoverWorkspaceFiles(
 		errors: [],
 		prefetch: new IoPrefetcher(),
 	};
-	const files: WorkspaceFileEntry[] = [];
+	let files: WorkspaceFileEntry[] = [];
 	const folders: WorkspaceFolderEntry[] = [];
 	try {
 		await walkDirectory(
@@ -1228,6 +1269,14 @@ export async function discoverWorkspaceFiles(
 	} finally {
 		// Drop unconsumed read-ahead (ignored-by-limit/abort/pruned subtrees).
 		context.prefetch.close();
+	}
+
+	if (context.docsOnlyRoots.length > 0) {
+		const prefixes = context.docsOnlyRoots.map((dir) => dir + path.sep);
+		files = files.filter((entry) => {
+			const prefix = prefixes.find((p) => entry.path.startsWith(p));
+			return !prefix || isDocsOnlyRepoFile(entry.path.slice(prefix.length));
+		});
 	}
 
 	for (const pending of context.pendingSymlinkMetadata) {

@@ -10,6 +10,7 @@ import {
 	isExcludedByEntries,
 	parseFilesScope,
 	resolveWorkspaceFilesScope,
+	syncDocsOnlyRepos,
 	syncExcludedEntries,
 	withSyncExclusions,
 } from "./file-discovery.js";
@@ -160,5 +161,57 @@ describe("createGitignoreEvaluator", () => {
 		expect(await evaluator.isIgnored(path.join(root, "logs/keep.md"))).toBe(
 			true,
 		);
+	});
+});
+
+describe("scope.docsOnlyRepos", () => {
+	it("old configs without the field sync no repo", () => {
+		const scope = parseFilesScope({ rules: [] });
+		expect(scope?.docsOnlyRepos ?? []).toEqual([]);
+		expect(syncDocsOnlyRepos(scope ?? BUILT_IN_DEFAULT_FILES_SCOPE)).toEqual(
+			[],
+		);
+	});
+
+	it("normalizes: trims slashes, drops blanks, dupes, escapes and non-strings", () => {
+		const scope = parseFilesScope({
+			rules: [],
+			docsOnlyRepos: [" /acme-notes/ ", "acme-notes", "", "../up", 7, "a\\b"],
+		});
+		expect(scope?.docsOnlyRepos).toEqual(["acme-notes", "a/b"]);
+	});
+
+	it("comes only from the workspace's own scope, never from global defaults", () => {
+		const defaults = {
+			...BUILT_IN_DEFAULT_FILES_SCOPE,
+			docsOnlyRepos: ["acme-notes"],
+		};
+		expect(
+			resolveWorkspaceFilesScope(null, defaults).docsOnlyRepos ?? [],
+		).toEqual([]);
+		expect(
+			resolveWorkspaceFilesScope(
+				{ scope: { rules: [], docsOnlyRepos: ["acme-notes"] } },
+				defaults,
+			).docsOnlyRepos,
+		).toEqual(["acme-notes"]);
+	});
+
+	it("a repo under a non-synced rule does not sync", () => {
+		const scope = parseFilesScope({
+			rules: [{ pattern: "work", inApp: true, synced: false }],
+			docsOnlyRepos: ["work/acme-notes", "acme-notes"],
+		});
+		expect(syncDocsOnlyRepos(scope ?? BUILT_IN_DEFAULT_FILES_SCOPE)).toEqual([
+			"acme-notes",
+		]);
+	});
+
+	it("withSyncExclusions keeps the repo list", () => {
+		const scope = parseFilesScope({ rules: [], docsOnlyRepos: ["acme-notes"] });
+		expect(
+			withSyncExclusions(scope ?? BUILT_IN_DEFAULT_FILES_SCOPE, ["x"])
+				.docsOnlyRepos,
+		).toEqual(["acme-notes"]);
 	});
 });

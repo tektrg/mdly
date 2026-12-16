@@ -2,6 +2,7 @@ export {
 	ALWAYS_IGNORED_WORKSPACE_DIRECTORY_NAMES,
 	discoverWorkspaceFiles,
 	isAlwaysIgnoredWorkspacePath,
+	isDocsOnlyRepoFile,
 	isExcludedByEntries,
 	rootExtraIgnoreFiles,
 	WorkspaceDirectoryLimitError,
@@ -21,6 +22,12 @@ export {
 	type GitignoreEvaluator,
 } from "./gitignore-evaluator.js";
 export { assetsWalker, MAX_ASSET_SIZE } from "./walkers/assetsWalker.js";
+export {
+	countDocsOnlyRepoNotes,
+	type FindNestedReposOptions,
+	findNestedRepos,
+	type NestedRepo,
+} from "./walkers/docsOnlyRepos.js";
 export { notesAndAssetsWalker } from "./walkers/notesAndAssetsWalker.js";
 export { notesWalker } from "./walkers/notesWalker.js";
 export { sidecarWalker } from "./walkers/sidecarWalker.js";

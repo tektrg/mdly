@@ -34,6 +34,8 @@ export interface NotesWalkerOptions {
 	}) => void;
 	/** Reuse unchanged listings/ignore rules from earlier walks (`WorkspaceWalkCache`). */
 	cache?: WorkspaceWalkCache;
+	/** Nested repos walked as "docs only" instead of pruned (see `discoverWorkspaceFiles`). */
+	docsOnlyRepos?: readonly string[];
 }
 
 export async function notesWalker(
@@ -49,6 +51,7 @@ export async function notesWalker(
 		maxEntries: options?.maxEntries,
 		maxDirectories: options?.maxDirectories,
 		pruneNestedRepos: true,
+		docsOnlyRepos: options?.docsOnlyRepos,
 		onVisit: options?.onVisit,
 		cache: options?.cache,
 	});

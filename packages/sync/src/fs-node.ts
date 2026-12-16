@@ -20,6 +20,8 @@ import type { FileSystem, LocalFile } from "./fs.js";
 import { isSyncedSidecarPath, SYNCED_HUBBLE_FILES } from "./sidecarScope.js";
 
 export {
+	findNestedRepos,
+	type NestedRepo,
 	WorkspaceDirectoryLimitError,
 	WorkspaceTraversalLimitError,
 } from "@mdly/workspace-scan";
@@ -212,6 +214,8 @@ async function readTextSnapshot(
 export interface CreateNodeFileSystemOptions {
 	/** Exclusion entries (names at any depth, or workspace-anchored paths) the notes/assets walk never descends into, on top of the walkers' built-in defaults. */
 	excludedFolders?: readonly string[];
+	/** Nested repos walked as "docs only" (their Markdown syncs, code never) instead of pruned — `syncDocsOnlyRepos(scope)`. */
+	docsOnlyRepos?: readonly string[];
 	/** Caps how many entries the notes/assets walk visits before throwing `WorkspaceTraversalLimitError`, instead of walking an unbounded tree. */
 	maxEntries?: number;
 	/** Caps how many directories the walk visits before throwing `WorkspaceDirectoryLimitError` — directories are what consume OS watch handles, so this is the watcher's actual constraint. */
@@ -238,6 +242,7 @@ export function createNodeFileSystem(
 	const walkCache = new WorkspaceWalkCache();
 	const walkOptions = {
 		excludedFolders: options?.excludedFolders,
+		docsOnlyRepos: options?.docsOnlyRepos,
 		maxEntries: options?.maxEntries,
 		maxDirectories: options?.maxDirectories,
 		onVisit: options?.onScan,

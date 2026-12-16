@@ -19,6 +19,7 @@ export { contentHash } from "./fs.js";
 export type { ExcludedTopInfo, SubtreeCount } from "./scope.js";
 export {
 	classifyExcludedTop,
+	countDocsOnlyRepoSubtree,
 	countSubtreeWithEarlyBail,
 	hasGitMarker,
 	isOverPendingThreshold,

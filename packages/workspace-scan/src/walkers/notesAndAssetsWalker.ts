@@ -33,6 +33,7 @@ export async function notesAndAssetsWalker(
 		maxEntries: options?.maxEntries,
 		maxDirectories: options?.maxDirectories,
 		pruneNestedRepos: true,
+		docsOnlyRepos: options?.docsOnlyRepos,
 		onVisit: options?.onVisit,
 		cache: options?.cache,
 	});
