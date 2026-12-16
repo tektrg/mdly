@@ -12,7 +12,7 @@ import {
 } from "@mdly/team-view";
 import NetInfo from "@react-native-community/netinfo";
 import { Stack, useLocalSearchParams } from "expo-router";
-import { Pin, PinOff } from "lucide-react-native";
+import { MessageSquare, Pin, PinOff } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { useOutbox, useSession, useWorkspaceSync } from "../../../lib/appState";
@@ -28,6 +28,7 @@ import { markThreadRead } from "../../../lib/inboxRead";
 import { authOf } from "../../../lib/session";
 import { SCHEMA_PATH } from "../../../lib/workspaceSync";
 import { openPlan } from "../../../model/cachePolicy";
+import { commentSummary } from "../../../model/commentSummary";
 import { threadKey } from "../../../model/inboxReadState";
 import {
 	blockText,
@@ -36,11 +37,13 @@ import {
 	parseBlocks,
 } from "../../../model/markdownBlocks";
 import {
+	CommentsSheet,
 	NewThreadSheet,
 	ReviewControl,
 	ThreadCard,
 } from "../../../ui/comments";
 import {
+	Button,
 	Empty,
 	Screen,
 	SyncBanner,
@@ -60,7 +63,7 @@ type Load =
  * One note, rendered. Shows the cached body instantly; fetches only when it
  * has none (or refreshes a stale one in the background). Front matter shows
  * as properties; `review:` is a control (set it from the workspace's
- * options). Comments sit below the note: reply, resolve, reopen; long-press
+ * options). Comments open from the header's comment button (a sheet): reply, resolve, reopen; long-press
  * a passage to start a thread. Every write goes through the outbox (works
  * offline, optimistic). `quote` (from the Inbox) scrolls to the passage.
  */
@@ -81,6 +84,11 @@ export default function Doc() {
 	const comments = useDocComments(ws, path, dataVersion, outboxState);
 	const [schemaText, setSchemaText] = useState<string | null>(null);
 	const [sheetBlock, setSheetBlock] = useState<string | null>(null);
+	const [commentsOpen, setCommentsOpen] = useState(false);
+	const summary = useMemo(
+		() => commentSummary(comments?.threads ?? []),
+		[comments],
+	);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: dataVersion is the "cache changed" signal; re-read on it
 	useEffect(() => {
@@ -286,19 +294,55 @@ export default function Doc() {
 				options={{
 					title: noteTitle(path),
 					headerRight: () => (
-						<Pressable
-							accessibilityLabel={
-								pinned ? "Stop keeping offline" : "Keep offline"
-							}
-							hitSlop={12}
-							onPress={() => void togglePin()}
+						<View
+							style={{
+								flexDirection: "row",
+								alignItems: "center",
+								gap: theme.space["4"],
+							}}
 						>
-							{pinned ? (
-								<PinOff size={20} color={theme.color.accentText} />
-							) : (
-								<Pin size={20} color={theme.color.text} />
-							)}
-						</Pressable>
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel={summary.label}
+								hitSlop={12}
+								onPress={() => setCommentsOpen(true)}
+								style={{
+									flexDirection: "row",
+									alignItems: "center",
+									gap: theme.space["1"],
+								}}
+							>
+								<MessageSquare
+									size={20}
+									color={
+										summary.open ? theme.color.accentText : theme.color.text
+									}
+								/>
+								{summary.open ? (
+									<Text
+										style={{
+											color: theme.color.accentText,
+											fontWeight: "600",
+										}}
+									>
+										{summary.open}
+									</Text>
+								) : null}
+							</Pressable>
+							<Pressable
+								accessibilityLabel={
+									pinned ? "Stop keeping offline" : "Keep offline"
+								}
+								hitSlop={12}
+								onPress={() => void togglePin()}
+							>
+								{pinned ? (
+									<PinOff size={20} color={theme.color.accentText} />
+								) : (
+									<Pin size={20} color={theme.color.text} />
+								)}
+							</Pressable>
+						</View>
 					),
 				}}
 			/>
@@ -351,72 +395,52 @@ export default function Doc() {
 					)}
 					ListFooterComponent={
 						me ? (
-							<View style={{ marginTop: theme.space["6"] }}>
-								<Text
-									style={[
-										t.title,
-										{
-											paddingHorizontal: theme.space["4"],
-											paddingVertical: theme.space["2"],
-										},
-									]}
-								>
-									Comments
-									{comments?.threads.length
-										? ` (${comments.threads.length})`
-										: ""}
-								</Text>
-								{comments && comments.docId === null ? (
-									<Text
-										style={[t.meta, { paddingHorizontal: theme.space["4"] }]}
-									>
-										Comments on this note start once it has been opened on a
-										Mac.
-									</Text>
-								) : (
-									<Text
-										style={[t.meta, { paddingHorizontal: theme.space["4"] }]}
-									>
-										Long-press a passage to comment on it.
-									</Text>
-								)}
-								{(comments?.threads ?? [])
-									.filter((th) => th.state !== "deleted")
-									.map((th) => (
-										<ThreadCard
-											key={th.id}
-											thread={th}
-											me={viewer ?? me}
-											now={now}
-											pending={comments?.pending ?? new Map()}
-											draftKey={`reply:${ws}:${th.id}`}
-											onReply={(text) => {
-												const sent = commentAction({
-													kind: "reply",
-													threadId: th.id,
-													text,
-												});
-												if (sent && comments?.docId)
-													markThreadRead(ws, threadKey(comments.docId, th.id));
-												return sent;
-											}}
-											onResolve={() =>
-												commentAction({ kind: "resolve", threadId: th.id })
-											}
-											onReopen={() =>
-												commentAction({ kind: "reopen", threadId: th.id })
-											}
-											onRetry={(id) => outbox?.dispatch({ type: "retry", id })}
-											onDiscard={(id) =>
-												outbox?.dispatch({ type: "discard", id })
-											}
-										/>
-									))}
+							<View style={{ padding: theme.space["4"] }}>
+								<Button
+									kind="plain"
+									label={`${summary.label} ›`}
+									onPress={() => setCommentsOpen(true)}
+								/>
 							</View>
 						) : undefined
 					}
 				/>
 			) : null}
+			<CommentsSheet
+				visible={commentsOpen}
+				threads={comments?.threads ?? []}
+				hint={
+					comments && comments.docId === null
+						? "Comments on this note start once it has been opened on a Mac."
+						: "Long-press a passage in the note to start a thread."
+				}
+				onClose={() => setCommentsOpen(false)}
+				renderThread={(th) => (
+					<ThreadCard
+						thread={th}
+						me={viewer ?? me ?? th.opener.by}
+						now={now}
+						pending={comments?.pending ?? new Map()}
+						draftKey={`reply:${ws}:${th.id}`}
+						onReply={(text) => {
+							const sent = commentAction({
+								kind: "reply",
+								threadId: th.id,
+								text,
+							});
+							if (sent && comments?.docId)
+								markThreadRead(ws, threadKey(comments.docId, th.id));
+							return sent;
+						}}
+						onResolve={() =>
+							commentAction({ kind: "resolve", threadId: th.id })
+						}
+						onReopen={() => commentAction({ kind: "reopen", threadId: th.id })}
+						onRetry={(id) => outbox?.dispatch({ type: "retry", id })}
+						onDiscard={(id) => outbox?.dispatch({ type: "discard", id })}
+					/>
+				)}
+			/>
 			<NewThreadSheet
 				blockText={sheetBlock}
 				draftKey={`new:${ws}:${path}`}

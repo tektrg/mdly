@@ -8,7 +8,14 @@ import {
 	reviewTone,
 } from "@mdly/team-view";
 import { useEffect, useRef, useState } from "react";
-import { Modal, Pressable, Text, TextInput, View } from "react-native";
+import {
+	FlatList,
+	Modal,
+	Pressable,
+	Text,
+	TextInput,
+	View,
+} from "react-native";
 import { loadDraft, saveDraft } from "../lib/cache";
 import { Button, Chip, useTextStyles } from "./components";
 import { useTheme } from "./theme";
@@ -421,6 +428,80 @@ export function NewThreadSheet({
 						onClose();
 						return true;
 					}}
+				/>
+			</View>
+		</Modal>
+	);
+}
+
+/**
+ * Every thread on the note, in a sheet opened from the header's comment
+ * button: the one place the phone shows and acts on a note's comments
+ * (reply, resolve, reopen happen inside each card).
+ */
+export function CommentsSheet({
+	visible,
+	threads,
+	hint,
+	onClose,
+	renderThread,
+}: {
+	visible: boolean;
+	threads: CommentThread[];
+	hint: string;
+	onClose: () => void;
+	renderThread: (thread: CommentThread) => React.ReactElement;
+}) {
+	const theme = useTheme();
+	const t = useTextStyles();
+	const shown = threads.filter((th) => th.state !== "deleted");
+	return (
+		<Modal
+			visible={visible}
+			animationType="slide"
+			presentationStyle="pageSheet"
+			onRequestClose={onClose}
+		>
+			<View style={{ flex: 1, backgroundColor: theme.color.page }}>
+				<View
+					style={{
+						flexDirection: "row",
+						alignItems: "center",
+						padding: theme.space["4"],
+						borderBottomWidth: 1,
+						borderBottomColor: theme.color.borderSubtle,
+					}}
+				>
+					<Text style={[t.title, { flex: 1 }]}>
+						Comments{shown.length ? ` (${shown.length})` : ""}
+					</Text>
+					<Button kind="plain" label="Done" onPress={onClose} />
+				</View>
+				<FlatList
+					data={shown}
+					keyExtractor={(th) => th.id}
+					keyboardShouldPersistTaps="handled"
+					automaticallyAdjustKeyboardInsets
+					ListHeaderComponent={
+						<Text
+							style={[
+								t.meta,
+								{
+									paddingHorizontal: theme.space["4"],
+									paddingTop: theme.space["3"],
+								},
+							]}
+						>
+							{hint}
+						</Text>
+					}
+					ListEmptyComponent={
+						<Text style={[t.body, { padding: theme.space["4"] }]}>
+							No comments yet.
+						</Text>
+					}
+					contentContainerStyle={{ paddingBottom: theme.space["16"] }}
+					renderItem={({ item }) => renderThread(item)}
 				/>
 			</View>
 		</Modal>
