@@ -9,19 +9,26 @@ import { FilesScopeSettings } from "./FilesScopeSettings";
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
-const { getFilesScope, setFilesScope, countFilesInScope, refreshFiles } =
-	vi.hoisted(() => ({
-		getFilesScope: vi.fn(),
-		setFilesScope: vi.fn(),
-		countFilesInScope: vi.fn(),
-		refreshFiles: vi.fn(),
-	}));
+const {
+	getFilesScope,
+	setFilesScope,
+	countFilesInScope,
+	listNestedRepos,
+	refreshFiles,
+} = vi.hoisted(() => ({
+	getFilesScope: vi.fn(),
+	setFilesScope: vi.fn(),
+	countFilesInScope: vi.fn(),
+	listNestedRepos: vi.fn(),
+	refreshFiles: vi.fn(),
+}));
 
 vi.mock("../desktopApi", () => ({
 	desktopApi: {
 		getFilesScope,
 		setFilesScope,
 		countFilesInScope,
+		listNestedRepos,
 		saveFilesScopeDefaults: vi.fn(),
 	},
 }));
@@ -54,6 +61,7 @@ describe("FilesScopeSettings", () => {
 		});
 		setFilesScope.mockImplementation(async (_path, scope) => scope);
 		countFilesInScope.mockResolvedValue({ visible: 12, synced: 7 });
+		listNestedRepos.mockResolvedValue([]);
 	});
 
 	afterEach(() => {
@@ -149,5 +157,74 @@ describe("FilesScopeSettings", () => {
 			rules: [{ pattern: ".claude", inApp: false, synced: false }],
 		});
 		expect(checkbox(".claude in app").checked).toBe(false);
+	});
+
+	describe("Sync docs from repos", () => {
+		beforeEach(() => {
+			listNestedRepos.mockResolvedValue([
+				{ path: "acme-notes", isWorktree: false, markdownCount: 12 },
+				{ path: "big-repo", isWorktree: false, markdownCount: null },
+				{ path: "tools/code-only", isWorktree: true, markdownCount: 0 },
+			]);
+		});
+
+		it("lists each nested repo unticked by default, with its note count", async () => {
+			await render();
+			await act(async () => {
+				vi.advanceTimersByTime(300);
+				await flush();
+			});
+			expect(checkbox("Sync docs from acme-notes").checked).toBe(false);
+			expect(container.textContent).toContain("12 notes");
+			expect(container.textContent).toContain("1,000+ notes");
+			expect(container.textContent).toContain("no notes");
+			expect(container.textContent).toContain("worktree");
+		});
+
+		it("ticking a repo saves it into the scope; unticking removes it", async () => {
+			await render();
+			await act(async () => {
+				vi.advanceTimersByTime(300);
+				await flush();
+			});
+			await act(async () => {
+				checkbox("Sync docs from acme-notes").click();
+				await flush();
+			});
+			expect(setFilesScope).toHaveBeenLastCalledWith(
+				WORKSPACE_PATH,
+				expect.objectContaining({ docsOnlyRepos: ["acme-notes"] }),
+			);
+			expect(checkbox("Sync docs from acme-notes").checked).toBe(true);
+			await act(async () => {
+				checkbox("Sync docs from acme-notes").click();
+				await flush();
+			});
+			expect(setFilesScope).toHaveBeenLastCalledWith(
+				WORKSPACE_PATH,
+				expect.objectContaining({ docsOnlyRepos: [] }),
+			);
+		});
+
+		it("rule edits keep the chosen repos", async () => {
+			getFilesScope.mockResolvedValue({
+				scope: { ...LOADED_SCOPE, docsOnlyRepos: ["acme-notes"] },
+				isCustomized: true,
+				builtInPatterns: [],
+			});
+			await render();
+			await act(async () => {
+				vi.advanceTimersByTime(300);
+				await flush();
+			});
+			await act(async () => {
+				checkbox(".claude synced").click();
+				await flush();
+			});
+			expect(setFilesScope).toHaveBeenLastCalledWith(
+				WORKSPACE_PATH,
+				expect.objectContaining({ docsOnlyRepos: ["acme-notes"] }),
+			);
+		});
 	});
 });

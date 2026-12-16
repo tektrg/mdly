@@ -4,6 +4,7 @@ import type {
 	FilesScope,
 	FilesScopeCounts,
 	FilesScopeRule,
+	NestedRepoRow,
 	WorkspaceFilesScopeState,
 } from "../desktopApi/types";
 import { refreshFiles } from "../store/actions";
@@ -59,6 +60,127 @@ function useFilesScopeCounts(workspacePath: string, scope: FilesScope | null) {
 	return counts;
 }
 
+function formatNoteCount(count: number | null): string {
+	if (count === null) return "1,000+ notes";
+	if (count === 0) return "no notes";
+	return `${count.toLocaleString()} ${count === 1 ? "note" : "notes"}`;
+}
+
+/** Nested repos for the "Sync docs" rows; re-listed only when the exclusion rules change (ticking a repo doesn't). */
+function useNestedRepos(workspacePath: string, scope: FilesScope | null) {
+	const [repos, setRepos] = useState<NestedRepoRow[] | null>(null);
+	const rulesKey = scope ? JSON.stringify(scope.rules) : null;
+	const scopeRef = useRef(scope);
+	scopeRef.current = scope;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the rules only — `scopeRef` carries the rest.
+	useEffect(() => {
+		const current = scopeRef.current;
+		if (!current) return;
+		let cancelled = false;
+		const timer = setTimeout(() => {
+			void Promise.resolve(desktopApi.listNestedRepos(workspacePath, current))
+				.then((next) => {
+					if (!cancelled) setRepos(next ?? []);
+				})
+				.catch(() => {
+					if (!cancelled) setRepos([]);
+				});
+		}, COUNT_DEBOUNCE_MS);
+		return () => {
+			cancelled = true;
+			clearTimeout(timer);
+		};
+	}, [workspacePath, rulesKey]);
+	return repos;
+}
+
+/**
+ * "Sync docs" per nested repo. Cloud Sync never enters a folder with its own
+ * `.git` unless it is ticked here, and then uploads its Markdown only — never
+ * code. Nothing is ticked by default.
+ */
+function DocsOnlyReposSection({
+	repos,
+	chosen,
+	onToggle,
+}: {
+	repos: NestedRepoRow[] | null;
+	chosen: readonly string[];
+	onToggle: (repoPath: string, checked: boolean) => void;
+}) {
+	return (
+		<div className="flex flex-col gap-1">
+			<span className="text-[11px] font-medium text-foreground">
+				Sync docs from repos
+			</span>
+			<span className="text-[11px] leading-4 text-muted-foreground">
+				Folders with their own git repo never sync unless ticked here. A ticked
+				repo uploads only its Markdown notes (and images in a note's .assets
+				folder), never code. Unticking removes its notes from the cloud copy.
+			</span>
+			<div className="flex flex-col rounded-mdly-control bg-foreground/[0.04] [padding-block:0.25rem]">
+				{repos === null ? (
+					<span className="text-[11px] text-muted-foreground [padding-block:0.25rem] [padding-inline:0.75rem]">
+						Looking for repos…
+					</span>
+				) : repos.length === 0 ? (
+					<span className="text-[11px] text-muted-foreground [padding-block:0.25rem] [padding-inline:0.75rem]">
+						No repos inside this workspace.
+					</span>
+				) : (
+					repos.map((repo) => (
+						<label
+							className="flex cursor-pointer items-center gap-2 text-[11px] text-foreground [padding-block:0.25rem] [padding-inline:0.75rem]"
+							key={repo.path}
+						>
+							<input
+								aria-label={`Sync docs from ${repo.path}`}
+								checked={chosen.includes(repo.path)}
+								className={checkboxClassName}
+								onChange={(event) =>
+									onToggle(repo.path, event.currentTarget.checked)
+								}
+								type="checkbox"
+							/>
+							<code className="min-w-0 flex-1 truncate">{repo.path}</code>
+							{repo.isWorktree && (
+								<span className="shrink-0 text-muted-foreground">worktree</span>
+							)}
+							<span className="shrink-0 text-muted-foreground tabular-nums">
+								{formatNoteCount(repo.markdownCount)}
+							</span>
+						</label>
+					))
+				)}
+			</div>
+			{chosen.some(
+				(path) => repos !== null && !repos.some((r) => r.path === path),
+			) && (
+				<span className="text-[11px] leading-4 text-muted-foreground">
+					Also ticked but not found now:{" "}
+					{chosen
+						.filter(
+							(path) => repos !== null && !repos.some((r) => r.path === path),
+						)
+						.join(", ")}
+					{" — "}
+					<button
+						className="underline"
+						onClick={() => {
+							for (const path of chosen)
+								if (repos !== null && !repos.some((r) => r.path === path))
+									onToggle(path, false);
+						}}
+						type="button"
+					>
+						remove
+					</button>
+				</span>
+			)}
+		</div>
+	);
+}
+
 /**
  * Settings → Files: one rule list per workspace. Each row is a
  * gitignore-style pattern with "In app" (sidebar, document table, Cmd+P)
@@ -74,6 +196,7 @@ export function FilesScopeSettings({
 	const [error, setError] = useState<string | null>(null);
 	const [notice, setNotice] = useState<string | null>(null);
 	const counts = useFilesScopeCounts(workspacePath, state?.scope ?? null);
+	const repos = useNestedRepos(workspacePath, state?.scope ?? null);
 	// Saves run one at a time, in click order; only the newest save's reply
 	// (or failure rollback) touches the UI, so fast clicks can't land out of order.
 	const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
@@ -146,6 +269,14 @@ export function FilesScopeSettings({
 			...state.scope,
 			rules: [...state.scope.rules, { pattern, inApp: false, synced: false }],
 		});
+	};
+
+	const toggleDocsRepo = (repoPath: string, checked: boolean) => {
+		const current = state.scope.docsOnlyRepos ?? [];
+		const docsOnlyRepos = checked
+			? [...current.filter((path) => path !== repoPath), repoPath]
+			: current.filter((path) => path !== repoPath);
+		void persist({ ...state.scope, docsOnlyRepos });
 	};
 
 	const saveAsDefault = async () => {
@@ -280,6 +411,12 @@ export function FilesScopeSettings({
 					</button>
 				</form>
 			</div>
+
+			<DocsOnlyReposSection
+				chosen={state.scope.docsOnlyRepos ?? []}
+				onToggle={toggleDocsRepo}
+				repos={repos}
+			/>
 
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<span className="text-[11px] text-muted-foreground tabular-nums">
