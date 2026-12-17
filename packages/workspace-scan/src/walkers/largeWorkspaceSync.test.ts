@@ -158,7 +158,7 @@ describe("D-LW1: all git ignore sources + nested-repo pruning", () => {
 		expect(files).toEqual(["top.md"]);
 	});
 
-	it("reads .git/info/exclude at the root (the original AptusFit root cause)", async () => {
+	it("reads .git/info/exclude at the root (the original client-project root cause)", async () => {
 		await writeFixture(".git/info/exclude", "worktrees/\n");
 		await writeFixture("worktrees/x/note.md", "junk");
 		await writeFixture("real.md", "real");

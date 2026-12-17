@@ -22,7 +22,7 @@ export const meta = {
 // file to contend on. ACTIVE-DELIVERY.md is a DERIVED INDEX regenerated from those
 // status.md files by scripts/gen-active-delivery-index.py (never hand-edited); a
 // delivery drops off the index when its status.md Stage STARTS WITH "DONE".
-// Adapted from the AptusFit/SSV `deliver` workflow: same rigor/artifact skeleton,
+// Adapted from a client project's `deliver` workflow: same rigor/artifact skeleton,
 // retargeted to this repo's stack (pnpm/TS monorepo: Electron desktop + web apps +
 // published packages) and tooling (grep for impact/wiring, Vitest + manual desktop
 // dev-app pass for verification — no code-intel tool, no e2e harness, no external

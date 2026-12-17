@@ -624,8 +624,8 @@ describe("Sidebar symlink activation", () => {
 	it("orders inline tag files by the nav sort mode, like the folder tree", async () => {
 		const files: SidebarFile[] = [
 			// Alpha order and recent order disagree on purpose: b.md is newer.
-			{ path: "/workspace/b.md", modifiedAt: 2, tags: ["team/aptus"] },
-			{ path: "/workspace/a.md", modifiedAt: 1, tags: ["team/aptus"] },
+			{ path: "/workspace/b.md", modifiedAt: 2, tags: ["team/acme"] },
+			{ path: "/workspace/a.md", modifiedAt: 1, tags: ["team/acme"] },
 		];
 		const inlineFileNames = () =>
 			Array.from(
@@ -642,7 +642,7 @@ describe("Sidebar symlink activation", () => {
 		});
 		await clickPagerDot("Tags");
 		await clickTagsRow("team");
-		await clickTagsRow("aptus");
+		await clickTagsRow("acme");
 		expect(inlineFileNames()).toEqual(["a.md", "b.md"]);
 
 		cleanupRender();
@@ -654,7 +654,7 @@ describe("Sidebar symlink activation", () => {
 		});
 		await clickPagerDot("Tags");
 		await clickTagsRow("team");
-		await clickTagsRow("aptus");
+		await clickTagsRow("acme");
 		// Most recently modified first, mirroring the folder tree.
 		expect(inlineFileNames()).toEqual(["b.md", "a.md"]);
 	});

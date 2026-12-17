@@ -181,7 +181,7 @@ describe("Notion file actions", () => {
 		const pageId = "f90eb74d673647d8b034ac9919ea3ff5";
 		const existingPath = "/workspace/roadmap.md";
 		const linkedMarkdown = linkedPageMarkdown({
-			account: "aptusfit",
+			account: "acme",
 			pageId,
 			url: `https://app.notion.com/p/${pageId}`,
 		});
@@ -200,7 +200,7 @@ describe("Notion file actions", () => {
 
 		const matchedPath = await openOrImportNotionMentionPage(
 			`https://app.notion.com/p/${pageId}`,
-			{ account: "aptusfit" },
+			{ account: "acme" },
 		);
 
 		expect(matchedPath).toBe(existingPath);
@@ -225,17 +225,17 @@ describe("Notion file actions", () => {
 
 		const openedPath = await openOrImportNotionMentionPage(
 			"https://app.notion.com/p/f90eb74d673647d8b034ac9919ea3ff5",
-			{ account: "aptusfit", folderPath: "/workspace/Notes" },
+			{ account: "acme", folderPath: "/workspace/Notes" },
 		);
 
 		expect(openedPath).toBe("/workspace/Notes/Notion page f90eb74d.md");
 		expect(api.getNotionPageMarkdown).toHaveBeenCalledWith(
 			"f90eb74d673647d8b034ac9919ea3ff5",
-			"aptusfit",
+			"acme",
 		);
 		expect(api.writeFileText).toHaveBeenCalledWith(
 			"/workspace/Notes/Notion page f90eb74d.md",
-			expect.stringContaining('account: "aptusfit"'),
+			expect.stringContaining('account: "acme"'),
 		);
 	});
 
@@ -265,20 +265,20 @@ describe("Notion file actions", () => {
 		const remoteHash = notionMarkdownContentHash(remoteMarkdown);
 		api.getNotionPageMarkdown.mockResolvedValue({
 			pageId: "page-id",
-			account: "aptusfit",
+			account: "acme",
 			markdown: remoteMarkdown,
 			contentHash: remoteHash,
 		});
 		api.updateNotionPageMarkdown.mockResolvedValue({
 			pageId: "page-id",
-			account: "aptusfit",
+			account: "acme",
 			contentHash: "pushed-hash",
 		});
 		const { appStore, pushCurrentNotionPage, viewerStore } =
 			await loadFileActions(api);
 		const path = "/workspace/roadmap.md";
 		const localMarkdown = linkedPageMarkdown({
-			account: "aptusfit",
+			account: "acme",
 			contentHash: "old-hash",
 			body: "# Local edit",
 		});
@@ -293,7 +293,7 @@ describe("Notion file actions", () => {
 		expect(api.updateNotionPageMarkdown).toHaveBeenCalledWith(
 			"page-id",
 			"# Local edit",
-			"aptusfit",
+			"acme",
 			{
 				currentMarkdown: "# Local edit",
 				previousMarkdown: "# Local edit",
@@ -301,9 +301,9 @@ describe("Notion file actions", () => {
 		);
 		expect(api.getNotionPageMarkdown).toHaveBeenCalledWith(
 			"page-id",
-			"aptusfit",
+			"acme",
 		);
-		expect(getFileContent()).toContain('account: "aptusfit"');
+		expect(getFileContent()).toContain('account: "acme"');
 		expect(getFileContent()).toContain(`content_hash: "${remoteHash}"`);
 		expect(getFileContent()).toContain("Status: Draft");
 		expect(viewerStore.get().content).toBe(getFileContent());
@@ -368,7 +368,7 @@ describe("Notion file actions", () => {
 		const api = createDesktopApi();
 		api.getNotionPageMarkdown.mockResolvedValue({
 			pageId: "page-id",
-			account: "aptusfit",
+			account: "acme",
 			markdown: "---\nStatus: Remote\n---\n# Remote",
 			contentHash: "remote-hash",
 		});
@@ -376,7 +376,7 @@ describe("Notion file actions", () => {
 			await loadFileActions(api);
 		const path = "/workspace/roadmap.md";
 		const localMarkdown = linkedPageMarkdown({
-			account: "aptusfit",
+			account: "acme",
 			contentHash: "old-hash",
 			body: "# Unsynced local edit",
 		});
@@ -392,7 +392,7 @@ describe("Notion file actions", () => {
 		});
 		expect(api.getNotionPageMarkdown).toHaveBeenCalledWith(
 			"page-id",
-			"aptusfit",
+			"acme",
 		);
 		expect(api.writeFileText).not.toHaveBeenCalled();
 
@@ -401,10 +401,10 @@ describe("Notion file actions", () => {
 		).resolves.toEqual({ kind: "refreshed" });
 		expect(api.getNotionPageMarkdown).toHaveBeenCalledWith(
 			"page-id",
-			"aptusfit",
+			"acme",
 		);
 		expect(getFileContent()).toContain("# Remote");
-		expect(getFileContent()).toContain('account: "aptusfit"');
+		expect(getFileContent()).toContain('account: "acme"');
 		expect(getFileContent()).toContain('content_hash: "remote-hash"');
 		expect(viewerStore.get().content).toBe(getFileContent());
 	});

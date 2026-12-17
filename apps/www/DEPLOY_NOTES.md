@@ -30,7 +30,7 @@ pnpm exec wrangler r2 bucket create mdly-garden-assets
 ```
 
 Already created in account `9cd49d097f431e967341161edc370cfb`
-(luongtattrung@gmail.com), Standard storage class. Holds content-addressed
+(the owner's verified address (see Worker secret OWNER_EMAIL)), Standard storage class. Holds content-addressed
 image bytes at `assets/<sha256>`. The name matches `wrangler.toml`'s
 `[[r2_buckets]] bucket_name` — leave both alone.
 

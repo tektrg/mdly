@@ -178,7 +178,7 @@ function referencesMissingField(
 /** The row's workspace-relative path as `folder:` matching needs it. */
 function rowFolderPath(row: DocumentTableRow): string {
 	// Only the folder decides membership; the leaf name is a placeholder so a
-	// root file (`AptusFit.md`) is never "inside" a folder (R7).
+	// root file (`Acme.md`) is never "inside" a folder (R7).
 	return row.folderLabel === ROOT_FOLDER_LABEL ? "_" : `${row.folderLabel}/_`;
 }
 

@@ -125,7 +125,7 @@ describe("notesWalker", () => {
 	});
 
 	// Regression: `.claude` is not covered by isHiddenSidebarFolderName, nor
-	// (in AptusFit's real .gitignore) by any ignore rule — it's deliberately
+	// (in a client project's real .gitignore) by any ignore rule — it's deliberately
 	// un-ignored there for unrelated reasons — so without this option a
 	// workspace's `.claude` folder (which can hold tens of thousands of
 	// churning git-worktree entries) was walked in full. A caller's

@@ -106,12 +106,12 @@ describe("buildTagTree", () => {
 
 	it("reports leaf counts too when files are supplied (no all-zero sub-tags)", () => {
 		const files: SidebarFile[] = [
-			{ path: "one.md", tags: ["team/aptus", "type/meeting"] },
-			{ path: "two.md", tags: ["team/aptus"] },
+			{ path: "one.md", tags: ["team/acme", "type/meeting"] },
+			{ path: "two.md", tags: ["team/acme"] },
 		];
 		const root = buildTagTree(
 			[
-				{ name: "team/aptus", count: 2 },
+				{ name: "team/acme", count: 2 },
 				{ name: "type/meeting", count: 1 },
 			],
 			"/",
@@ -123,7 +123,7 @@ describe("buildTagTree", () => {
 				group.children.map((leaf) => [leaf.fullPath, leaf.count] as const),
 			),
 		);
-		expect(leaves.get("team/aptus")).toBe(2);
+		expect(leaves.get("team/acme")).toBe(2);
 		expect(leaves.get("type/meeting")).toBe(1);
 	});
 

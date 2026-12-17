@@ -18,7 +18,7 @@ import { inboxDocumentForPath, listInboxDocuments } from "./commentInbox";
 
 // Regression: comments are stored under the LONGEST granted root containing a
 // note, and grants persist. A sub-folder once opened on its own (e.g.
-// `~/01_Project/AptusFit`) kept every later comment in its own
+// `~/01_Project/Acme`) kept every later comment in its own
 // `.mdly/comments`, while the Inbox only read the open workspace root's — so
 // new comments never appeared in the Inbox.
 

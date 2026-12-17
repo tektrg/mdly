@@ -269,8 +269,8 @@ export function TagTreeView({
 					const label =
 						row.kind === "group"
 							? (formatGroupLabel?.(row.fullPath) ?? row.segment)
-							: // Tree leaves default to their own segment ("aptus",
-								// not "team/aptus") — the namespace is already on the
+							: // Tree leaves default to their own segment ("acme",
+								// not "team/acme") — the namespace is already on the
 								// parent row. The host's formatLabel still wins when
 								// given, so flat-list formatting is untouched.
 								(formatLabel?.(row.tag.name) ?? row.segment);

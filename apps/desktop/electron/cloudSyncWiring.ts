@@ -217,7 +217,7 @@ const SYNC_MAX_ENTRIES = 200_000;
 /**
  * Caps how many DIRECTORIES one sync walk visits before it gives up with a
  * visible `workspace-too-large` status. Directories are what consume OS
- * watch handles — the old entries-only cap would NOT have fired for AptusFit
+ * watch handles — the old entries-only cap would NOT have fired for a client project
  * (~40k entries, 8,474 dirs), which is exactly the failure that froze the
  * app. Comfortably above any healthy workspace; a backstop, not a limit.
  */

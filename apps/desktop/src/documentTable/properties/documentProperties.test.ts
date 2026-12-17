@@ -266,10 +266,10 @@ describe("group by property (table-core groupBy)", () => {
 
 describe("folder:<path> filter (saved views R7-R10)", () => {
 	const FOLDER_PROPS: Record<string, Props> = {
-		"/ws/AptusFit/a.md": { status: t("Todo") },
-		"/ws/AptusFit/x/y/b.md": {},
-		"/ws/AptusFitOld/c.md": { status: t("Todo") },
-		"/ws/AptusFit.md": {},
+		"/ws/Acme/a.md": { status: t("Todo") },
+		"/ws/Acme/x/y/b.md": {},
+		"/ws/AcmeOld/c.md": { status: t("Todo") },
+		"/ws/Acme.md": {},
 		"/ws/other/d.md": {},
 		"/ws/My Notes/e.md": {},
 		"/ws/Café/f.md": {},
@@ -291,13 +291,13 @@ describe("folder:<path> filter (saved views R7-R10)", () => {
 	it("matches the folder and every subfolder, never a prefix sibling or same-named root file", () => {
 		const { rows, fields } = setup(FOLDER_PROPS);
 		expect(
-			both(rows, view({ propertyFilters: [folder("AptusFit")] }), fields),
+			both(rows, view({ propertyFilters: [folder("Acme")] }), fields),
 		).toEqual(["a", "b"]);
 		expect(
-			both(rows, view({ propertyFilters: [folder("aptusfit/")] }), fields),
+			both(rows, view({ propertyFilters: [folder("acme/")] }), fields),
 		).toEqual(["a", "b"]);
 		expect(
-			both(rows, view({ propertyFilters: [folder("AptusFit/x")] }), fields),
+			both(rows, view({ propertyFilters: [folder("Acme/x")] }), fields),
 		).toEqual(["b"]);
 	});
 
@@ -309,7 +309,7 @@ describe("folder:<path> filter (saved views R7-R10)", () => {
 		expect(
 			both(rows, view({ propertyFilters: [folder("Café")] }), fields),
 		).toEqual(["f"]);
-		for (const bad of ["", "Nope", "..", "/ws", "~", "AptusFit/../.."]) {
+		for (const bad of ["", "Nope", "..", "/ws", "~", "Acme/../.."]) {
 			expect(
 				both(rows, view({ propertyFilters: [folder(bad)] }), fields),
 			).toEqual([]);
@@ -320,12 +320,12 @@ describe("folder:<path> filter (saved views R7-R10)", () => {
 		const { rows, fields } = setup(FOLDER_PROPS);
 		const has: PropertyFilter = { fieldId: "prop:status", kind: "has" };
 		expect(
-			both(rows, view({ propertyFilters: [folder("AptusFit"), has] }), fields),
+			both(rows, view({ propertyFilters: [folder("Acme"), has] }), fields),
 		).toEqual(["a"]);
 		expect(
 			both(
 				rows,
-				view({ filter: "b", propertyFilters: [folder("AptusFit")] }),
+				view({ filter: "b", propertyFilters: [folder("Acme")] }),
 				fields,
 			),
 		).toEqual(["b"]);
@@ -336,7 +336,7 @@ describe("folder:<path> filter (saved views R7-R10)", () => {
 		expect(
 			both(
 				rows,
-				view({ propertyFilters: [folder("AptusFit"), folder("other")] }),
+				view({ propertyFilters: [folder("Acme"), folder("other")] }),
 				fields,
 			),
 		).toEqual(["a", "b", "d"]);
@@ -349,7 +349,7 @@ describe("folder:<path> filter (saved views R7-R10)", () => {
 			both(
 				rows,
 				view({
-					propertyFilters: [folder("AptusFit"), folder("AptusFitOld"), has],
+					propertyFilters: [folder("Acme"), folder("AcmeOld"), has],
 				}),
 				fields,
 			),
@@ -364,13 +364,13 @@ describe("folder:<path> filter (saved views R7-R10)", () => {
 	});
 
 	it("updates live when a file moves into or out of the folder (new listing)", () => {
-		const v = view({ propertyFilters: [folder("AptusFit")] });
+		const v = view({ propertyFilters: [folder("Acme")] });
 		const before = setup(FOLDER_PROPS);
 		expect(names(before.rows, v, before.fields).sort()).toEqual(["a", "b"]);
 		const moved = { ...FOLDER_PROPS };
-		delete moved["/ws/AptusFit/a.md"];
+		delete moved["/ws/Acme/a.md"];
 		moved["/ws/other/a.md"] = {};
-		moved["/ws/AptusFit/d2.md"] = {};
+		moved["/ws/Acme/d2.md"] = {};
 		const after = setup(moved);
 		expect(names(after.rows, v, after.fields).sort()).toEqual(["b", "d2"]);
 	});

@@ -14,10 +14,10 @@ Every packaged `mdly.app` ships the CLI at `Contents/Resources/cli/`: `mdly.js`
 L=/Applications/mdly.app/Contents/Resources/cli/mdly
 
 # From another Mac, watch a note on the Mac running mdly:
-ssh mbp-m4 "$L" watch ~/notes/plan.md     # or --open | --workspace <folder>
+ssh <mac-host> "$L" watch ~/notes/plan.md     # or --open | --workspace <folder>
 
 # Register the app's MCP tools with Claude Code over ssh:
-claude mcp add mdly -- ssh mbp-m4 /Applications/mdly.app/Contents/Resources/cli/mdly mcp
+claude mcp add mdly -- ssh <mac-host> /Applications/mdly.app/Contents/Resources/cli/mdly mcp
 ```
 
 Optional: `ln -s "$L" /usr/local/bin/mdly` on that Mac (the launcher follows symlinks).
@@ -27,13 +27,13 @@ Optional: `ln -s "$L" /usr/local/bin/mdly` on that Mac (the launcher follows sym
 `mdly watch` registers a subscriber; the app shows "Send edits to agent" on every
 doc it covers. mdly also **remembers** the last agent per (name, machine, scope)
 in `<appData>/agent-hook/remembered/` and never expires it, so the button stays
-after the watch ends ("Claude (oracle) · last seen 2h ago", grey dot).
+after the watch ends ("Claude (<linux-host>) · last seen 2h ago", grey dot).
 
 Attach opaque pointers so a harness can find the agent later:
 
 ```bash
-ssh mbp-m4 "$L" watch ~/notes/plan.md --name Claude --machine oracle \
-  --meta herdrPaneId=w2:p1 --meta sshHost=oracle
+ssh <mac-host> "$L" watch ~/notes/plan.md --name Claude --machine <linux-host> \
+  --meta herdrPaneId=w2:p1 --meta sshHost=<linux-host>
 ```
 
 `--meta key=value` is repeatable. `HERDR_PANE_ID`, `HERDR_TAB_ID` and
@@ -78,7 +78,7 @@ only: no diff, no comment text; read the events in `paths.events` by
     "document": "/Users/me/notes/plan.md",
     "events": "/Users/me/notes/.mdly/agent-hook/plan-1a2b3c4d5e6f7a8b.events.jsonl"
   },
-  "agent": { "herdrPane": "w2:p1", "host": "oracle" }
+  "agent": { "herdrPane": "w2:p1", "host": "<linux-host>" }
 }
 ```
 

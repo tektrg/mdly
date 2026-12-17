@@ -42,10 +42,10 @@ describe("workspaceFolderPaths", () => {
 			workspaceFolderPaths([
 				{ folderLabel: "—" },
 				{ folderLabel: "Zeta" },
-				{ folderLabel: "AptusFit/sub/deep" },
-				{ folderLabel: "AptusFit/sub/deep" },
+				{ folderLabel: "Acme/sub/deep" },
+				{ folderLabel: "Acme/sub/deep" },
 			] as never),
-		).toEqual(["AptusFit", "AptusFit/sub", "AptusFit/sub/deep", "Zeta"]);
+		).toEqual(["Acme", "Acme/sub", "Acme/sub/deep", "Zeta"]);
 	});
 });
 
@@ -61,8 +61,8 @@ describe("folderMatchesQuery", () => {
 		expect(folderMatchesQuery("project", "project/abc")).toBe(false);
 	});
 	it("keeps plain substring behaviour", () => {
-		expect(folderMatchesQuery("AptusFit/sub", "sub")).toBe(true);
-		expect(folderMatchesQuery("AptusFit/sub", "")).toBe(true);
+		expect(folderMatchesQuery("Acme/sub", "sub")).toBe(true);
+		expect(folderMatchesQuery("Acme/sub", "")).toBe(true);
 		expect(folderMatchesQuery("Notes", "sub")).toBe(false);
 	});
 });
@@ -70,8 +70,8 @@ describe("folderMatchesQuery", () => {
 describe("folder chip label", () => {
 	it("reads Folder: <path>", () => {
 		expect(
-			describePropertyFilter({ kind: "folder", path: "AptusFit" }, []),
-		).toBe("Folder: AptusFit");
+			describePropertyFilter({ kind: "folder", path: "Acme" }, []),
+		).toBe("Folder: Acme");
 	});
 });
 
@@ -90,7 +90,7 @@ describe("+ Filter (folder) picker", () => {
 		document.body.innerHTML = "";
 	});
 
-	const folders = ["AptusFit", "AptusFit/sub", "Notes"];
+	const folders = ["Acme", "Acme/sub", "Notes"];
 	const button = (label: string) =>
 		[...container.querySelectorAll("button")].find(
 			(b) => b.textContent === label || b.getAttribute("aria-label") === label,
@@ -118,7 +118,7 @@ describe("+ Filter (folder) picker", () => {
 		act(() => sub.click());
 		expect(addPropertyFilter).toHaveBeenCalledWith({
 			kind: "folder",
-			path: "AptusFit/sub",
+			path: "Acme/sub",
 		});
 		expect(document.body.querySelector('[role="listbox"]')).toBeNull();
 	});
@@ -145,11 +145,11 @@ describe("+ Filter (folder) picker", () => {
 			)?.set?.call(input, "sub");
 			input?.dispatchEvent(new Event("input", { bubbles: true }));
 		});
-		expect(options()).toEqual(["AptusFit/sub"]);
+		expect(options()).toEqual(["Acme/sub"]);
 	});
 
 	it("edits an existing chip via the same picker and removes it", () => {
-		const chip = { kind: "folder", path: "AptusFit" };
+		const chip = { kind: "folder", path: "Acme" };
 		act(() =>
 			root.render(
 				<PropertyViewBar
@@ -160,7 +160,7 @@ describe("+ Filter (folder) picker", () => {
 				/>,
 			),
 		);
-		act(() => button("Folder: AptusFit")?.click());
+		act(() => button("Folder: Acme")?.click());
 		const notes = [
 			...document.body.querySelectorAll<HTMLElement>('[role="option"]'),
 		].find((o) => o.textContent === "Notes");
@@ -171,7 +171,7 @@ describe("+ Filter (folder) picker", () => {
 			path: "Notes",
 		});
 		removePropertyFilter.mockClear();
-		act(() => button("Remove filter: Folder: AptusFit")?.click());
+		act(() => button("Remove filter: Folder: Acme")?.click());
 		expect(removePropertyFilter).toHaveBeenCalledWith(chip);
 	});
 });

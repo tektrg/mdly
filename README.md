@@ -22,8 +22,6 @@ mdly is a free, open-source Markdown editor for you and your agents.
 - **Agent ready.** Point your agent at your notes folder to start collaborating. mdly live-reloads as your agent edits.
 - **Build any view.** Beyond Markdown, you can build and view HTML-based apps. [Install the skills](https://github.com/bholmesdev/hubble-skills) and tell your coding agent what to build. Turn a folder of notes into a table, a bookshelf, a map... anything you can think of.
 
-![mdly editing Project Memory with the document outline open](</Users/trungluong/Desktop/CleanShot 2026-07-03 at 17.44.01@2x.png>)
-
 mdly is a fork of [Hubble.md](https://github.com/bholmesdev/hubble.md) by Ben Holmes. It keeps the original MIT license notice and is moving in a separate product direction.
 
 mdly may work with Notion exports or Notion-connected workflows, but it is not affiliated with, endorsed by, or sponsored by Notion Labs, Inc.

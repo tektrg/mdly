@@ -274,7 +274,7 @@ export function workspaceFolderPaths(
  * "+ Folder" picker search. A query with `/` is matched per path segment, in
  * order, each as a substring of a distinct later segment: `project/abc` finds
  * `project/abc`, `myproject/x/abcd`. A plain query is a substring match on the
- * whole path (so `sub` still finds `AptusFit/sub`). Case-insensitive; `\\` is
+ * whole path (so `sub` still finds `Acme/sub`). Case-insensitive; `\\` is
  * treated as `/`; leading/trailing slashes are ignored.
  */
 export function folderMatchesQuery(folder: string, query: string): boolean {
