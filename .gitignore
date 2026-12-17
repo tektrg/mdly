@@ -55,3 +55,10 @@ mdly.app/
 
 # local document-history store (runtime app data, per docs/plans/local-doc-history.md)
 .mdly/
+
+# private agent briefs / notes / doc history (never publish; removed from the index 2026-12-17)
+.brief-*.md
+.fix-round-*.md
+.mdly-tasks/
+/memory/
+.mdly/history/
