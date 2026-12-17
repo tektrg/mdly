@@ -7,7 +7,7 @@
 # `NOTARIZE=1 scripts/install-prod-app.sh`). REFUSES to upload unless every check passes:
 #   version (package.json = latest-mac.yml = file names) · spctl says "Notarized Developer ID" on the DMG ·
 #   stapler validate on the DMG and on the app inside the zip · sha512 + size in latest-mac.yml match the
-#   DMG and zip. Then: gh release upload --clobber to the existing (draft) release, and un-draft it with the
+#   DMG and zip · the app.asar in the zip ships no private @tektrg source (check-asar-private.mjs). Then: gh release upload --clobber to the existing (draft) release, and un-draft it with the
 #   tag at TARGET (default: HEAD of origin's view of this checkout). --dry-run stops after the checks.
 # Run on a Mac (spctl/xcrun). Test: scripts/tests/publish-public-release.test.sh (stubs, any OS).
 set -euo pipefail
@@ -43,6 +43,9 @@ xcrun stapler validate "$DMG" >/dev/null 2>&1 && ok "stapler DMG" || bad "staple
 UNZ="$(mktemp -d /tmp/mdly-publish.XXXXXX)"; trap 'rm -rf "$UNZ"' EXIT
 if unzip -q "$ZIP" -d "$UNZ" 2>/dev/null && [[ -d "$UNZ/mdly.app" ]]; then
 	xcrun stapler validate "$UNZ/mdly.app" >/dev/null 2>&1 && ok "stapler app in zip" || bad "stapler validate app in zip"
+	# 3b. no private @tektrg source in the shipped app.asar
+	node "$REPO_DIR/scripts/check-asar-private.mjs" "$UNZ/mdly.app/Contents/Resources/app.asar" \
+		&& ok "app.asar: no private @tektrg source" || bad "app.asar ships private @tektrg source (see above)"
 else
 	bad "zip does not contain mdly.app"
 fi

@@ -185,6 +185,11 @@ if [[ "${SKIP_BUILD:-0}" != "1" ]]; then
 		exit 1
 	fi
 	asar_check "$RELEASE_APP" || { echo "[prod-app] BUILD FAILED: freshly built app.asar is corrupt" >&2; exit 1; }
+	# Public release: the app.asar must not carry private @tektrg source (src/, fixtures/, *.ts, maps).
+	if [[ "${NOTARIZE:-0}" == "1" ]]; then
+		"$NODE_BIN" "$SCRIPT_DIR/check-asar-private.mjs" "$RELEASE_APP/Contents/Resources/app.asar" \
+			|| { echo "[prod-app] BUILD FAILED: app.asar ships private @tektrg source" >&2; exit 1; }
+	fi
 	# The stamp must match the intent: present for a release build, absent otherwise.
 	if [[ -n "$NODE_BIN" ]]; then
 		"$NODE_BIN" "$SCRIPT_DIR/check-updater-bundle.mjs" "$RELEASE_APP/Contents/Resources/app.asar" \
@@ -242,7 +247,7 @@ fi
 # 2. Kill the running app outright, install over the current daily app, relaunch.
 #    Never ask it to quit gracefully: quitting tears down every Cloud Sync file
 #    watcher on the main thread, which takes minutes on a large workspace
-#    (measured 166s on AptusFit) while the window is already gone. For that whole
+#    (measured 166s on a client project) while the window is already gone. For that whole
 #    window the dying process still holds Electron's single-instance lock, and an
 #    instance that fails to acquire it calls app.quit() before drawing a window or
 #    writing a log line -- so the relaunch below would silently do nothing.

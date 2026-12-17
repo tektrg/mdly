@@ -19,9 +19,11 @@ printf '#!/bin/bash\necho "gh $*" >>"$GH_LOG"\n' >"$T/bin/gh"
 chmod +x "$T/bin/"*
 export PATH="$T/bin:$PATH" GH_LOG="$T/gh.log"
 
-setup() { # fresh, consistent release dir
-	local d="$T/rel"; rm -rf "$d"; mkdir -p "$d/z/mdly.app"
-	echo dmg >"$d/mdly-$V-arm64.dmg"; touch "$d/z/mdly.app/x"; (cd "$d/z" && python3 -m zipfile -c "../mdly-$V-arm64-mac.zip" mdly.app)
+setup() { # fresh, consistent release dir; LEAK=1 packs a private-source file into app.asar
+	local d="$T/rel"; rm -rf "$d"; mkdir -p "$d/z/mdly.app/Contents/Resources"
+	echo dmg >"$d/mdly-$V-arm64.dmg"; touch "$d/z/mdly.app/x"
+	node "$ROOT/scripts/tests/make-fake-asar.mjs" "$d/z/mdly.app/Contents/Resources/app.asar" package.json \
+		node_modules/@tektrg/table-core/dist/index.js ${LEAK:+node_modules/@tektrg/table-core/src/index.ts}; (cd "$d/z" && python3 -m zipfile -c "../mdly-$V-arm64-mac.zip" mdly.app)
 	sha() { openssl dgst -sha512 -binary "$1" | base64 | tr -d '\n'; }
 	{ echo "version: $V"; echo "files:"
 	  for f in "mdly-$V-arm64-mac.zip" "mdly-$V-arm64.dmg"; do
@@ -44,5 +46,6 @@ D="$(setup)"; expect 1 "app in zip not stapled" env STUB_STAPLE_FAIL=mdly.app ba
 D="$(setup)"; echo changed >>"$D/mdly-$V-arm64.dmg"; expect 1 "DMG changed after yml" bash "$S" "$D"
 D="$(setup)"; echo x >>"$D/mdly-$V-arm64-mac.zip"; expect 1 "zip changed after yml" bash "$S" "$D"
 D="$(setup)"; sed -i.bak "s/^version: .*/version: 0.0.1/" "$D/latest-mac.yml"; expect 1 "version mismatch" bash "$S" "$D"
+D="$(LEAK=1 setup)"; expect 1 "private source in app.asar" bash "$S" "$D"
 D="$(setup)"; rm "$D/latest-mac.yml"; expect 1 "missing yml" bash "$S" "$D"
 echo "publish-public-release: $PASS passed, $FAILN failed"; (( FAILN == 0 ))

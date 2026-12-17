@@ -1,7 +1,7 @@
 {
 	"name": "@hubble.md/desktop",
 	"private": true,
-	"version": "0.1.15",
+	"version": "0.1.16",
 	"description": "Desktop app for mdly",
 	"license": "MIT",
 	"author": "tektrg",
@@ -94,7 +94,11 @@
 		},
 		"icon": "assets/icon.icns",
 		"files": [
-			"out/**"
+			"out/**",
+			"!**/node_modules/@tektrg/*/{src,fixtures,scripts,test,tests,__tests__,docs,examples}/**",
+			"!**/node_modules/@tektrg/**/*.{ts,tsx,mts,cts,map}",
+			"!**/node_modules/@tektrg/**/{README,readme,CHANGELOG}*",
+			"!**/node_modules/@tektrg/*/{tsconfig*,*.config.*,.*}"
 		],
 		"extraFiles": [
 			{
