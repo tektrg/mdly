@@ -270,9 +270,11 @@ describe("MainPanel", () => {
 		setViewer({ requestedPath: OPEN_PATH, status: "error", error: "boom" });
 		renderPanel();
 
-		const allDocuments = Array.from(container.querySelectorAll("button")).find(
-			(button) => button.textContent === "All documents",
+		// Icon-only back arrow: found by its accessible name, not visible text.
+		const allDocuments = container.querySelector<HTMLButtonElement>(
+			'button[aria-label="All documents"]',
 		);
+		expect(allDocuments).not.toBeNull();
 		act(() => allDocuments?.click());
 		expect(closeDocumentToTable).toHaveBeenCalledTimes(1);
 	});
