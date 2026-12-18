@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { BAND_PILL_ATTR } from "./bandLayout";
 import { TabStrip } from "./TabStrip";
 import { EMPTY_TABS } from "./tabModel";
 import { tabsEnabledStore, tabsStore } from "./tabStore";
@@ -89,5 +90,23 @@ describe("TabStrip in the window's drag band", () => {
 		expect(list?.className).toMatch(/\bmin-w-0\b/);
 		expect(list?.className).toMatch(/overflow-x-auto/);
 		expect(list?.className).toContain("[scrollbar-width:none]");
+	});
+
+	it("its drag box stops before the ⋯ pill, so the pill stays clickable", () => {
+		// 9a7e671 bug: the strip spanned the pane with padding only; as a drag
+		// region after the pill in the DOM it swallowed the pill's clicks.
+		const pill = document.createElement("div");
+		pill.setAttribute(BAND_PILL_ATTR, "");
+		pill.getBoundingClientRect = () =>
+			({ left: 900, right: 1000, width: 100, top: 2, bottom: 34 }) as DOMRect;
+		document.body.append(pill);
+		container.getBoundingClientRect = () =>
+			({ left: 300, right: 1012, width: 712, top: 0, bottom: 800 }) as DOMRect;
+		act(() => root.render(<TabStrip />));
+		const strip = container.querySelector<HTMLElement>("[data-tab-strip]");
+		expect(strip?.style.paddingInlineEnd).toBe("");
+		// pane end 1012 - pill start 900 + 8 gap → the box ends at 892 < 900.
+		expect(strip?.style.insetInlineEnd).toBe("120px");
+		pill.remove();
 	});
 });

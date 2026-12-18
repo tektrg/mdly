@@ -159,6 +159,22 @@ describe("document table window chrome (B2)", () => {
 		);
 	});
 
+	it("the ⋯ pill stays no-drag and above the band row (9a7e671 bug)", () => {
+		const toolbar = readFileSync(
+			join(import.meta.dirname, "..", "components", "Toolbar.tsx"),
+			{ encoding: "utf8" },
+		);
+		const pill = toolbar.match(
+			/className="([^"]*mdly-window-band-pill[^"]*)"/,
+		)?.[1];
+		expect(pill).toContain("desktop-window-no-drag");
+		expect(pill).toMatch(/\bfixed\b/);
+		// z-30 > the band row's --z-chrome (20); the strip's box must also end
+		// before the pill (TabStrip.test.tsx), since it is a later drag region.
+		expect(pill).toMatch(/\bz-30\b/);
+		expect(toolbar).toContain("[BAND_PILL_ATTR]");
+	});
+
 	it("reserves the band once: a surface under the tab strip gets a normal gap", () => {
 		// The selector that turns the band off (index.css). Custom-property
 		// inheritance isn't modelled by happy-dom, so match the selector itself.

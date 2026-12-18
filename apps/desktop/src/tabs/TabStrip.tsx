@@ -121,7 +121,8 @@ export function TabStrip() {
 		if (!strip || !visible) return;
 		const pill = document.querySelector<HTMLElement>(`[${BAND_PILL_ATTR}]`);
 		const measure = () => {
-			const box = strip.getBoundingClientRect();
+			// Measure the pane, not the strip: the strip's own end moves with the result.
+			const box = (strip.parentElement ?? strip).getBoundingClientRect();
 			const pillBox = pill?.getBoundingClientRect();
 			const next = tabBandInsets({
 				stripStart: box.left,
@@ -168,7 +169,10 @@ export function TabStrip() {
 			// The band itself (windowChromeInset.ts): painted above the drag
 			// strip, empty space drags the window, each tab chip is no-drag.
 			className={cn("flex shrink-0 items-center gap-1", WINDOW_BAND_ROW_CLASS)}
-			style={{ paddingInlineStart: insets.start, paddingInlineEnd: insets.end }}
+			// The strip's BOX must end before the ⋯ pill, not just its tabs: it is a
+			// drag region later in the DOM than the pill, so a full-width strip
+			// overrode the pill's no-drag and ate its clicks (bug at 9a7e671).
+			style={{ paddingInlineStart: insets.start, insetInlineEnd: insets.end }}
 			data-tab-strip
 		>
 			<div
