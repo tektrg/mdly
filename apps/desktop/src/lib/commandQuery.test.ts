@@ -4,6 +4,7 @@ import {
 	insertScopeToken,
 	resolveFolderScope,
 	resolveNotionScope,
+	resolveViewScope,
 	resolveWorkspaceScope,
 } from "./commandQuery";
 
@@ -119,5 +120,26 @@ describe("command query scopes", () => {
 			searchQuery: "notes personal",
 		});
 		expect(resolveWorkspaceScope("roadmap")).toEqual({ kind: "none" });
+	});
+});
+
+describe("resolveViewScope", () => {
+	it("opens the view sub-list and keeps the text around the token", () => {
+		expect(resolveViewScope("@view dra")).toEqual({
+			kind: "active",
+			searchQuery: "dra",
+		});
+		expect(resolveViewScope("@view")).toEqual({
+			kind: "active",
+			searchQuery: "",
+		});
+		expect(insertScopeToken("", findScopeTrigger("@vi"), "view")).toBe(
+			"@view ",
+		);
+	});
+
+	it("ignores text that only contains the word", () => {
+		expect(resolveViewScope("review notes")).toEqual({ kind: "none" });
+		expect(resolveViewScope("@viewer")).toEqual({ kind: "none" });
 	});
 });

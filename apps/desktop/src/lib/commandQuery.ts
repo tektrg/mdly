@@ -1,4 +1,4 @@
-export type CommandScopeKind = "folder" | "notion" | "workspace";
+export type CommandScopeKind = "folder" | "notion" | "workspace" | "view";
 
 export type ScopeTrigger = {
 	start: number;
@@ -45,6 +45,7 @@ export type WorkspaceScopeState =
 const folderScopePrefix = "@folder:";
 const notionScopePrefix = "@notion";
 const workspaceScopePrefix = "@workspace";
+const viewScopePrefix = "@view";
 
 export const commandScopeOptions: {
 	kind: CommandScopeKind;
@@ -65,6 +66,11 @@ export const commandScopeOptions: {
 		kind: "workspace",
 		label: "workspace",
 		description: "Switch to a recent workspace or add a folder",
+	},
+	{
+		kind: "view",
+		label: "view",
+		description: "Switch this window to a view",
 	},
 ];
 
@@ -90,7 +96,9 @@ export function insertScopeToken(
 			? "@notion "
 			: scope === "workspace"
 				? "@workspace "
-				: "@folder:";
+				: scope === "view"
+					? "@view "
+					: "@folder:";
 	if (!trigger)
 		return `${query}${query && !/\s$/.test(query) ? " " : ""}${replacement}`;
 	return `${query.slice(0, trigger.start)}${replacement}${query.slice(trigger.end)}`;
@@ -191,6 +199,20 @@ export function resolveWorkspaceScope(query: string): WorkspaceScopeState {
 	return {
 		kind: "active",
 		searchQuery: joinQueryParts(beforeScope, afterScope),
+	};
+}
+
+/** `@view` opens the view sub-list; same shape as `@workspace`. */
+export function resolveViewScope(query: string): WorkspaceScopeState {
+	const match = /(^|\s)@view(?=\s|$)/.exec(query);
+	if (!match) return { kind: "none" };
+	const scopeStart = match.index + match[1].length;
+	return {
+		kind: "active",
+		searchQuery: joinQueryParts(
+			query.slice(0, scopeStart),
+			query.slice(scopeStart + viewScopePrefix.length),
+		),
 	};
 }
 

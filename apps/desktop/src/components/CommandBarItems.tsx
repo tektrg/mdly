@@ -1,10 +1,14 @@
+import type { PluginIconPair } from "@mdly/plugin-host";
 import { Command } from "cmdk";
+import type { ReactNode } from "react";
 import MingcuteRightLine from "~icons/mingcute/right-line";
 import MingcuteTextLine from "~icons/mingcute/text-line";
 import type {
 	NotionConnectionStatus,
 	NotionSearchResult,
 } from "../desktopApi/types";
+import { NavViewIcon } from "../documentTable/NavViewIcon";
+import { SavedViewIconGlyph } from "../documentTable/SavedViewIconGlyph";
 import type {
 	CommandScopeKind,
 	commandScopeOptions,
@@ -14,7 +18,9 @@ import type {
 } from "../lib/commandQuery";
 import type { FileSearchResult } from "../lib/fileSearch";
 import { cn } from "../lib/utils";
+import type { ViewChoice } from "../lib/viewChoices";
 import type { WorkspaceChoice } from "../lib/workspaceChoices";
+import { PluginIcon } from "../plugins/PluginIcon";
 
 export type CommandBarMode = "open" | "move-file";
 
@@ -38,10 +44,16 @@ type CommandBarContentInput = {
 	onSelectFolder: (folder: FolderScopeOption) => void;
 	onSelectNotionResult: (result: NotionSearchResult) => void;
 	onSelectWorkspace: (choice: WorkspaceChoice) => void;
+	onSelectView: (choice: ViewChoice) => void;
 	onStartMoveCurrentFile: () => void;
+	onStartSwitchView: () => void;
 	openModeMoveLabel: string | null;
+	pluginIcons: ReadonlyMap<string, PluginIconPair | null | undefined>;
 	showingNotion: boolean;
+	showingView: boolean;
 	showingWorkspace: boolean;
+	showSwitchViewAction: boolean;
+	viewChoices: ViewChoice[];
 	workspaceChoices: WorkspaceChoice[];
 	workspaceError: string | null;
 	workspaceStatus: "idle" | "switching";
@@ -67,14 +79,41 @@ export function renderCommandContent({
 	onSelectFolder,
 	onSelectNotionResult,
 	onSelectWorkspace,
+	onSelectView,
 	onStartMoveCurrentFile,
+	onStartSwitchView,
 	openModeMoveLabel,
+	pluginIcons,
 	showingNotion,
+	showingView,
 	showingWorkspace,
+	showSwitchViewAction,
+	viewChoices,
 	workspaceChoices,
 	workspaceError,
 	workspaceStatus,
 }: CommandBarContentInput) {
+	const viewItems = viewChoices.map((choice) => (
+		<ViewCommandItem
+			key={viewValue(choice)}
+			choice={choice}
+			pluginIcons={pluginIcons}
+			onSelect={onSelectView}
+		/>
+	));
+	if (showingView) {
+		return (
+			<Command.Group heading="Views" className={groupClassName}>
+				{viewItems}
+				{viewChoices.length === 0 ? (
+					<Command.Empty className={emptyClassName}>
+						No views found
+					</Command.Empty>
+				) : null}
+			</Command.Group>
+		);
+	}
+
 	if (showingWorkspace) {
 		return (
 			<>
@@ -206,6 +245,14 @@ export function renderCommandContent({
 					))}
 				</Command.Group>
 			) : null}
+			{viewChoices.length > 0 || showSwitchViewAction ? (
+				<Command.Group heading="Views" className={groupClassName}>
+					{showSwitchViewAction ? (
+						<SwitchViewCommandItem onSelect={onStartSwitchView} />
+					) : null}
+					{viewItems}
+				</Command.Group>
+			) : null}
 		</>
 	);
 }
@@ -253,9 +300,11 @@ export function CommandFooter({
 	moveDestinationLabel,
 	notionScope,
 	showingNotion,
+	showingView = false,
 	showingWorkspace,
 	workspaceStatus,
 }: {
+	showingView?: boolean;
 	commandMode: CommandBarMode;
 	folderScope: ReturnType<typeof resolveFolderScope>;
 	moveDestinationLabel: string | null;
@@ -264,23 +313,29 @@ export function CommandFooter({
 	showingWorkspace: boolean;
 	workspaceStatus: "idle" | "switching";
 }) {
-	const label = showingWorkspace
-		? workspaceStatus === "switching"
-			? "Switching workspace…"
-			: "Workspace · Recent folders"
-		: commandMode === "move-file"
-			? moveDestinationLabel
-				? `Move · ${moveDestinationLabel}`
-				: "Move · Current workspace"
-			: showingNotion
-				? notionScope.kind === "ready" && notionScope.account
-					? `Notion · ${notionScope.account}`
-					: "Notion"
-				: folderScope.kind === "resolved"
-					? `Folder · ${folderScope.folder.relativePath}`
-					: "Markdown files";
+	const label = showingView
+		? "Views · This window"
+		: showingWorkspace
+			? workspaceStatus === "switching"
+				? "Switching workspace…"
+				: "Workspace · Recent folders"
+			: commandMode === "move-file"
+				? moveDestinationLabel
+					? `Move · ${moveDestinationLabel}`
+					: "Move · Current workspace"
+				: showingNotion
+					? notionScope.kind === "ready" && notionScope.account
+						? `Notion · ${notionScope.account}`
+						: "Notion"
+					: folderScope.kind === "resolved"
+						? `Folder · ${folderScope.folder.relativePath}`
+						: "Markdown files";
 	const action =
-		commandMode === "move-file" ? "move" : showingWorkspace ? "switch" : "open";
+		commandMode === "move-file"
+			? "move"
+			: showingWorkspace || showingView
+				? "switch"
+				: "open";
 	return (
 		<div className="flex items-center justify-between px-3 py-2 text-[10px] text-muted-foreground">
 			<span className="truncate">{label}</span>
@@ -519,6 +574,70 @@ function WorkspaceCommandItem({
 	);
 }
 
+function SwitchViewCommandItem({ onSelect }: { onSelect: () => void }) {
+	return (
+		<Command.Item
+			value={switchViewValue}
+			keywords={["switch", "view"]}
+			onSelect={onSelect}
+			className={itemClassName}
+		>
+			<ItemIcon />
+			<ItemText label="Switch to View…" detail="Search every view" />
+			<MingcuteRightLine className="size-3.5 shrink-0 text-muted-foreground opacity-70" />
+		</Command.Item>
+	);
+}
+
+function ViewCommandItem({
+	choice,
+	pluginIcons,
+	onSelect,
+}: {
+	choice: ViewChoice;
+	pluginIcons: ReadonlyMap<string, PluginIconPair | null | undefined>;
+	onSelect: (choice: ViewChoice) => void;
+}) {
+	const { target } = choice;
+	return (
+		<Command.Item
+			value={viewValue(choice)}
+			keywords={[choice.label, choice.detail]}
+			onSelect={() => onSelect(choice)}
+			className={itemClassName}
+		>
+			<ItemIconBox>
+				{target.kind === "builtin" ? (
+					<NavViewIcon view={target.view} />
+				) : target.kind === "saved" ? (
+					<SavedViewIconGlyph icon={target.icon} />
+				) : (
+					<PluginIcon
+						icon={pluginIcons.get(choice.key)}
+						className="size-3.5 shrink-0"
+					/>
+				)}
+			</ItemIconBox>
+			<ItemText label={choice.label} detail={choice.detail} />
+			{choice.current ? (
+				<span className="shrink-0 rounded-[var(--radius-inner)] bg-muted px-1.5 py-0.5 text-[10px] leading-4 text-muted-foreground">
+					Current
+				</span>
+			) : (
+				<MingcuteRightLine className="size-3.5 shrink-0 text-muted-foreground opacity-70" />
+			)}
+		</Command.Item>
+	);
+}
+
+function ItemIconBox({ children }: { children: ReactNode }) {
+	return (
+		<span className="flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-inner)] bg-background text-muted-foreground shadow-[inset_0_0_0_1px_var(--border)]">
+			{children}
+		</span>
+	);
+}
+
 function ItemIcon() {
 	return (
 		<span className="flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-inner)] bg-background text-muted-foreground shadow-[inset_0_0_0_1px_var(--border)]">
@@ -558,6 +677,12 @@ export function workspaceValue(choice: WorkspaceChoice) {
 	return choice.kind === "workspace"
 		? `workspace:${choice.path}`
 		: "workspace:add-folder";
+}
+
+export const switchViewValue = "action:switch-view";
+
+export function viewValue(choice: ViewChoice) {
+	return `view:${choice.key}`;
 }
 
 const groupClassName =

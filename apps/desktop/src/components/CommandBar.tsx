@@ -23,11 +23,13 @@ import {
 	insertScopeToken,
 	resolveFolderScope,
 	resolveNotionScope,
+	resolveViewScope,
 	resolveWorkspaceScope,
 } from "../lib/commandQuery";
 import { basename, relativeWorkspacePath } from "../lib/filePath";
 import { buildFileSearchIndex, searchFileIndex } from "../lib/fileSearch";
 import { cn } from "../lib/utils";
+import { buildViewChoices, type ViewChoice } from "../lib/viewChoices";
 import {
 	buildWorkspaceChoices,
 	type WorkspaceChoice,
@@ -43,8 +45,11 @@ import {
 	notionValue,
 	renderCommandContent,
 	ScopeOptionPopover,
+	switchViewValue,
+	viewValue,
 	workspaceValue,
 } from "./CommandBarItems";
+import { useCommandBarViews } from "./useCommandBarViews";
 
 type CommandBarProps = {
 	open: boolean;
@@ -176,14 +181,21 @@ function CommandBarComponent({
 		!notionScope.account ||
 		notionConnection?.account === notionScope.account;
 	const workspaceScope = useMemo(() => resolveWorkspaceScope(query), [query]);
+	const viewScope = useMemo(() => resolveViewScope(query), [query]);
+	// The view sub-list only exists in open mode; `@workspace` wins if both.
+	const showingView =
+		commandMode === "open" &&
+		workspaceScope.kind === "none" &&
+		viewScope.kind === "active";
 	const showingWorkspace = workspaceScope.kind !== "none";
+	const inSubList = showingWorkspace || showingView;
 	const workspaceSearchQuery =
 		workspaceScope.kind === "active" ? workspaceScope.searchQuery : "";
 	const showingNotion =
-		commandMode === "open" && !showingWorkspace && notionScope.kind !== "none";
+		commandMode === "open" && !inSubList && notionScope.kind !== "none";
 	const canShowDefaultWorkspaces =
 		commandMode === "open" &&
-		!showingWorkspace &&
+		!inSubList &&
 		!showingNotion &&
 		folderScope.kind === "none";
 	const isBlankDefaultWorkspaceSearch =
@@ -215,7 +227,7 @@ function CommandBarComponent({
 		workspaceSearchQuery,
 	]);
 	const folderChoices = useMemo(() => {
-		if (showingWorkspace) return [];
+		if (inSubList) return [];
 		if (commandMode === "move-file") {
 			return filterFolderOptions(
 				folderOptions,
@@ -227,7 +239,7 @@ function CommandBarComponent({
 		return folderScope.kind === "editing"
 			? filterFolderOptions(folderOptions, folderScope.input)
 			: [];
-	}, [commandMode, folderOptions, folderScope, showingWorkspace]);
+	}, [commandMode, folderOptions, folderScope, inSubList]);
 	const accountChoices =
 		notionScope.kind === "needs-account" ||
 		notionScope.kind === "invalid-account"
@@ -235,7 +247,7 @@ function CommandBarComponent({
 			: [];
 	const fileResults = useMemo(
 		() =>
-			showingWorkspace ||
+			inSubList ||
 			showingNotion ||
 			folderScope.kind === "editing" ||
 			commandMode === "move-file"
@@ -257,9 +269,42 @@ function CommandBarComponent({
 			isBlankDefaultWorkspaceSearch,
 			searchIndex,
 			showingNotion,
-			showingWorkspace,
+			inSubList,
 		],
 	);
+	const {
+		sources: viewSources,
+		pluginIcons,
+		selectView: applyView,
+	} = useCommandBarViews();
+	// Typed queries surface matching views beside files, like workspaces; a
+	// blank query offers only the "Switch to View…" entry to keep the list short.
+	const viewChoices = useMemo(() => {
+		if (showingView)
+			return buildViewChoices({
+				...viewSources,
+				query: viewScope.kind === "active" ? viewScope.searchQuery : "",
+			});
+		if (canShowDefaultWorkspaces && folderScope.searchQuery.trim())
+			return buildViewChoices({
+				...viewSources,
+				query: folderScope.searchQuery,
+				limit: 8,
+			});
+		return [];
+	}, [
+		canShowDefaultWorkspaces,
+		folderScope.searchQuery,
+		showingView,
+		viewScope,
+		viewSources,
+	]);
+	const showSwitchViewAction =
+		canShowDefaultWorkspaces &&
+		(isBlankDefaultWorkspaceSearch ||
+			"switch to view".includes(
+				folderScope.searchQuery.trim().toLocaleLowerCase(),
+			));
 	const moveSourceLabel = moveSourcePath ? basename(moveSourcePath) : null;
 	const openModeMoveLabel = currentPath ? basename(currentPath) : null;
 	const visibleValues = useMemo(
@@ -271,9 +316,13 @@ function CommandBarComponent({
 				: []),
 			...fileResults.map((result) => fileValue(result.path)),
 			...workspaceChoices.map(workspaceValue),
+			...(showSwitchViewAction ? [switchViewValue] : []),
+			...viewChoices.map(viewValue),
 			...notionResults.map(notionValue),
 		],
 		[
+			showSwitchViewAction,
+			viewChoices,
 			accountChoices,
 			commandMode,
 			currentPath,
@@ -589,6 +638,17 @@ function CommandBarComponent({
 		}
 	};
 
+	const startSwitchView = () => {
+		setQuery("@view ");
+		setSelectedValue("");
+		requestAnimationFrame(() => inputRef.current?.focus());
+	};
+
+	const selectView = (choice: ViewChoice) => {
+		applyView(choice);
+		closeCommandBar();
+	};
+
 	const handleInputKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
 		if (scopeOptions.length > 0) {
 			if (event.key === "Tab") {
@@ -643,7 +703,7 @@ function CommandBarComponent({
 					<Dialog.Description className="sr-only">
 						{commandMode === "move-file"
 							? "Search destination folders and move a Markdown file."
-							: "Search files, switch workspaces, and open Notion pages."}
+							: "Search files, switch workspaces and views, and open Notion pages."}
 					</Dialog.Description>
 					<Command
 						label="Command bar"
@@ -663,7 +723,7 @@ function CommandBarComponent({
 								placeholder={
 									commandMode === "move-file"
 										? "Search folders or @workspace"
-										: "Search files, @workspace, @folder, or @notion"
+										: "Search files, @view, @workspace, @folder, or @notion"
 								}
 								className="h-11 min-w-0 flex-1 border-0 bg-transparent text-sm text-foreground outline-hidden placeholder:text-muted-foreground"
 							/>
@@ -700,10 +760,16 @@ function CommandBarComponent({
 								onSelectNotionResult: (result) =>
 									void selectNotionResult(result),
 								onSelectWorkspace: (choice) => void selectWorkspace(choice),
+								onSelectView: selectView,
 								onStartMoveCurrentFile: startMoveCurrentFile,
+								onStartSwitchView: startSwitchView,
 								openModeMoveLabel,
+								pluginIcons,
 								showingNotion,
+								showingView,
 								showingWorkspace,
+								showSwitchViewAction,
+								viewChoices,
 								workspaceChoices,
 								workspaceError,
 								workspaceStatus,
@@ -719,6 +785,7 @@ function CommandBarComponent({
 							}
 							notionScope={notionScope}
 							showingNotion={showingNotion}
+							showingView={showingView}
 							showingWorkspace={showingWorkspace}
 							workspaceStatus={workspaceStatus}
 						/>
