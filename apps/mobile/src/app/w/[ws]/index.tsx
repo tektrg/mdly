@@ -15,9 +15,10 @@ import { useInbox } from "../../../lib/inboxRead";
 import { emptyView } from "../../../model/listState";
 import { workspaceTitle } from "../../../model/workspaceTitle";
 import { EmptyState, Screen, SyncBanner } from "../../../ui/components";
-import { IconButton } from "../../../ui/controls";
+import { IconButton, SearchField } from "../../../ui/controls";
+import { LargeTitle, useScrollerInset } from "../../../ui/EdgeFade";
 import { BackToWorkspaces } from "../../../ui/header";
-import { Text, TextInput } from "../../../ui/Text";
+import { Text } from "../../../ui/Text";
 import { useTheme } from "../../../ui/theme";
 
 /** Document list: metadata only (bodies fetched on open), recent first, search. Renders from cache instantly. */
@@ -59,6 +60,7 @@ export default function Docs() {
 		loadingText: "Downloading the note list…",
 		emptyText: "No notes yet.",
 	});
+	const inset = useScrollerInset();
 	const unreadCount = useInbox(ws).unread.size;
 
 	return (
@@ -94,24 +96,22 @@ export default function Docs() {
 					),
 				}}
 			/>
-			<SyncBanner state={state} onRetry={() => sync?.refresh()} />
-			<TextInput
-				value={query}
-				onChangeText={setQuery}
-				placeholder="Search notes"
-				placeholderTextColor={theme.color.textFaint}
-				autoCorrect={false}
-				clearButtonMode="while-editing"
-				style={{
-					margin: theme.space["3"],
-					padding: theme.space["3"],
-					borderRadius: theme.radius.md,
-					backgroundColor: theme.color.sunken,
-					color: theme.color.text,
-				}}
-			/>
 			<FlatList
 				data={rows}
+				{...inset.scrollerProps}
+				contentContainerStyle={{ paddingTop: inset.top }}
+				keyboardDismissMode="on-drag"
+				ListHeaderComponent={
+					<>
+						<LargeTitle>{title}</LargeTitle>
+						<SyncBanner state={state} onRetry={() => sync?.refresh()} />
+						<SearchField
+							value={query}
+							onChangeText={setQuery}
+							placeholder="Search notes"
+						/>
+					</>
+				}
 				keyExtractor={(d) => d.path}
 				initialNumToRender={20}
 				windowSize={7}

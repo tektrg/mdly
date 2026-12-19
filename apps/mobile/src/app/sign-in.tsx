@@ -6,7 +6,8 @@ import { useSession } from "../lib/appState";
 import { describe } from "../lib/errors";
 import { DEFAULT_SERVER, savePendingServer } from "../lib/session";
 import { isDeviceToken, normalizeServerUrl } from "../model/deepLink";
-import { Button, ErrorNote } from "../ui/components";
+import { Button, ErrorNote, Screen } from "../ui/components";
+import { useScrollerInset } from "../ui/EdgeFade";
 import { Text, TextInput } from "../ui/Text";
 import { useTheme } from "../ui/theme";
 
@@ -23,6 +24,7 @@ type Phase =
  */
 export default function SignIn() {
 	const theme = useTheme();
+	const inset = useScrollerInset();
 	const { signIn } = useSession();
 	const [server, setServer] = useState(DEFAULT_SERVER);
 	const [email, setEmail] = useState("");
@@ -86,79 +88,89 @@ export default function SignIn() {
 	}
 
 	return (
-		<KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-			<ScrollView
-				keyboardShouldPersistTaps="handled"
-				contentContainerStyle={{
-					padding: theme.space["5"],
-					gap: theme.space["4"],
-				}}
-			>
-				<Text type="title">mdly Mobile</Text>
-				<Text type="meta">Read your team's workspaces, offline too.</Text>
-				<View style={{ gap: theme.space["2"] }}>
-					<Text type="meta">Server</Text>
-					<TextInput
-						value={server}
-						onChangeText={setServer}
-						autoCapitalize="none"
-						autoCorrect={false}
-						keyboardType="url"
-						style={input}
-						accessibilityLabel="Server address"
-					/>
-				</View>
-				<View style={{ gap: theme.space["2"] }}>
-					<Text type="meta">Email</Text>
-					<TextInput
-						value={email}
-						onChangeText={setEmail}
-						autoCapitalize="none"
-						autoComplete="email"
-						keyboardType="email-address"
-						placeholder="you@example.com"
-						placeholderTextColor={theme.color.textFaint}
-						style={input}
-						accessibilityLabel="Email"
-					/>
-					<Button
-						label={
-							phase.kind === "sending" ? "Sending…" : "Email me a sign-in link"
-						}
-						onPress={sendLink}
-						disabled={phase.kind === "sending"}
-					/>
-				</View>
-				{phase.kind === "sent" ? (
-					<Text type="body">
-						Check {phase.email} on this iPhone and tap the link. It opens this
-						app.
+		<Screen>
+			<KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+				<ScrollView
+					keyboardShouldPersistTaps="handled"
+					{...inset.scrollerProps}
+					contentContainerStyle={{
+						padding: theme.space["5"],
+						paddingTop: inset.top + theme.space["5"],
+						gap: theme.space["4"],
+					}}
+				>
+					<Text type="largeTitle" font="heading" accessibilityRole="header">
+						mdly Mobile
 					</Text>
-				) : null}
-				{phase.kind === "error" ? <ErrorNote message={phase.message} /> : null}
-				<View style={{ gap: theme.space["2"], marginTop: theme.space["6"] }}>
-					<Text type="meta">
-						Or paste a device token (Members screen on Mac or web)
-					</Text>
-					<TextInput
-						value={token}
-						onChangeText={setToken}
-						autoCapitalize="none"
-						autoCorrect={false}
-						secureTextEntry
-						placeholder="mdly_dt_…"
-						placeholderTextColor={theme.color.textFaint}
-						style={input}
-						accessibilityLabel="Device token"
-					/>
-					<Button
-						label="Use token"
-						kind="plain"
-						onPress={useToken}
-						disabled={phase.kind === "sending"}
-					/>
-				</View>
-			</ScrollView>
-		</KeyboardAvoidingView>
+					<Text type="meta">Read your team's workspaces, offline too.</Text>
+					<View style={{ gap: theme.space["2"] }}>
+						<Text type="meta">Server</Text>
+						<TextInput
+							value={server}
+							onChangeText={setServer}
+							autoCapitalize="none"
+							autoCorrect={false}
+							keyboardType="url"
+							style={input}
+							accessibilityLabel="Server address"
+						/>
+					</View>
+					<View style={{ gap: theme.space["2"] }}>
+						<Text type="meta">Email</Text>
+						<TextInput
+							value={email}
+							onChangeText={setEmail}
+							autoCapitalize="none"
+							autoComplete="email"
+							keyboardType="email-address"
+							placeholder="you@example.com"
+							placeholderTextColor={theme.color.textFaint}
+							style={input}
+							accessibilityLabel="Email"
+						/>
+						<Button
+							label={
+								phase.kind === "sending"
+									? "Sending…"
+									: "Email me a sign-in link"
+							}
+							onPress={sendLink}
+							disabled={phase.kind === "sending"}
+						/>
+					</View>
+					{phase.kind === "sent" ? (
+						<Text type="body">
+							Check {phase.email} on this iPhone and tap the link. It opens this
+							app.
+						</Text>
+					) : null}
+					{phase.kind === "error" ? (
+						<ErrorNote message={phase.message} />
+					) : null}
+					<View style={{ gap: theme.space["2"], marginTop: theme.space["6"] }}>
+						<Text type="meta">
+							Or paste a device token (Members screen on Mac or web)
+						</Text>
+						<TextInput
+							value={token}
+							onChangeText={setToken}
+							autoCapitalize="none"
+							autoCorrect={false}
+							secureTextEntry
+							placeholder="mdly_dt_…"
+							placeholderTextColor={theme.color.textFaint}
+							style={input}
+							accessibilityLabel="Device token"
+						/>
+						<Button
+							label="Use token"
+							kind="plain"
+							onPress={useToken}
+							disabled={phase.kind === "sending"}
+						/>
+					</View>
+				</ScrollView>
+			</KeyboardAvoidingView>
+		</Screen>
 	);
 }

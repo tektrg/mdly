@@ -2,7 +2,7 @@ import { indieTokens } from "@tektrg/design-tokens";
 import type { LucideIcon } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 import { hitSlopFor, MIN_TARGET } from "../model/touch";
-import { Text } from "./Text";
+import { Text, TextInput } from "./Text";
 import { useTheme } from "./theme";
 
 /** The shared control sizes (indie `control.height.*`): the visual stays this big, the hit area is 44pt. */
@@ -129,5 +129,40 @@ export function Pill({
 				{label}
 			</Text>
 		</Pressable>
+	);
+}
+
+/** Search field: a solid sunken well (never glass), 44pt tall, native clear button, scrolls with the list it heads. */
+export function SearchField({
+	value,
+	onChangeText,
+	placeholder,
+}: {
+	value: string;
+	onChangeText: (text: string) => void;
+	placeholder: string;
+}) {
+	const theme = useTheme();
+	return (
+		<TextInput
+			value={value}
+			onChangeText={onChangeText}
+			placeholder={placeholder}
+			placeholderTextColor={theme.color.textFaint}
+			accessibilityLabel={placeholder}
+			autoCorrect={false}
+			autoCapitalize="none"
+			returnKeyType="search"
+			clearButtonMode="while-editing"
+			style={{
+				height: MIN_TARGET,
+				marginHorizontal: theme.space["3"],
+				marginBottom: theme.space["3"],
+				paddingHorizontal: theme.space["3"],
+				borderRadius: theme.radius.md,
+				backgroundColor: theme.color.sunken,
+				color: theme.color.text,
+			}}
+		/>
 	);
 }

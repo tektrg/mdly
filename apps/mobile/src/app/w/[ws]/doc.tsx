@@ -45,6 +45,7 @@ import {
 } from "../../../ui/comments";
 import { Button, Empty, Screen, SyncBanner } from "../../../ui/components";
 import { IconButton } from "../../../ui/controls";
+import { TopInset, useScrollerInset } from "../../../ui/EdgeFade";
 import { MarkdownBlock } from "../../../ui/MarkdownBlock";
 import { Text } from "../../../ui/Text";
 import { useTheme } from "../../../ui/theme";
@@ -73,6 +74,7 @@ export default function Doc() {
 	const { session } = useSession();
 	const { sync, state, dataVersion } = useWorkspaceSync(ws);
 	const theme = useTheme();
+	const inset = useScrollerInset();
 	const { fontScale } = useWindowDimensions();
 	const [load, setLoad] = useState<Load>({ kind: "loading" });
 	const [pinned, setPinnedState] = useState(false);
@@ -295,6 +297,7 @@ export default function Doc() {
 			<Stack.Screen
 				options={{
 					title: noteTitle(path),
+					headerTitle: noteTitle(path),
 					headerRight: () => (
 						<View
 							style={{
@@ -320,7 +323,10 @@ export default function Doc() {
 					),
 				}}
 			/>
-			<SyncBanner state={state} onRetry={() => sync?.refresh()} />
+			{load.kind === "ready" && reader ? null : <TopInset />}
+			{load.kind === "ready" && reader ? null : (
+				<SyncBanner state={state} onRetry={() => sync?.refresh()} />
+			)}
 			{load.kind === "loading" ? <Empty text="Opening…" busy /> : null}
 			{load.kind === "unavailable" ? (
 				<Empty text="This note isn't saved on this phone yet. Connect to open it, or pin notes to keep them offline." />
@@ -332,9 +338,15 @@ export default function Doc() {
 			{load.kind === "ready" && reader ? (
 				<FlatList
 					ref={list}
+					{...inset.scrollerProps}
 					data={blocks}
 					keyExtractor={(_, i) => `${i}`}
-					ListHeaderComponent={header ?? undefined}
+					ListHeaderComponent={
+						<>
+							<SyncBanner state={state} onRetry={() => sync?.refresh()} />
+							{header}
+						</>
+					}
 					initialNumToRender={Math.max(30, target + 10)}
 					windowSize={9}
 					keyboardShouldPersistTaps="handled"
@@ -349,7 +361,10 @@ export default function Doc() {
 							300,
 						)
 					}
-					contentContainerStyle={{ paddingBottom: theme.space["16"] }}
+					contentContainerStyle={{
+						paddingTop: inset.top,
+						paddingBottom: theme.space["16"],
+					}}
 					renderItem={({ item, index }) => (
 						<Pressable
 							onLongPress={() => {

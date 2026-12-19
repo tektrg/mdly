@@ -18,6 +18,7 @@ import { useWorkspaceSync } from "../../../lib/appState";
 import { useViewResult } from "../../../lib/savedViews";
 import { scaledWidth } from "../../../model/typeScale";
 import { Empty, Screen, SyncBanner } from "../../../ui/components";
+import { LargeTitle, TopInset } from "../../../ui/EdgeFade";
 import { Text } from "../../../ui/Text";
 import { type Theme, useTheme } from "../../../ui/theme";
 
@@ -49,6 +50,12 @@ export default function SavedView() {
 							: "View",
 				}}
 			/>
+			<TopInset />
+			<LargeTitle>
+				{view.kind === "ready" || view.kind === "unsupported"
+					? view.name
+					: "View"}
+			</LargeTitle>
 			<SyncBanner state={state} onRetry={() => sync?.refresh()} />
 			{view.kind === "loading" ? <Empty text="Opening…" busy /> : null}
 			{view.kind === "missing" ? (

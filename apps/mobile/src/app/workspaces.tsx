@@ -16,6 +16,7 @@ import { authOf } from "../lib/session";
 import type { EmptyView } from "../model/listState";
 import { EmptyState, Screen } from "../ui/components";
 import { IconButton } from "../ui/controls";
+import { LargeTitle, useScrollerInset } from "../ui/EdgeFade";
 import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
 
@@ -23,6 +24,7 @@ import { useTheme } from "../ui/theme";
 export default function Workspaces() {
 	const { session, signOut } = useSession();
 	const theme = useTheme();
+	const inset = useScrollerInset();
 	const [rows, setRows] = useState<WorkspaceRow[] | null>(null);
 	const [failure, setFailure] = useState<EmptyView | null>(null);
 	const [refreshing, setRefreshing] = useState(false);
@@ -74,9 +76,6 @@ export default function Workspaces() {
 					),
 				}}
 			/>
-			{failure && rows && rows.length > 0 ? (
-				<EmptyState view={failure} onRetry={() => void load()} />
-			) : null}
 			<FlatList
 				data={rows ?? []}
 				keyExtractor={(w) => w.id}
@@ -97,7 +96,19 @@ export default function Workspaces() {
 						onRetry={() => void load()}
 					/>
 				}
-				contentContainerStyle={{ padding: theme.space["3"] }}
+				{...inset.scrollerProps}
+				contentContainerStyle={{
+					paddingTop: inset.top,
+					paddingHorizontal: theme.space["3"],
+				}}
+				ListHeaderComponent={
+					<>
+						<LargeTitle>Workspaces</LargeTitle>
+						{failure && rows && rows.length > 0 ? (
+							<EmptyState view={failure} onRetry={() => void load()} />
+						) : null}
+					</>
+				}
 				ItemSeparatorComponent={() => (
 					<View style={{ height: theme.space["2"] }} />
 				)}

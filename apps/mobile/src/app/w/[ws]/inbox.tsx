@@ -15,6 +15,7 @@ import { useInbox } from "../../../lib/inboxRead";
 import { emptyView } from "../../../model/listState";
 import { Chip, EmptyState, Screen, SyncBanner } from "../../../ui/components";
 import { Pill } from "../../../ui/controls";
+import { LargeTitle, useScrollerInset } from "../../../ui/EdgeFade";
 import { Text } from "../../../ui/Text";
 import { useTheme } from "../../../ui/theme";
 
@@ -38,6 +39,7 @@ export default function InboxScreen() {
 	const { ws } = useLocalSearchParams<{ ws: string }>();
 	const { sync, state } = useWorkspaceSync(ws);
 	const theme = useTheme();
+	const inset = useScrollerInset();
 	const inbox = useInbox(ws);
 	const { rows, me, unread } = inbox;
 	const [filter, setFilter] = useState<InboxStateFilter>("open");
@@ -99,54 +101,61 @@ export default function InboxScreen() {
 	return (
 		<Screen>
 			<Stack.Screen options={{ title: "Inbox" }} />
-			<SyncBanner state={state} onRetry={() => sync?.refresh()} />
-			<View
-				style={{
-					flexDirection: "row",
-					gap: theme.space["2"],
-					padding: theme.space["3"],
-				}}
-			>
-				{FILTERS.map((f) => (
-					<Pill
-						key={f.key}
-						label={f.label}
-						selected={filter === f.key}
-						onPress={() => setFilter(f.key)}
-					/>
-				))}
-			</View>
-			<View
-				style={{
-					flexDirection: "row",
-					alignItems: "center",
-					gap: theme.space["2"],
-					paddingHorizontal: theme.space["3"],
-					paddingBottom: theme.space["3"],
-				}}
-			>
-				{READ_FILTERS.map((f) => (
-					<Pill
-						key={f.key}
-						label={
-							f.key === "unread" && unread.size
-								? `Unread ${unread.size}`
-								: f.label
-						}
-						selected={readFilter === f.key}
-						onPress={() => chooseReadFilter(f.key)}
-					/>
-				))}
-				<View style={{ flex: 1 }} />
-				<Pill
-					plain
-					label="Mark all read"
-					disabled={unread.size === 0}
-					onPress={() => inbox.markAllRead(rows ?? [])}
-				/>
-			</View>
 			<FlatList
 				data={visible}
+				{...inset.scrollerProps}
+				contentContainerStyle={{ paddingTop: inset.top }}
+				ListHeaderComponent={
+					<>
+						<LargeTitle>Inbox</LargeTitle>
+						<SyncBanner state={state} onRetry={() => sync?.refresh()} />
+						<View
+							style={{
+								flexDirection: "row",
+								gap: theme.space["2"],
+								padding: theme.space["3"],
+							}}
+						>
+							{FILTERS.map((f) => (
+								<Pill
+									key={f.key}
+									label={f.label}
+									selected={filter === f.key}
+									onPress={() => setFilter(f.key)}
+								/>
+							))}
+						</View>
+						<View
+							style={{
+								flexDirection: "row",
+								alignItems: "center",
+								gap: theme.space["2"],
+								paddingHorizontal: theme.space["3"],
+								paddingBottom: theme.space["3"],
+							}}
+						>
+							{READ_FILTERS.map((f) => (
+								<Pill
+									key={f.key}
+									label={
+										f.key === "unread" && unread.size
+											? `Unread ${unread.size}`
+											: f.label
+									}
+									selected={readFilter === f.key}
+									onPress={() => chooseReadFilter(f.key)}
+								/>
+							))}
+							<View style={{ flex: 1 }} />
+							<Pill
+								plain
+								label="Mark all read"
+								disabled={unread.size === 0}
+								onPress={() => inbox.markAllRead(rows ?? [])}
+							/>
+						</View>
+					</>
+				}
 				keyExtractor={(r) => r.key}
 				ListEmptyComponent={
 					emptyState ? (

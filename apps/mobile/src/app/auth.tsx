@@ -6,7 +6,8 @@ import { useSession } from "../lib/appState";
 import { describe } from "../lib/errors";
 import { loadPendingServer } from "../lib/session";
 import { parseAuthParams } from "../model/deepLink";
-import { Button, Empty, ErrorNote } from "../ui/components";
+import { Button, Empty, ErrorNote, Screen } from "../ui/components";
+import { useScrollerInset } from "../ui/EdgeFade";
 import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
 
@@ -20,6 +21,7 @@ export default function Auth() {
 	const link = parseAuthParams(params);
 	const { signIn } = useSession();
 	const theme = useTheme();
+	const inset = useScrollerInset();
 	const [error, setError] = useState<string | null>(
 		link ? null : "This sign-in link isn't valid.",
 	);
@@ -55,13 +57,21 @@ export default function Auth() {
 
 	if (!error) return <Empty text="Signing in…" busy />;
 	return (
-		<View style={{ padding: theme.space["5"], gap: theme.space["4"] }}>
-			<ErrorNote message={error} />
-			<Text type="meta">Links work once and expire. Request a new one.</Text>
-			<Button
-				label="Back to sign in"
-				onPress={() => router.replace("/sign-in")}
-			/>
-		</View>
+		<Screen>
+			<View
+				style={{
+					padding: theme.space["5"],
+					paddingTop: inset.top + theme.space["5"],
+					gap: theme.space["4"],
+				}}
+			>
+				<ErrorNote message={error} />
+				<Text type="meta">Links work once and expire. Request a new one.</Text>
+				<Button
+					label="Back to sign in"
+					onPress={() => router.replace("/sign-in")}
+				/>
+			</View>
+		</Screen>
 	);
 }
