@@ -59,6 +59,9 @@ importers:
       '@mdly/workspace-kit':
         specifier: workspace:*
         version: link:../../packages/workspace-kit
+      '@mdly/workspace-theme':
+        specifier: workspace:*
+        version: link:../../packages/workspace-theme
       '@modelcontextprotocol/sdk':
         specifier: ^1.27.1
         version: 1.27.1(zod@4.4.3)
@@ -204,6 +207,9 @@ importers:
       '@mdly/team-view':
         specifier: workspace:*
         version: link:../../packages/team-view
+      '@mdly/workspace-theme':
+        specifier: workspace:*
+        version: link:../../packages/workspace-theme
       '@react-native-community/netinfo':
         specifier: 12.0.1
         version: 12.0.1(react-native@0.88.1(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
@@ -838,6 +844,15 @@ importers:
       '@types/node':
         specifier: ^25.5.0
         version: 25.5.0
+      typescript:
+        specifier: ~5.8.3
+        version: 5.8.3
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.4(@types/debug@4.1.12)(@types/node@25.5.0)(happy-dom@20.10.3)(jiti@2.6.1)(lightningcss@1.30.2)(msw@2.12.13(@types/node@25.5.0)(typescript@5.8.3))(terser@5.51.4)(yaml@2.9.0)
+
+  packages/workspace-theme:
+    devDependencies:
       typescript:
         specifier: ~5.8.3
         version: 5.8.3
