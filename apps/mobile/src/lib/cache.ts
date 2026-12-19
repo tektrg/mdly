@@ -86,6 +86,21 @@ export function themeTextSync(ws: string): string | null {
 	}
 }
 
+/** The cached display name of a workspace, read synchronously (header title, first frame). */
+export function workspaceNameSync(ws: string): string | null {
+	try {
+		syncDb ??= SQLite.openDatabaseSync("mdly-cache.db");
+		return (
+			syncDb.getFirstSync<{ name: string }>(
+				"SELECT name FROM workspaces WHERE id = ?",
+				ws,
+			)?.name ?? null
+		);
+	} catch {
+		return null;
+	}
+}
+
 export type WorkspaceRow = {
 	id: string;
 	name: string;

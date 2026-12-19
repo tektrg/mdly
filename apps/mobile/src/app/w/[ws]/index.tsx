@@ -10,8 +10,9 @@ import { Inbox, LayoutGrid, Pin } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import { FlatList, Pressable, RefreshControl, View } from "react-native";
 import { useWorkspaceSync } from "../../../lib/appState";
-import { listFileMeta } from "../../../lib/cache";
+import { listFileMeta, workspaceNameSync } from "../../../lib/cache";
 import { useInbox } from "../../../lib/inboxRead";
+import { workspaceTitle } from "../../../model/workspaceTitle";
 import { Empty, Screen, SyncBanner } from "../../../ui/components";
 import { IconButton } from "../../../ui/controls";
 import { Text, TextInput } from "../../../ui/Text";
@@ -24,6 +25,7 @@ export default function Docs() {
 	const theme = useTheme();
 	const [docs, setDocs] = useState<DocMeta[] | null>(null);
 	const [query, setQuery] = useState("");
+	const title = useMemo(() => workspaceTitle(workspaceNameSync(ws), ws), [ws]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: dataVersion is the "cache changed" signal; re-read on it
 	useEffect(() => {
@@ -54,7 +56,7 @@ export default function Docs() {
 		<Screen>
 			<Stack.Screen
 				options={{
-					title: ws,
+					title,
 					headerRight: () => (
 						<View
 							style={{
