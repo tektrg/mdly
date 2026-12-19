@@ -590,3 +590,94 @@ describe("mdly Mobile writes as a signed-in member (slice 3)", () => {
 		}
 	});
 });
+
+describe("per-person settings (personal fonts)", () => {
+	const fonts = (updatedAt: number, editorFont = "Avenir Next") => ({
+		editorFont,
+		headingFont: "fraunces",
+		updatedAt,
+	});
+	const put = (body: unknown, token?: string) =>
+		(token ? asDevice.bind(null, token) : fetchWithBearer)("/api/me/settings", {
+			method: "PUT",
+			...jsonBody(body),
+		});
+	const get = (token?: string) =>
+		token
+			? asDevice(token, "/api/me/settings")
+			: fetchWithBearer("/api/me/settings");
+
+	async function teammate(ws: string, email: string): Promise<string> {
+		await ownerCreatesWorkspace(ws);
+		const accepted = await acceptAsDevice(await invite(ws, email));
+		return accepted.body.deviceToken ?? "";
+	}
+
+	it("starts empty, then stores and returns the value; the newest write wins", async () => {
+		const first = (await (await get()).json()) as { settings: unknown };
+		expect(first.settings).toBeNull();
+		const now = Date.now();
+		const a = (await (await put(fonts(now - 1000))).json()) as {
+			applied: boolean;
+		};
+		expect(a.applied).toBe(true);
+		// an older write from a second Mac loses and learns the stored value
+		const stale = (await (await put(fonts(now - 5000, "Georgia"))).json()) as {
+			applied: boolean;
+			settings: { editorFont: string };
+		};
+		expect(stale.applied).toBe(false);
+		expect(stale.settings.editorFont).toBe("Avenir Next");
+		const newer = (await (await put(fonts(now, "Georgia"))).json()) as {
+			applied: boolean;
+		};
+		expect(newer.applied).toBe(true);
+		const read = (await (await get()).json()) as {
+			settings: { editorFont: string; updatedAt: number };
+		};
+		expect(read.settings).toMatchObject({
+			editorFont: "Georgia",
+			updatedAt: now,
+		});
+	});
+
+	it("rejects invalid and oversized values", async () => {
+		expect(
+			(await put({ editorFont: "", headingFont: "x", updatedAt: 1 })).status,
+		).toBe(400);
+		expect((await put("nope")).status).toBe(400);
+		const big = await put({ ...fonts(1), editorFont: "a".repeat(5000) });
+		expect(big.status).toBe(413);
+	});
+
+	it("another person can neither read nor overwrite it", async () => {
+		const before = (await (await get()).json()) as {
+			settings: { editorFont: string };
+		};
+		const device = await teammate("font-ws", "fonts-mate@example.com");
+		const theirs = (await (await get(device)).json()) as { settings: unknown };
+		expect(theirs.settings).toBeNull();
+		await put(fonts(Date.now() + 1000, "Menlo"), device);
+		const mine = (await (await get()).json()) as {
+			settings: { editorFont: string };
+		};
+		expect(mine.settings.editorFont).toBe(before.settings.editorFont);
+		expect(mine.settings.editorFont).not.toBe("Menlo");
+	});
+
+	it("needs a sign-in, and old clients' requests still work", async () => {
+		expect((await SELF.fetch(`${ORIGIN}/api/me/settings`)).status).toBe(401);
+		const me = await fetchWithBearer("/api/me");
+		expect(me.status).toBe(200);
+		expect(await me.json()).not.toHaveProperty("settings");
+	});
+
+	it("a far-future stamp is clamped so a wrong clock cannot pin the value", async () => {
+		const res = (await (
+			await put(fonts(Date.now() + 10 * 86_400_000))
+		).json()) as {
+			settings: { updatedAt: number };
+		};
+		expect(res.settings.updatedAt).toBeLessThan(Date.now() + 6 * 60_000);
+	});
+});

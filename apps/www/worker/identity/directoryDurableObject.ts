@@ -15,6 +15,12 @@ import {
 	tokenState,
 	type WorkspaceRole,
 } from "./policy.js";
+import {
+	incomingWins,
+	MAX_CLOCK_LEAD_MS,
+	parseUserSettings,
+	type UserSettings,
+} from "./userSettings.js";
 
 /**
  * The identity directory: ONE Durable Object instance (`idFromName("global")`)
@@ -124,6 +130,11 @@ export class DirectoryDurableObject extends DurableObject<Env> {
 				alias TEXT NOT NULL,
 				createdAt INTEGER NOT NULL,
 				PRIMARY KEY (userId, alias)
+			);
+			CREATE TABLE IF NOT EXISTS user_settings (
+				userId TEXT PRIMARY KEY,
+				json TEXT NOT NULL,
+				updatedAt INTEGER NOT NULL
 			);
 			CREATE TABLE IF NOT EXISTS memberships (
 				workspaceId TEXT NOT NULL,
@@ -279,6 +290,52 @@ export class DirectoryDurableObject extends DurableObject<Env> {
 			known.add(alias);
 		}
 		return this.aliasesOf(userId);
+	}
+
+	// --- per-person settings -------------------------------------------
+
+	/** The person's settings document, or null when none was ever saved. */
+	getUserSettings(userId: string): UserSettings | null {
+		const row = this.sql
+			.exec<{ json: string }>(
+				`SELECT json FROM user_settings WHERE userId = ?`,
+				userId,
+			)
+			.toArray()[0];
+		if (!row) return null;
+		try {
+			return parseUserSettings(JSON.parse(row.json));
+		} catch {
+			return null;
+		}
+	}
+
+	/**
+	 * Saves `incoming` when it is newer than what is stored (last writer wins).
+	 * A stamp ahead of this server's clock by more than a few minutes is
+	 * clamped so a wrong Mac clock can't make its value unbeatable. Returns
+	 * what is stored afterwards and whether `incoming` was applied.
+	 */
+	putUserSettings(
+		userId: string,
+		incoming: UserSettings,
+	): { settings: UserSettings; applied: boolean } {
+		const now = Date.now();
+		const next: UserSettings = {
+			...incoming,
+			updatedAt: Math.min(incoming.updatedAt, now + MAX_CLOCK_LEAD_MS),
+		};
+		const stored = this.getUserSettings(userId);
+		if (stored && !incomingWins(stored, next))
+			return { settings: stored, applied: false };
+		this.sql.exec(
+			`INSERT INTO user_settings (userId, json, updatedAt) VALUES (?, ?, ?)
+			 ON CONFLICT(userId) DO UPDATE SET json = excluded.json, updatedAt = excluded.updatedAt`,
+			userId,
+			JSON.stringify(next),
+			next.updatedAt,
+		);
+		return { settings: next, applied: true };
 	}
 
 	// --- sessions ------------------------------------------------------

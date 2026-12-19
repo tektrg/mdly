@@ -24,6 +24,7 @@ import {
 	USER_SESSION_PREFIX,
 	type WorkspaceRole,
 } from "./policy.js";
+import { MAX_USER_SETTINGS_BYTES, parseUserSettings } from "./userSettings.js";
 
 /**
  * Per-person identity routes: magic-link sign-in, invites, members, device
@@ -439,4 +440,46 @@ export async function handleRevokeDeviceToken(
 	return ok
 		? json({ ok: true })
 		: json({ error: "Token not found", code: "NOT_FOUND" }, { status: 404 });
+}
+
+/** GET /api/me/settings — the caller's own settings document (`null` until one is saved). */
+export async function handleGetMySettings(
+	env: Env,
+	principal: Principal,
+): Promise<Response> {
+	return json({
+		settings: await directoryStub(env).getUserSettings(principal.id),
+	});
+}
+
+/**
+ * PUT /api/me/settings {editorFont, headingFont, updatedAt} — saves the
+ * caller's personal settings (never shared with teammates). Last writer wins
+ * by `updatedAt`; the answer carries what is stored and whether this write
+ * was applied, so a Mac with an older value learns it lost.
+ */
+export async function handlePutMySettings(
+	request: Request,
+	env: Env,
+	principal: Principal,
+): Promise<Response> {
+	const text = await request.text();
+	if (text.length > MAX_USER_SETTINGS_BYTES)
+		return json(
+			{ error: "Settings are too large.", code: "TOO_LARGE" },
+			{ status: 413 },
+		);
+	let body: unknown = null;
+	try {
+		body = JSON.parse(text);
+	} catch {
+		// falls through to the 400 below
+	}
+	const settings = parseUserSettings(body);
+	if (!settings)
+		return json(
+			{ error: "Invalid settings.", code: "BAD_SETTINGS" },
+			{ status: 400 },
+		);
+	return json(await directoryStub(env).putUserSettings(principal.id, settings));
 }

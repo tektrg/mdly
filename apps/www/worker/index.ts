@@ -20,10 +20,12 @@ import {
 	handleAcceptInvite,
 	handleAddAliases,
 	handleCreateDeviceToken,
+	handleGetMySettings,
 	handleInvite,
 	handleListDeviceTokens,
 	handleListMembers,
 	handleMe,
+	handlePutMySettings,
 	handleRemoveMember,
 	handleRevokeDeviceToken,
 	handleRevokeInvite,
@@ -198,6 +200,16 @@ async function handleApi(
 	if (path === "/api/me/aliases" && method === "POST") {
 		return withAuth(request, env, (principal) =>
 			handleAddAliases(request, env, principal),
+		);
+	}
+	if (path === "/api/me/settings" && method === "GET") {
+		return withAuth(request, env, (principal) =>
+			handleGetMySettings(env, principal),
+		);
+	}
+	if (path === "/api/me/settings" && method === "PUT") {
+		return withAuth(request, env, (principal) =>
+			handlePutMySettings(request, env, principal),
 		);
 	}
 	if (path === "/api/auth/tokens" && method === "GET") {
