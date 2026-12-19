@@ -137,6 +137,51 @@ export async function addMyAliases(
 	return data.aliases;
 }
 
+const MySettingsSchema = z.object({
+	settings: z
+		.object({
+			editorFont: z.string(),
+			headingFont: z.string(),
+			updatedAt: z.number(),
+		})
+		.nullable(),
+});
+const PutMySettingsSchema = MySettingsSchema.extend({
+	settings: MySettingsSchema.shape.settings.unwrap(),
+	applied: z.boolean(),
+});
+/** The per-person settings document (personal fonts); callers validate it before use. */
+export type MySettings = NonNullable<
+	z.infer<typeof MySettingsSchema>["settings"]
+>;
+
+/** GET /api/me/settings — null until saved. Older servers answer 404 (an error: keep what you have). */
+export async function getMySettings(base: Base): Promise<MySettings | null> {
+	const data = await requestJson(
+		buildUrl(base.baseUrl, "/api/me/settings"),
+		{ headers: authHeaders(base.auth), ...authFetchInit(base.auth) },
+		MySettingsSchema,
+		"getMySettings",
+	);
+	return data.settings;
+}
+
+/** PUT /api/me/settings — last writer wins; `applied: false` means a newer value is already stored (returned as `settings`). */
+export async function putMySettings(
+	base: Base,
+	settings: MySettings,
+): Promise<{ settings: MySettings; applied: boolean }> {
+	return requestJson(
+		buildUrl(base.baseUrl, "/api/me/settings"),
+		{
+			...jsonRequestInit(settings, authHeaders(base.auth), "PUT"),
+			...authFetchInit(base.auth),
+		},
+		PutMySettingsSchema,
+		"putMySettings",
+	);
+}
+
 export async function listMembers(
 	base: Base,
 	workspaceId: string,

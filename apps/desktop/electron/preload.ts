@@ -324,6 +324,8 @@ const desktopApi = {
 	getFullScreen: () => ipcRenderer.invoke("desktop:get-fullscreen"),
 	getNotionConnectionStatus: (account) =>
 		ipcRenderer.invoke("desktop:notion-connection-status", { account }),
+	syncPersonalFonts: (choice) =>
+		ipcRenderer.invoke("desktop:sync-personal-fonts", choice),
 	setNotionAccount: (account) =>
 		ipcRenderer.invoke("desktop:notion-set-account", { account }),
 	searchNotion: (query, account) =>

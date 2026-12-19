@@ -398,6 +398,17 @@ function App() {
 		applyHeadingFontPreference(headingFontPreference);
 	}, [headingFontPreference]);
 
+	// The owner's phone shows these two personal choices (never teammates):
+	// push on launch and on every change; the Mac side keeps the change time.
+	useEffect(() => {
+		void desktopApi
+			.syncPersonalFonts({
+				editorFont: editorFontPreference,
+				headingFont: headingFontPreference,
+			})
+			.catch(() => {});
+	}, [editorFontPreference, headingFontPreference]);
+
 	const openSettings = useCallback(() => {
 		setSettingsOpen(true);
 	}, []);

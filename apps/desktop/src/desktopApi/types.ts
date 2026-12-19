@@ -854,6 +854,15 @@ export type DesktopApi = {
 		account?: string | null,
 	): Promise<NotionConnectionStatus>;
 	setNotionAccount(account: string): Promise<NotionConnectionStatus>;
+	/**
+	 * Sends the personal Editor/Heading font choices to the signed-in
+	 * person's phone (never to teammates). Fire-and-forget: resolves with
+	 * what happened, never rejects.
+	 */
+	syncPersonalFonts(choice: {
+		editorFont: string;
+		headingFont: string;
+	}): Promise<string>;
 	searchNotion(
 		query: string,
 		account?: string | null,

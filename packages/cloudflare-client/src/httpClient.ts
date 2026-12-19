@@ -92,9 +92,10 @@ export async function requestJson<Schema extends z.ZodType>(
 export function jsonRequestInit(
 	body: unknown,
 	extraHeaders: Record<string, string>,
+	method: "POST" | "PUT" = "POST",
 ): RequestInit {
 	return {
-		method: "POST",
+		method,
 		headers: { "Content-Type": "application/json", ...extraHeaders },
 		body: JSON.stringify(body),
 	};

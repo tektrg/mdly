@@ -486,3 +486,4 @@ export function describeThemeReport(report: ThemeReport): string {
 	for (const r of report.rejected) lines.push(`Rejected ${r.key}: ${r.reason}`);
 	return lines.join("\n");
 }
+export * from "./personalFonts";

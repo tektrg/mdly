@@ -8,7 +8,12 @@ import path from "node:path";
 import hubbleRuntime from "@hubble.md/runtime/global.js?raw";
 import htmlAppTheme from "@hubble.md/runtime/html-app-theme.css?raw";
 import { listLiveSubscribers } from "@mdly/agent-hook";
-import { addMyAliases, getMe } from "@mdly/cloudflare-client";
+import {
+	addMyAliases,
+	getMe,
+	getMySettings,
+	putMySettings,
+} from "@mdly/cloudflare-client";
 import {
 	createMacKeychainCredentialStore,
 	SHARED_CLOUD_SYNC_ACCOUNT,
@@ -163,6 +168,10 @@ import {
 	setNotionAccount,
 	updateNotionPageMarkdown,
 } from "./notion";
+import {
+	createPersonalFontsSync,
+	type PersonalFontsSync,
+} from "./personalFontsSync";
 import {
 	createAgentToolSource,
 	PLUGIN_APP_NAME,
@@ -480,6 +489,44 @@ async function refreshAccountIdentity(roots: Iterable<string>): Promise<void> {
 	} catch (error) {
 		console.error("[account-identity] refresh failed:", error);
 	}
+}
+
+let personalFontsSync: PersonalFontsSync | null = null;
+/**
+ * Pushes this Mac's personal Editor/Heading font choices to the signed-in
+ * person's settings (personalFontsSync.ts). Same credential source as the
+ * account identity: the Keychain token + the first synced workspace's server.
+ */
+function getPersonalFontsSync(): PersonalFontsSync {
+	personalFontsSync ??= createPersonalFontsSync({
+		userDataDir: app.getPath("userData"),
+		now: () => Date.now(),
+		async getCredential() {
+			const token = await cloudSyncKeychain.getPassword(
+				SHARED_CLOUD_SYNC_ACCOUNT,
+			);
+			if (!token) return null;
+			for (const root of grantedRoots) {
+				const state = await readCloudSyncWorkspaceState(root);
+				if (state.backgroundSync && state.deploymentUrl)
+					return { baseUrl: state.deploymentUrl, token };
+			}
+			return null;
+		},
+		async getSettings(cred) {
+			return getMySettings({
+				baseUrl: cred.baseUrl,
+				auth: { kind: "bearer", token: cred.token },
+			});
+		},
+		async putSettings(cred, fonts) {
+			await putMySettings(
+				{ baseUrl: cred.baseUrl, auth: { kind: "bearer", token: cred.token } },
+				fonts,
+			);
+		},
+	});
+	return personalFontsSync;
 }
 
 const ignoreConfigFiles = [".gitignore", ".ignore"];
@@ -3706,6 +3753,12 @@ function registerIpc() {
 	ipcMain.handle(
 		"desktop:notion-connection-status",
 		(_event, { account } = {}) => getNotionConnectionStatus(account),
+	);
+
+	ipcMain.handle(
+		"desktop:sync-personal-fonts",
+		(_event, { editorFont, headingFont }) =>
+			getPersonalFontsSync().push({ editorFont, headingFont }),
 	);
 
 	ipcMain.handle("desktop:notion-set-account", (_event, { account }) =>
