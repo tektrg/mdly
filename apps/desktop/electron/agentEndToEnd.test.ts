@@ -122,6 +122,7 @@ describe("Slice 4 Plug A end-to-end", () => {
 				"resolve",
 				"validateDiagram",
 				"watch_events",
+				"watch_scope",
 			].sort(),
 		);
 		// The whole point of the slice's safety posture: comment text is

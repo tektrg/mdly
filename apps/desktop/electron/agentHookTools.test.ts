@@ -6,15 +6,18 @@ import {
 	PRESENCE_MS,
 	STALE_AFTER_MS,
 	writeOpenDocs,
+	writeViewIndex,
 } from "@mdly/agent-hook";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	PROPOSE_EDIT_TOOL,
 	recordAgentPresence,
 	WATCH_EVENTS_TOOL,
+	WATCH_SCOPE_TOOL,
 } from "./agentHookTools";
 import { emitHookEvent, resolveHookTarget } from "./agentHookWiring";
 import type { AgentToolContext } from "./agentToolContract";
+import { createScopeWatchService } from "./scopeWatchWiring";
 
 let root: string;
 let appData: string;
@@ -178,5 +181,62 @@ describe("recordAgentPresence", () => {
 		);
 		await recordAgentPresence(PROPOSE_EDIT_TOOL, {}, ctx(null));
 		expect(await listLiveSubscribers(appData)).toEqual([]);
+	});
+});
+
+describe("watch_scope", () => {
+	function scopeCtx(pane: string | null) {
+		const service = createScopeWatchService({
+			appDataDir: appData,
+			workspaces: () => [ws],
+			deliver: async () => "ok",
+			emitDocChanged: async () => {},
+			listLive: async () => [],
+		});
+		return {
+			service,
+			c: { ...ctx(), scopeWatches: service, callerPane: async () => pane },
+		};
+	}
+
+	it("records folder and view watches with the caller's pane and actor id", async () => {
+		await fs.mkdir(path.join(ws, "notes"));
+		await writeViewIndex(appData, ws, [{ id: "v1", name: "Review" }]);
+		const { service, c } = scopeCtx("w1:p3");
+		const folder = await WATCH_SCOPE_TOOL.execute(
+			{ scope: "folder", target: "notes", name: "Claude" },
+			c,
+		);
+		expect(folder.isError).toBeFalsy();
+		const view = await WATCH_SCOPE_TOOL.execute(
+			{ scope: "view", target: "review" },
+			c,
+		);
+		expect(view.isError).toBeFalsy();
+		const all = await service.list();
+		expect(all.map((w) => w.target)).toEqual([
+			{ kind: "folder", path: path.join(ws, "notes") },
+			{ kind: "view", viewId: "v1", viewName: "Review" },
+		]);
+		expect(all[0].agent).toMatchObject({ herdrPaneId: "w1:p3", actorId: "t" });
+		const off = await WATCH_SCOPE_TOOL.execute(
+			{ action: "unwatch", id: all[0].id },
+			c,
+		);
+		expect(off.isError).toBeFalsy();
+		expect(await service.list()).toHaveLength(1);
+	});
+
+	it("refuses without a pane, and an unknown view", async () => {
+		const { c } = scopeCtx(null);
+		expect(
+			(await WATCH_SCOPE_TOOL.execute({ scope: "folder", target: "." }, c))
+				.isError,
+		).toBe(true);
+		const { c: c2 } = scopeCtx("p");
+		expect(
+			(await WATCH_SCOPE_TOOL.execute({ scope: "view", target: "Nope" }, c2))
+				.isError,
+		).toBe(true);
 	});
 });

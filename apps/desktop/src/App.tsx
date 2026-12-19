@@ -52,6 +52,7 @@ import {
 } from "./documentTable/documentTableStore";
 import { getSavedViews } from "./documentTable/documentViewsFileStore";
 import { NavViewBar } from "./documentTable/NavViewBar";
+import { useScopeWatchViews } from "./documentTable/useScopeWatchViews";
 import {
 	applyDocReimport,
 	createMarkdownFile,
@@ -221,6 +222,7 @@ function App() {
 	);
 	const workspace = useStoreValue(workspaceStore);
 	const workspacePath = useStoreValue(workspacePathStore);
+	useScopeWatchViews();
 	useEffect(() => {
 		document.title = windowTitleForPath(state.currentPath, workspacePath);
 	}, [state.currentPath, workspacePath]);

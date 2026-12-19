@@ -749,6 +749,17 @@ export type DesktopApi = {
 		request: AgentHookToolRequest,
 	): Promise<void>;
 	agentHookState(path: string): Promise<AgentHookState>;
+	/** Folder/view watches in a workspace (MCP `watch_scope` + `mdly watch --folder/--view`). */
+	agentScopeList(workspacePath: string): Promise<AgentScopeWatcher[]>;
+	/** Stops an MCP scope watch; false when it is not one (a CLI watch stops in its pane). */
+	agentScopeRemove(workspacePath: string, id: string): Promise<boolean>;
+	/** View ids whose membership the renderer must publish. */
+	agentScopeWatchedViews(workspacePath: string): Promise<string[]>;
+	/** Every saved view's id + name; `paths` (absolute) only for watched views. */
+	agentScopeSetViews(
+		workspacePath: string,
+		views: { id: string; name: string; paths?: string[] }[],
+	): Promise<void>;
 	/** Reports a note opening/closing in this window (for `mdly watch --open`). */
 	agentHookDocOpen(path: string, open: boolean): Promise<void>;
 	/** Writing tools ("the dot"): `.mdly/tools/*.md`, built-ins seeded when missing. */
@@ -913,6 +924,7 @@ export type DesktopApi = {
 	onCommentsChanged(callback: (path: string) => void): Unsubscribe;
 	/** An agent proposed an edit on `path`. */
 	onAgentHookChanged(callback: (path: string) => void): Unsubscribe;
+	onAgentScopeChanged?(callback: () => void): Unsubscribe;
 	/** An MCP tool changed `<workspace>/.hubble/views.json`; re-read that workspace's saved views. */
 	onWorkspaceViewsChanged?(
 		callback: (workspacePath: string) => void,
@@ -966,6 +978,14 @@ export type AgentHookState = {
 	agent?: AgentHookAgent | null;
 	/** The human's comments/replies not yet sent to the agent. */
 	pendingComments?: number;
+};
+
+export type AgentScopeWatcher = {
+	id: string;
+	name: string;
+	machine: string;
+	via: "mcp" | "cli";
+	target: { kind: "folder"; path: string } | { kind: "view"; viewId: string };
 };
 
 export type AgentHookAgent = {

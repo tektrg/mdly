@@ -20,7 +20,11 @@ import {
 	replyToAgentThread,
 	resolveAgentThread,
 } from "./agentComments";
-import { PROPOSE_EDIT_TOOL, WATCH_EVENTS_TOOL } from "./agentHookTools";
+import {
+	PROPOSE_EDIT_TOOL,
+	WATCH_EVENTS_TOOL,
+	WATCH_SCOPE_TOOL,
+} from "./agentHookTools";
 import { PLUGIN_AGENT_TOOLS } from "./agentPluginTools";
 import { GET_SCREEN_TOOL } from "./agentScreenTool";
 import { TAB_AGENT_TOOLS } from "./agentTabTools";
@@ -337,6 +341,7 @@ export const AGENT_TOOLS: AgentTool[] = [
 	reopenTool,
 	PROPOSE_EDIT_TOOL,
 	WATCH_EVENTS_TOOL,
+	WATCH_SCOPE_TOOL,
 	LIST_VIEWS_TOOL,
 	CREATE_VIEW_TOOL,
 	GET_SCREEN_TOOL,

@@ -10,6 +10,7 @@ import {
 	subscriberCovers,
 	watchScope,
 	writeOpenDocs,
+	writeViewIndex,
 } from "./scope.js";
 import { listLiveSubscribers, registerSubscriber } from "./subscribers.js";
 
@@ -83,6 +84,56 @@ describe("resolveDocStore", () => {
 		expect(standalone.workspaceRoot.startsWith(appData)).toBe(true);
 		expect(standalone.doc).toBe(path.join(loose, "b.md"));
 		expect(standalone.path).toBe(path.join(loose, "b.md"));
+	});
+});
+
+async function edit(absPath: string) {
+	const store = resolveDocStore(absPath, appData);
+	await appendHookEvent(
+		store.workspaceRoot,
+		newHookEvent("doc.changed", store.doc, "user", { text: "edit" }),
+	);
+}
+
+describe("folder and view scopes", () => {
+	it("folder scope: edits and comments below it; workspace scope never sees edits", async () => {
+		const sub = path.join(ws, "sub");
+		const inSub = path.join(sub, "b.md");
+		const seen = await collect({ kind: "folder", root: sub }, async () => {
+			await edit(inSub);
+			await comment(inSub, "c");
+			await edit(path.join(ws, "a.md"));
+		});
+		expect(seen.map((s) => [s.event.type, s.path])).toEqual([
+			["doc.changed", inSub],
+			["comment.added", inSub],
+		]);
+		const plain = await collect({ kind: "workspace", root: ws }, async () => {
+			await edit(inSub);
+			await comment(inSub, "c2");
+		});
+		expect(plain.map((s) => s.event.type)).toEqual(["comment.added"]);
+	});
+
+	it("view scope: the docs the app published for the view", async () => {
+		const a = path.join(ws, "a.md");
+		const b = path.join(ws, "sub", "b.md");
+		await writeViewIndex(appData, ws, [
+			{ id: "v1", name: "Review", paths: [a] },
+		]);
+		const scope = {
+			kind: "view" as const,
+			workspace: ws,
+			viewId: "v1",
+			name: "Review",
+		};
+		const seen = await collect(scope, async () => {
+			await edit(a);
+			await comment(b, "not in view");
+		});
+		expect(seen.map((s) => s.path)).toEqual([a]);
+		expect(subscriberCovers({ scope }, a, [], () => new Set([a]))).toBe(true);
+		expect(subscriberCovers({ scope }, b, [], () => new Set([a]))).toBe(false);
 	});
 });
 

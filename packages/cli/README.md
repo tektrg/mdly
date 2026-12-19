@@ -22,6 +22,44 @@ claude mcp add mdly -- ssh <mac-host> /Applications/mdly.app/Contents/Resources/
 
 Optional: `ln -s "$L" /usr/local/bin/mdly` on that Mac (the launcher follows symlinks).
 
+## Watching a folder or a saved view
+
+```bash
+mdly watch --folder ~/notes/specs            # every doc below it, recursive
+mdly watch --view "Review"                   # the docs the view's filter matches now
+mdly watch --view Review --in ~/notes        # pick the workspace when two have that view
+```
+
+- Reports **edits** by people (in-app saves; teammates' changes pulled by cloud
+  sync) plus comments, replies and "Send to agent". Agent writes (files you
+  edit, MCP tools) are never reported, so you are not woken by your own work.
+  Edits are only sent to `--folder` / `--view` watchers (`doc.changed` events);
+  the other scopes stay as before.
+- **Batched**: at most one line per ~5 s:
+  `{"type":"scope.batch","scope":"view \"Review\"","docs":[{"path":"...","edit":2,"comment":1,"reply":0,"sent":0}],"eventIds":[...],"message":"..."}`.
+  Read edits from the file, comments with the MCP tools `list_threads` / `read_thread`.
+- A view's membership is evaluated by the app (its own view engine), so
+  `--view` needs mdly running with that workspace open; it re-evaluates as
+  docs change. Name lookup is case-insensitive; an id always works.
+- A renamed/deleted folder or view prints `{"type":"scope.ended","message":...}`
+  and exits.
+- **Over ssh**: works like the other scopes (`ssh <mac> "$L" watch --view Review`);
+  the process runs on the Mac, output comes back over stdout.
+
+### Over MCP: `watch_scope` (woken in your herdr pane)
+
+`watch_scope {scope: "folder"|"view", target, name?}` records you as a watcher of
+the folder/view, with your herdr pane (found from the MCP connection on the Mac;
+from another machine pass `meta: {herdrPaneId, sshHost}` and the app types via
+`ssh <sshHost> herdr pane run`). Watches are stored per workspace
+(`.mdly/agent-hook/scope-watches.json`) and survive an app restart. mdly types
+one batched line per pane per ~5 s; overlapping watchers each get theirs; a
+closed pane drops the watch; a renamed/deleted folder or view ends it with a
+message. `{action: "list"}` and `{action: "unwatch", id}` manage them; the owner
+sees and removes them in the view's right-click menu ("Watching agents").
+"Send to agent" on a doc without a file-level watcher goes to the scope
+watchers covering it; with none, the bar still says "No agent listening".
+
 ## Agent info (`--meta`) and the remembered agent
 
 `mdly watch` registers a subscriber; the app shows "Send edits to agent" on every

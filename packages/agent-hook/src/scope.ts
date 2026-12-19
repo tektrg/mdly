@@ -9,6 +9,7 @@
  * standalone store in the app's data folder (so watching a loose file never
  * drops a `.mdly` folder next to it).
  */
+import { createHash } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -20,7 +21,16 @@ import { abortableSleep, EventFileTailer } from "./watch.js";
 export type WatchScope =
 	| { kind: "file"; path: string }
 	| { kind: "workspace"; root: string }
-	| { kind: "open" };
+	| { kind: "open" }
+	/** Recursive folder; like `workspace`, but also delivers `doc.changed` (edits). */
+	| { kind: "folder"; root: string }
+	/** The docs a saved view matches right now (published by the app, see `writeViewIndex`). */
+	| { kind: "view"; workspace: string; viewId: string; name: string };
+
+/** Edits (`doc.changed`) are only delivered to folder and view scopes. */
+export function scopeWantsEdits(scope: WatchScope): boolean {
+	return scope.kind === "folder" || scope.kind === "view";
+}
 
 export interface DocStore {
 	/** Folder whose `.mdly/agent-hook` holds the stream. */
@@ -90,11 +100,104 @@ export function subscriberCovers(
 	sub: Pick<Subscriber, "scope">,
 	absoluteDocPath: string,
 	openDocs: readonly string[],
+	viewPaths?: (
+		workspace: string,
+		viewId: string,
+	) => ReadonlySet<string> | undefined,
 ): boolean {
 	const scope = sub.scope;
 	if (scope.kind === "file") return scope.path === absoluteDocPath;
-	if (scope.kind === "workspace") return isInside(scope.root, absoluteDocPath);
+	if (scope.kind === "workspace" || scope.kind === "folder")
+		return isInside(scope.root, absoluteDocPath);
+	if (scope.kind === "view")
+		return (
+			viewPaths?.(scope.workspace, scope.viewId)?.has(absoluteDocPath) ?? false
+		);
 	return openDocs.includes(absoluteDocPath);
+}
+
+// --- Published view index ------------------------------------------------------
+// The app evaluates saved views (its own engine) and publishes, per open
+// workspace, every view's id + name and, for watched views, the docs it
+// matches. `mdly watch --view` reads it; nothing when the app is gone.
+
+export interface PublishedView {
+	id: string;
+	name: string;
+	/** Absolute paths the view matches; only for watched views. */
+	paths?: string[];
+}
+
+export function viewIndexPath(appDataDir: string, workspace: string): string {
+	const key = createHash("sha256")
+		.update(path.resolve(workspace))
+		.digest("hex")
+		.slice(0, 16);
+	return path.join(appDataDir, "agent-hook", "views", `${key}.json`);
+}
+
+export async function writeViewIndex(
+	appDataDir: string,
+	workspace: string,
+	views: readonly PublishedView[],
+	pid: number = process.pid,
+): Promise<void> {
+	const file = viewIndexPath(appDataDir, workspace);
+	await fs.mkdir(path.dirname(file), { recursive: true });
+	const tmp = `${file}.${process.pid}.tmp`;
+	await fs.writeFile(
+		tmp,
+		JSON.stringify({ pid, workspace: path.resolve(workspace), views }),
+	);
+	await fs.rename(tmp, file);
+}
+
+/** Every workspace's published views; null for a workspace when the app is gone. */
+export async function readViewIndexes(
+	appDataDir: string,
+	isPidAlive: (pid: number) => boolean = defaultIsPidAlive,
+): Promise<{ workspace: string; views: PublishedView[] }[]> {
+	const dir = path.join(appDataDir, "agent-hook", "views");
+	let names: string[] = [];
+	try {
+		names = await fs.readdir(dir);
+	} catch {
+		return [];
+	}
+	const out: { workspace: string; views: PublishedView[] }[] = [];
+	for (const name of names) {
+		if (!name.endsWith(".json")) continue;
+		try {
+			const raw = JSON.parse(
+				await fs.readFile(path.join(dir, name), "utf8"),
+			) as { pid?: unknown; workspace?: unknown; views?: unknown };
+			if (typeof raw.pid !== "number" || !isPidAlive(raw.pid)) continue;
+			if (typeof raw.workspace !== "string" || !Array.isArray(raw.views))
+				continue;
+			out.push({
+				workspace: raw.workspace,
+				views: raw.views as PublishedView[],
+			});
+		} catch {
+			// mid-write or garbage
+		}
+	}
+	return out;
+}
+
+export async function readPublishedView(
+	appDataDir: string,
+	workspace: string,
+	viewId: string,
+): Promise<{ appRunning: boolean; view: PublishedView | null }> {
+	const index = (await readViewIndexes(appDataDir)).find(
+		(i) => i.workspace === path.resolve(workspace),
+	);
+	if (!index) return { appRunning: false, view: null };
+	return {
+		appRunning: true,
+		view: index.views.find((v) => v.id === viewId) ?? null,
+	};
 }
 
 // --- Open docs ---------------------------------------------------------------
@@ -165,6 +268,16 @@ async function scopeTargets(
 		return (await readOpenDocs(appDataDir)).map((p) =>
 			targetFor(resolveDocStore(p, appDataDir)),
 		);
+	if (scope.kind === "view") {
+		const { view } = await readPublishedView(
+			appDataDir,
+			scope.workspace,
+			scope.viewId,
+		);
+		return (view?.paths ?? []).map((p) =>
+			targetFor(resolveDocStore(p, appDataDir)),
+		);
+	}
 	// A subfolder of a workspace reads the enclosing workspace's streams
 	// (filtered to its docs by `inScope`), never a store of its own.
 	const storeRoot = workspaceStoreRoot(scope.root);
@@ -195,8 +308,15 @@ export function workspaceStoreRoot(root: string): string {
 }
 
 /** Workspace scope may be a subfolder of its store: only its own docs count. */
-function inScope(scope: WatchScope, absoluteDocPath: string): boolean {
-	return scope.kind !== "workspace" || isInside(scope.root, absoluteDocPath);
+function inScope(
+	scope: WatchScope,
+	event: HookEvent,
+	absoluteDocPath: string,
+): boolean {
+	if (event.type === "doc.changed" && !scopeWantsEdits(scope)) return false;
+	if (scope.kind === "workspace" || scope.kind === "folder")
+		return isInside(scope.root, absoluteDocPath);
+	return true;
 }
 
 export interface ScopeWatchOptions {
@@ -235,7 +355,10 @@ export async function watchScope(options: ScopeWatchOptions): Promise<void> {
 			if (tailers.has(target.file)) continue;
 			const tailer = new EventFileTailer(target.file, target.rotated);
 			await tailer.start(
-				first ? options.fromStart === true : options.scope.kind === "workspace",
+				first
+					? options.fromStart === true
+					: options.scope.kind === "workspace" ||
+							options.scope.kind === "folder",
 			);
 			tailers.set(target.file, { tailer, workspaceRoot: target.workspaceRoot });
 		}
@@ -245,7 +368,7 @@ export async function watchScope(options: ScopeWatchOptions): Promise<void> {
 			for (const event of await tailer.poll()) {
 				if (skip.has(event.origin)) continue;
 				const docPath = eventDocPath(workspaceRoot, event.doc);
-				if (!inScope(options.scope, docPath)) continue;
+				if (!inScope(options.scope, event, docPath)) continue;
 				options.onEvent(event, docPath);
 			}
 		}
@@ -293,12 +416,16 @@ export async function readScopeEvents(
 		const tailer = new EventFileTailer(target.file, target.rotated);
 		const position = previous?.[target.file];
 		if (position) tailer.setPosition(position);
-		else await tailer.start(previous !== null && scope.kind === "workspace");
+		else
+			await tailer.start(
+				previous !== null &&
+					(scope.kind === "workspace" || scope.kind === "folder"),
+			);
 		if (previous) {
 			for (const event of await tailer.poll()) {
 				if (skip.has(event.origin)) continue;
 				const docPath = eventDocPath(target.workspaceRoot, event.doc);
-				if (!inScope(scope, docPath)) continue;
+				if (!inScope(scope, event, docPath)) continue;
 				events.push({ event, path: docPath });
 			}
 		}

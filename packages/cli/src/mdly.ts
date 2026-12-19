@@ -17,6 +17,15 @@
  *     ssh host, ...) that the "send edits" webhook passes on; HERDR_PANE_ID,
  *     HERDR_TAB_ID and HERDR_WORKSPACE_ID are captured from the env too.
  *
+ *   mdly watch --folder <path> | --view <name|id> [--in <workspace>]
+ *     Scope watches: every doc below a folder (recursive), or the docs a saved
+ *     view's filter matches right now (the app publishes view membership, so
+ *     --view needs mdly running with that workspace open). Also reports EDITS
+ *     made by people (in-app saves, teammates via cloud sync; never agent
+ *     writes). Output is batched: at most one `scope.batch` JSON line per ~5 s
+ *     listing the docs and counts. A deleted/renamed view or folder ends the
+ *     watch with a `scope.ended` line.
+ *
  *   mdly mcp [--app-data <dir>]
  *     A stdio MCP server that relays to the app's loopback MCP endpoint.
  *     `claude mcp add mdly -- ssh <host> /Applications/mdly.app/Contents/Resources/cli/mdly mcp`
@@ -29,13 +38,22 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import {
+	type ActivityKind,
+	addActivity,
+	createBatchState,
 	defaultMachineLabel,
 	ensureWorkspace,
+	formatScopeBatch,
 	HEARTBEAT_MS,
 	heartbeatSubscriber,
+	readPublishedView,
 	readSeen,
+	readViewIndexes,
 	registerSubscriber,
 	resolveDocStore,
+	resolveViewRef,
+	SCOPE_BATCH_WINDOW_MS,
+	takeDueBatches,
 	unregisterSubscriber,
 	type WatchScope,
 	watchScope,
@@ -44,7 +62,7 @@ import {
 
 export const MDLY_USAGE = [
 	"Usage:",
-	"  mdly watch <doc.md> | --open | --workspace <folder>",
+	"  mdly watch <doc.md> | --open | --workspace <folder> | --folder <folder> | --view <name|id> [--in <workspace>]",
 	"             [--name <who>] [--machine <where>] [--meta key=value]...",
 	"             [--from-start] [--app-data <dir>]",
 	"  mdly mcp [--app-data <dir>]",
@@ -59,6 +77,9 @@ const VALUE_FLAGS = new Set([
 	"--name",
 	"--machine",
 	"--workspace",
+	"--folder",
+	"--view",
+	"--in",
 	"--app-data",
 	"--meta",
 ]);
@@ -97,13 +118,28 @@ function expandHome(p: string): string {
 	return path.resolve(p.replace(/^~(?=\/|$)/, os.homedir()));
 }
 
+/** `--view` before it is resolved against what the app published. */
+export type ViewRefScope = { kind: "view-ref"; ref: string; in?: string };
+
 /** The one scope a `watch` asks for, or an error message. */
-export function parseWatchScope(args: string[]): WatchScope | string {
+export function parseWatchScope(
+	args: string[],
+): WatchScope | ViewRefScope | string {
 	const positional = args.filter(
 		(a, i) => !a.startsWith("--") && !VALUE_FLAGS.has(args[i - 1] ?? ""),
 	);
 	const workspace = flag(args, "--workspace");
-	const scopes: WatchScope[] = [];
+	const folder = flag(args, "--folder");
+	const view = flag(args, "--view");
+	const inWorkspace = flag(args, "--in");
+	const scopes: (WatchScope | ViewRefScope)[] = [];
+	if (folder) scopes.push({ kind: "folder", root: expandHome(folder) });
+	if (view)
+		scopes.push({
+			kind: "view-ref",
+			ref: view,
+			...(inWorkspace ? { in: expandHome(inWorkspace) } : {}),
+		});
 	if (positional[0])
 		scopes.push({ kind: "file", path: expandHome(positional[0]) });
 	if (workspace)
@@ -111,20 +147,78 @@ export function parseWatchScope(args: string[]): WatchScope | string {
 	if (args.includes("--open")) scopes.push({ kind: "open" });
 	if (scopes.length === 1 && positional.length <= 1) return scopes[0];
 	return scopes.length === 0
-		? "Pick a scope: a doc path, --open, or --workspace <folder>."
-		: "Pick ONE scope: a doc path, --open, or --workspace <folder>.";
+		? "Pick a scope: a doc path, --open, --workspace, --folder or --view."
+		: "Pick ONE scope: a doc path, --open, --workspace, --folder or --view.";
+}
+
+/** Resolves `--view <name|id>` against the views the running app published. */
+export async function resolveCliScope(
+	scope: WatchScope | ViewRefScope,
+	appDataDir: string,
+): Promise<WatchScope | string> {
+	if (scope.kind !== "view-ref") return scope;
+	const index = (await readViewIndexes(appDataDir)).flatMap((i) =>
+		i.views.map((v) => ({ workspace: i.workspace, id: v.id, name: v.name })),
+	);
+	if (index.length === 0)
+		return "No saved views published: is mdly running with the workspace open?";
+	const found = resolveViewRef(index, scope.ref, scope.in);
+	if (typeof found === "string") return found;
+	return {
+		kind: "view",
+		workspace: found.workspace,
+		viewId: found.id,
+		name: found.name,
+	};
+}
+
+const ACTIVITY: Record<string, ActivityKind> = {
+	"doc.changed": "edit",
+	"comment.added": "comment",
+	"comment.replied": "reply",
+	"doc.edited": "sent",
+};
+
+/** One `scope.batch` JSON line for the events of one window. */
+export function scopeBatchLine(
+	label: string,
+	events: readonly { type: string; path: string; id: string }[],
+): string {
+	let state = createBatchState();
+	for (const e of events)
+		state = addActivity(state, "cli", label, {
+			path: e.path,
+			kind: ACTIVITY[e.type] ?? "sent",
+			at: 0,
+		});
+	const [batch] = takeDueBatches(state, Number.POSITIVE_INFINITY, 0).due;
+	return JSON.stringify({
+		type: "scope.batch",
+		scope: label,
+		docs: batch?.docs ?? [],
+		eventIds: events.map((e) => e.id),
+		message: batch ? formatScopeBatch(batch) : "",
+	});
 }
 
 function describeScope(scope: WatchScope): string {
 	if (scope.kind === "file") return scope.path;
+	if (scope.kind === "folder") return `folder ${scope.root}`;
+	if (scope.kind === "view") return `view "${scope.name}"`;
 	if (scope.kind === "workspace") return `every doc in ${scope.root}`;
 	return "the docs open in mdly";
 }
 
 async function runWatch(args: string[]): Promise<number> {
-	const scope = parseWatchScope(args);
+	const parsed = parseWatchScope(args);
+	if (typeof parsed === "string") {
+		console.error(`${parsed}\n${MDLY_USAGE.join("\n")}`);
+		return 2;
+	}
+	const appDataDir = flag(args, "--app-data") ?? defaultAppDataDir();
+	const scope = await resolveCliScope(parsed, appDataDir);
 	if (typeof scope === "string") {
-		console.error(`${scope}\n${MDLY_USAGE.join("\n")}`);
+		console.error(scope);
 		return 2;
 	}
 	const meta = parseWatchMeta(args);
@@ -132,8 +226,8 @@ async function runWatch(args: string[]): Promise<number> {
 		console.error(`${meta}\n${MDLY_USAGE.join("\n")}`);
 		return 2;
 	}
-	const appDataDir = flag(args, "--app-data") ?? defaultAppDataDir();
-	if (scope.kind === "workspace") await ensureWorkspace(scope.root);
+	if (scope.kind === "workspace" || scope.kind === "folder")
+		await ensureWorkspace(scope.root);
 	if (scope.kind === "file") {
 		// The agent is assumed to have read the doc as it is now; "send edits" diffs against this.
 		const store = resolveDocStore(scope.path, appDataDir);
@@ -166,6 +260,26 @@ async function runWatch(args: string[]): Promise<number> {
 		if (initialParent !== 1 && process.ppid === 1) stop();
 		void heartbeatSubscriber(appDataDir, sub).catch(() => undefined);
 	}, HEARTBEAT_MS);
+	// Folder/view: batch to one line per window; watch for the scope ending.
+	const batched = scope.kind === "folder" || scope.kind === "view";
+	let pending: { type: string; path: string; id: string }[] = [];
+	const flush = () => {
+		if (pending.length === 0) return;
+		process.stdout.write(`${scopeBatchLine(describeScope(scope), pending)}\n`);
+		pending = [];
+	};
+	const flusher = batched ? setInterval(flush, SCOPE_BATCH_WINDOW_MS) : null;
+	const end = (message: string) => {
+		process.stdout.write(
+			`${JSON.stringify({ type: "scope.ended", message })}\n`,
+		);
+		stop();
+	};
+	const endCheck = batched
+		? setInterval(() => {
+				void scopeEnded(scope, appDataDir).then((m) => m && end(m));
+			}, HEARTBEAT_MS)
+		: null;
 	try {
 		await watchScope({
 			appDataDir,
@@ -176,16 +290,48 @@ async function runWatch(args: string[]): Promise<number> {
 				console.error(
 					`watching ${describeScope(scope)} (subscriber ${sub.id}); events follow as JSON lines`,
 				),
-			onEvent: (event, absolutePath) =>
-				process.stdout.write(
-					`${JSON.stringify({ ...event, path: absolutePath })}\n`,
-				),
+			onEvent: (event, absolutePath) => {
+				if (batched)
+					pending.push({ type: event.type, path: absolutePath, id: event.id });
+				else
+					process.stdout.write(
+						`${JSON.stringify({ ...event, path: absolutePath })}\n`,
+					);
+			},
 		});
 	} finally {
+		flush();
+		if (flusher) clearInterval(flusher);
+		if (endCheck) clearInterval(endCheck);
 		clearInterval(heartbeat);
 		await unregisterSubscriber(appDataDir, sub);
 	}
 	return 0;
+}
+
+/** Why a folder/view watch must end now, or null (app not running = keep waiting). */
+async function scopeEnded(
+	scope: WatchScope,
+	appDataDir: string,
+): Promise<string | null> {
+	if (scope.kind === "folder") {
+		const exists = await fs
+			.stat(scope.root)
+			.then((s) => s.isDirectory())
+			.catch(() => false);
+		return exists ? null : `folder ${scope.root} was renamed or deleted`;
+	}
+	if (scope.kind !== "view") return null;
+	const { appRunning, view } = await readPublishedView(
+		appDataDir,
+		scope.workspace,
+		scope.viewId,
+	);
+	if (!appRunning) return null;
+	if (!view) return `view "${scope.name}" was deleted`;
+	if (view.name !== scope.name)
+		return `view "${scope.name}" was renamed to "${view.name}"`;
+	return null;
 }
 
 export interface McpEndpoint {

@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import hubbleRuntime from "@hubble.md/runtime/global.js?raw";
 import htmlAppTheme from "@hubble.md/runtime/html-app-theme.css?raw";
+import { listLiveSubscribers } from "@mdly/agent-hook";
 import { addMyAliases, getMe } from "@mdly/cloudflare-client";
 import {
 	createMacKeychainCredentialStore,
@@ -172,6 +173,11 @@ import {
 	notifyPropertyChanges,
 	readFieldSettingsFile,
 } from "./propertyChangeWiring";
+import {
+	createScopeWatchService,
+	type DeliverResult,
+	type ScopeWatchService,
+} from "./scopeWatchWiring";
 import { createTabHost } from "./tabHost";
 import { detectLanguage } from "./textLanguage";
 import { readPackageMetadata, resolveUpdateGate } from "./updateGate";
@@ -1217,6 +1223,7 @@ function agentToolContext(): AgentToolContext {
 			broadcastToRenderers("desktop:agent-hook-changed", absoluteFilePath),
 		appDataDir: app.getPath("userData"),
 		tabs: agentTabsBridge,
+		scopeWatches: scopeWatches(),
 	};
 }
 
@@ -1238,6 +1245,79 @@ function hookTarget(resolved: string) {
 }
 
 /**
+ * Types one line into an agent's herdr pane: local herdr, or `ssh <host>
+ * herdr` (BatchMode, argv only, each remote arg single-quoted) when the pane
+ * is on another machine. "gone" when the pane no longer exists.
+ */
+function typeIntoPane(
+	agent: { herdrPaneId: string; sshHost?: string },
+	line: string,
+): Promise<DeliverResult> {
+	const shq = (v: string) => `'${v.replace(/'/g, `'\\''`)}'`;
+	const run = (args: string[]) =>
+		new Promise<{ code: number | null }>((resolve) => {
+			const done = (error: (Error & { code?: unknown }) | null) =>
+				resolve({
+					code: error ? (typeof error.code === "number" ? error.code : -1) : 0,
+				});
+			if (agent.sshHost)
+				execFile(
+					"ssh",
+					[
+						"-o",
+						"BatchMode=yes",
+						"-o",
+						"ConnectTimeout=8",
+						agent.sshHost,
+						['"$HOME"/.local/bin/herdr', ...args.map(shq)].join(" "),
+					],
+					{ timeout: 15_000 },
+					done,
+				);
+			else
+				execFile(
+					path.join(os.homedir(), ".local", "bin", "herdr"),
+					args,
+					{ timeout: 5_000 },
+					done,
+				);
+		});
+	return (async () => {
+		const probe = await run(["pane", "get", agent.herdrPaneId]);
+		// ssh exits 255 on a network failure: keep the watch, try next time.
+		if (probe.code === 255 || probe.code === -1) return "failed";
+		if (probe.code !== 0) return "gone";
+		const sent = await run(["pane", "run", agent.herdrPaneId, line]);
+		return sent.code === 0 ? "ok" : "failed";
+	})();
+}
+
+let scopeWatchService: ScopeWatchService | null = null;
+/** Folder/view watches; created on first use, ticks every second. */
+function scopeWatches(): ScopeWatchService {
+	if (scopeWatchService) return scopeWatchService;
+	const service = createScopeWatchService({
+		appDataDir: app.getPath("userData"),
+		workspaces: () => grantedRoots,
+		deliver: typeIntoPane,
+		emitDocChanged: async (absolutePath, actor) => {
+			await emitHookEvent(hookTarget(absolutePath), "doc.changed", "user", {
+				by: actor?.kind ?? "human",
+				...(actor ? { actorId: actor.id } : {}),
+			});
+		},
+		changed: () => broadcastToRenderers("desktop:agent-scope-changed", null),
+	});
+	scopeWatchService = service;
+	setInterval(() => {
+		void service
+			.tick()
+			.catch((error) => console.error("[agent-hook] scope tick", error));
+	}, 1_000).unref();
+	return service;
+}
+
+/**
  * A human write changed a note: notify the agent of changes to notify-flagged
  * properties. Runs after the write, never blocks or fails it. Callers: the
  * renderer's write handlers (save / board move) and cloud sync pulling a note
@@ -1250,6 +1330,13 @@ function notifyHumanPropertyChanges(
 	after: string,
 	person?: { id: string; name: string },
 ) {
+	if (before !== after)
+		void scopeWatches()
+			.onActivity(resolved, "edit", {
+				kind: "human",
+				id: person?.id ?? "me",
+			})
+			.catch((error) => console.error("[agent-hook] scope edit", error));
 	void notifyPropertyChanges({
 		before,
 		after,
@@ -2725,6 +2812,9 @@ function registerIpc() {
 				quote: typeof anchor?.quote === "string" ? anchor.quote : undefined,
 				text: String(text),
 			}).catch((error) => console.error("[agent-hook] comment.added", error));
+			void scopeWatches()
+				.onActivity(resolved, "comment", { kind: "human", id: "me" })
+				.catch(() => undefined);
 		},
 	);
 
@@ -2744,6 +2834,9 @@ function registerIpc() {
 				threadId: String(threadId),
 				text: String(text),
 			}).catch((error) => console.error("[agent-hook] comment.replied", error));
+			void scopeWatches()
+				.onActivity(resolved, "reply", { kind: "human", id: "me" })
+				.catch(() => undefined);
 		},
 	);
 
@@ -2753,11 +2846,23 @@ function registerIpc() {
 		"desktop:agent-hook-send-edits",
 		async (_event, { path: filePath, markdown }) => {
 			const resolved = assertGranted(filePath);
-			return sendEditsToAgent(hookTarget(resolved), String(markdown), {
-				appDataDir: app.getPath("userData"),
-				openDocs: openDocsTracker().list(),
-				paneExists: herdrPaneExists,
-			});
+			const result = await sendEditsToAgent(
+				hookTarget(resolved),
+				String(markdown),
+				{
+					appDataDir: app.getPath("userData"),
+					openDocs: openDocsTracker().list(),
+					paneExists: herdrPaneExists,
+				},
+			);
+			// No file-level listener: a folder/view watcher covering the doc gets it.
+			if (
+				result.status === "sent" &&
+				result.listener === "none" &&
+				(await scopeWatches().routeSend(resolved))
+			)
+				return { ...result, listener: "pane" as const };
+			return result;
 		},
 	);
 	ipcMain.handle(
@@ -2897,6 +3002,81 @@ function registerIpc() {
 				: openDocsTracker().close(ownerId, resolved));
 		},
 	);
+	// Scope watches (folder / saved view): the renderer publishes view
+	// membership and shows "Watching agents" with a remove action.
+	ipcMain.handle(
+		"desktop:agent-scope-list",
+		async (_event, { workspacePath }) => {
+			const root = assertGranted(workspacePath);
+			const watches = (await scopeWatches().list()).filter(
+				(w) => w.workspaceRoot === root,
+			);
+			const cli = (await listLiveSubscribers(app.getPath("userData"))).filter(
+				(s) =>
+					(s.scope.kind === "view" && s.scope.workspace === root) ||
+					(s.scope.kind === "folder" &&
+						(s.scope.root === root || s.scope.root.startsWith(`${root}/`))),
+			);
+			return [
+				...watches.map((w) => ({
+					id: w.id,
+					name: w.agent.name,
+					machine: w.agent.machine ?? "MCP",
+					via: "mcp" as const,
+					target:
+						w.target.kind === "folder"
+							? { kind: "folder" as const, path: w.target.path }
+							: { kind: "view" as const, viewId: w.target.viewId },
+				})),
+				...cli.map((s) => ({
+					id: s.id,
+					name: s.name,
+					machine: s.machine,
+					via: "cli" as const,
+					target:
+						s.scope.kind === "folder"
+							? { kind: "folder" as const, path: s.scope.root }
+							: {
+									kind: "view" as const,
+									viewId: s.scope.kind === "view" ? s.scope.viewId : "",
+								},
+				})),
+			];
+		},
+	);
+	ipcMain.handle(
+		"desktop:agent-scope-remove",
+		async (_event, { workspacePath, id }) =>
+			scopeWatches().remove(assertGranted(workspacePath), String(id)),
+	);
+	ipcMain.handle(
+		"desktop:agent-scope-watched-views",
+		async (_event, { workspacePath }) =>
+			scopeWatches().watchedViewIds(assertGranted(workspacePath)),
+	);
+	ipcMain.handle(
+		"desktop:agent-scope-set-views",
+		async (_event, { workspacePath, views }) => {
+			const root = assertGranted(workspacePath);
+			const clean = (Array.isArray(views) ? views : [])
+				.filter(
+					(v): v is { id: string; name: string; paths?: unknown } =>
+						typeof v?.id === "string" && typeof v?.name === "string",
+				)
+				.map((v) => ({
+					id: v.id,
+					name: v.name,
+					...(Array.isArray(v.paths)
+						? {
+								paths: v.paths.filter(
+									(p): p is string => typeof p === "string",
+								),
+							}
+						: {}),
+				}));
+			await scopeWatches().setViews(root, clean);
+		},
+	);
 	ipcMain.handle(
 		"desktop:agent-hook-state",
 		async (_event, { path: filePath }) => {
@@ -2907,6 +3087,11 @@ function registerIpc() {
 				agentForDoc(target, app.getPath("userData"), openDocsTracker().list()),
 				pendingComments(target).catch(() => []),
 			]);
+			const scopeAgent = agent
+				? null
+				: await scopeWatches()
+						.agentFor(resolved)
+						.catch(() => null);
 			return {
 				proposals,
 				watchers: watchers.map(({ id, name, machine }) => ({
@@ -2922,7 +3107,15 @@ function registerIpc() {
 							heartbeatAt: agent.subscriber.heartbeatAt,
 							live: agent.live,
 						}
-					: null,
+					: scopeAgent
+						? {
+								id: scopeAgent.id,
+								name: scopeAgent.agent.name,
+								machine: scopeAgent.agent.machine ?? "MCP",
+								heartbeatAt: scopeAgent.createdAt,
+								live: true,
+							}
+						: null,
 				pendingComments: unsent.length,
 			};
 		},

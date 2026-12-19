@@ -221,6 +221,17 @@ const desktopApi = {
 		ipcRenderer.invoke("desktop:agent-hook-doc-open", { path, open }),
 	agentHookState: (path) =>
 		ipcRenderer.invoke("desktop:agent-hook-state", { path }),
+	agentScopeList: (workspacePath) =>
+		ipcRenderer.invoke("desktop:agent-scope-list", { workspacePath }),
+	agentScopeRemove: (workspacePath, id) =>
+		ipcRenderer.invoke("desktop:agent-scope-remove", { workspacePath, id }),
+	agentScopeWatchedViews: (workspacePath) =>
+		ipcRenderer.invoke("desktop:agent-scope-watched-views", { workspacePath }),
+	agentScopeSetViews: (workspacePath, views) =>
+		ipcRenderer.invoke("desktop:agent-scope-set-views", {
+			workspacePath,
+			views,
+		}),
 	deleteCommentThread: (path, threadId) =>
 		ipcRenderer.invoke("desktop:comment-delete-thread", { path, threadId }),
 	listAgentTools: () => ipcRenderer.invoke("desktop:agent-list-tools"),
@@ -383,6 +394,8 @@ const desktopApi = {
 		subscribe("desktop:comments-changed", (path: string) => callback(path)),
 	onAgentHookChanged: (callback) =>
 		subscribe("desktop:agent-hook-changed", (path: string) => callback(path)),
+	onAgentScopeChanged: (callback) =>
+		subscribe("desktop:agent-scope-changed", () => callback()),
 	onWorkspaceViewsChanged: (callback) =>
 		subscribe("desktop:workspace-views-changed", (workspacePath: string) =>
 			callback(workspacePath),

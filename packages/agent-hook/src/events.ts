@@ -16,6 +16,7 @@ export type HookOrigin = "user" | "agent" | "app";
 export type HookEventType =
 	| "comment.added"
 	| "comment.replied"
+	| "doc.changed"
 	| "doc.edited"
 	| "edit.proposed"
 	| "property.changed"
@@ -27,6 +28,7 @@ export type HookEventType =
 export const HOOK_EVENT_TYPES: readonly HookEventType[] = [
 	"comment.added",
 	"comment.replied",
+	"doc.changed",
 	"doc.edited",
 	"edit.proposed",
 	"property.changed",

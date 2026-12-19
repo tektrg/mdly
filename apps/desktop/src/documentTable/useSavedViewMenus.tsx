@@ -1,5 +1,9 @@
-import { useState } from "react";
+import { useStoreValue } from "@simplestack/store/react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { desktopApi } from "../desktopApi";
+import type { AgentScopeWatcher } from "../desktopApi/types";
+import { workspacePathStore } from "../store/state";
 import {
 	deleteSavedView,
 	renameSavedView,
@@ -11,6 +15,20 @@ import type { NavSwitcherEntry } from "./navSwitcherEntries";
 import { SavedViewContextMenu } from "./SavedViewControls";
 import { SavedViewIconPicker } from "./SavedViewIconPicker";
 import { stepTarget } from "./viewReorderDrag";
+
+/** Menu rows: this view's watchers, then folder watchers of the workspace. */
+function watcherRows(all: readonly AgentScopeWatcher[], viewId: string) {
+	return all
+		.filter((w) => w.target.kind === "folder" || w.target.viewId === viewId)
+		.map((w) => ({
+			id: w.id,
+			label:
+				w.target.kind === "folder"
+					? `${w.name} · folder ${w.target.path.split("/").pop()}`
+					: `${w.name} · ${w.machine}`,
+			stoppable: w.via === "mcp",
+		}));
+}
 
 /**
  * Saved views R2, shared by every view switcher (the list header and the left
@@ -25,6 +43,20 @@ export function useSavedViewMenus(entries: readonly NavSwitcherEntry[]) {
 		null,
 	);
 	const [renamingId, setRenamingId] = useState<string | null>(null);
+	const workspacePath = useStoreValue(workspacePathStore) ?? null;
+	const [watchers, setWatchers] = useState<AgentScopeWatcher[]>([]);
+	const menuOpen = menu !== null;
+	useEffect(() => {
+		if (!menuOpen || !workspacePath || !desktopApi?.agentScopeList) return;
+		let alive = true;
+		void desktopApi
+			.agentScopeList(workspacePath)
+			.then((list) => alive && setWatchers(list))
+			.catch(() => undefined);
+		return () => {
+			alive = false;
+		};
+	}, [menuOpen, workspacePath]);
 	const [iconPicker, setIconPicker] = useState<{
 		id: string;
 		anchor: HTMLElement;
@@ -80,6 +112,15 @@ export function useSavedViewMenus(entries: readonly NavSwitcherEntry[]) {
 				onClose={() => setMenu(null)}
 				onMoveUp={moveAction(-1)}
 				onMoveDown={moveAction(1)}
+				watchers={menu ? watcherRows(watchers, menu.id) : []}
+				onStopWatcher={(id) => {
+					if (!workspacePath) return;
+					setWatchers((list) => list.filter((w) => w.id !== id));
+					void desktopApi
+						.agentScopeRemove(workspacePath, id)
+						.then(() => toast("Agent stopped watching"))
+						.catch(() => undefined);
+				}}
 				onRename={() => {
 					const id = menu?.id;
 					setMenu(null);

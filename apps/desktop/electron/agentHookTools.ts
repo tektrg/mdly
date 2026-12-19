@@ -3,13 +3,17 @@
  * records a suggestion the human reviews inline (accept/reject). Replying to
  * and resolving comments reuse the existing `reply`/`resolve` tools.
  */
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import {
+	describeScopeTarget,
 	PRESENCE_MS,
 	readScopeEvents,
+	readViewIndexes,
 	resolveDocStore,
+	resolveViewRef,
+	type ScopeWatch,
 	upsertSubscriber,
 	type WatchScope,
 } from "@mdly/agent-hook";
@@ -247,6 +251,137 @@ export const WATCH_EVENTS_TOOL: AgentTool = {
 					? "No new events."
 					: lines.map((line) => JSON.stringify(line)).join("\n"),
 				{ events: lines, cursor },
+			);
+		} catch (error) {
+			return errorResult(
+				error instanceof Error ? error.message : String(error),
+			);
+		}
+	},
+};
+
+function containingRoot(ctx: AgentToolContext, absolute: string): string {
+	const root = [...ctx.grantedRoots]
+		.map((r) => path.resolve(r))
+		.filter((r) => absolute === r || absolute.startsWith(`${r}${path.sep}`))
+		.sort((a, b) => b.length - a.length)[0];
+	if (!root) throw new Error(`Not inside an open workspace: ${absolute}`);
+	return root;
+}
+
+export const WATCH_SCOPE_TOOL: AgentTool = {
+	name: "watch_scope",
+	description:
+		'Watch a whole folder (recursive) or a saved view for edits and comments, and get woken in your herdr pane. `action`: "watch" (default), "unwatch" (`id`), or "list". `scope`: "folder" (`target` = folder path, relative to a workspace or absolute) or "view" (`target` = saved view name or id; the docs its filter matches right now, re-evaluated as docs change). mdly types at most one line per ~5 s into your pane naming the docs changed and counts; read edits from the files and comments with list_threads / read_thread. Your own writes never wake you. Needs a herdr pane: found from your MCP connection on this Mac, or pass meta {"herdrPaneId":"w2:p1","sshHost":"<host>"} when you run elsewhere. Watches survive an app restart; a renamed/deleted folder or view ends the watch with a message, a closed pane drops it. Without herdr, use `mdly watch --folder/--view` instead.',
+	inputSchema: {
+		type: "object",
+		properties: {
+			action: { type: "string", enum: ["watch", "unwatch", "list"] },
+			scope: { type: "string", enum: ["folder", "view"] },
+			target: {
+				type: "string",
+				description: "folder: its path; view: the saved view's name or id.",
+			},
+			workspace: {
+				type: "string",
+				description:
+					"Absolute workspace path, to pick a view when two workspaces have one with that name.",
+			},
+			id: { type: "string", description: "unwatch: the watch id." },
+			name: {
+				type: "string",
+				description: 'Who is watching (default "Agent").',
+			},
+			meta: {
+				type: "object",
+				additionalProperties: { type: "string" },
+				description:
+					"herdrPaneId (and sshHost when your pane is on another machine).",
+			},
+		},
+		additionalProperties: false,
+	},
+	annotations: { readOnlyHint: false },
+	async execute(input, ctx) {
+		try {
+			const service = ctx.scopeWatches;
+			if (!service) throw new Error("Scope watches are unavailable.");
+			const action = str(input, "action", false) ?? "watch";
+			if (action === "list") {
+				const all = await service.list();
+				return textResult(
+					all.length === 0
+						? "No folder or view watches."
+						: all
+								.map(
+									(w) =>
+										`${w.id}: ${w.agent.name} (pane ${w.agent.herdrPaneId}) watches ${describeScopeTarget(w.target)}`,
+								)
+								.join("\n"),
+					{ watches: all },
+				);
+			}
+			if (action === "unwatch") {
+				const id = str(input, "id", true) ?? "";
+				const watch = (await service.list()).find((w) => w.id === id);
+				if (!watch) throw new Error(`No watch "${id}".`);
+				await service.remove(watch.workspaceRoot, id);
+				return textResult(`Stopped watch ${id}.`);
+			}
+			const kind = str(input, "scope", true);
+			const targetRef = str(input, "target", true) ?? "";
+			const { meta } = await metaWithPane(input, ctx);
+			const pane = meta?.herdrPaneId;
+			if (!pane)
+				throw new Error(
+					'No herdr pane found for you. Pass meta {"herdrPaneId": "..."} (from $HERDR_PANE_ID), or use `mdly watch --folder/--view`.',
+				);
+			let workspaceRoot: string;
+			let target: ScopeWatch["target"];
+			if (kind === "folder") {
+				const { absolutePath } = await resolveAgentPath(targetRef, ctx);
+				workspaceRoot = containingRoot(ctx, absolutePath);
+				target = { kind: "folder", path: absolutePath };
+			} else if (kind === "view") {
+				if (!ctx.appDataDir) throw new Error("The agent hook is unavailable.");
+				const granted = new Set(
+					[...ctx.grantedRoots].map((r) => path.resolve(r)),
+				);
+				const index = (await readViewIndexes(ctx.appDataDir))
+					.filter((i) => granted.has(i.workspace))
+					.flatMap((i) =>
+						i.views.map((v) => ({
+							workspace: i.workspace,
+							id: v.id,
+							name: v.name,
+						})),
+					);
+				const found = resolveViewRef(
+					index,
+					targetRef,
+					str(input, "workspace", false),
+				);
+				if (typeof found === "string") throw new Error(found);
+				workspaceRoot = found.workspace;
+				target = { kind: "view", viewId: found.id, viewName: found.name };
+			} else throw new Error('"scope" must be "folder" or "view".');
+			const watch: ScopeWatch = {
+				id: randomUUID().slice(0, 8),
+				workspaceRoot,
+				target,
+				agent: {
+					name: str(input, "name", false) ?? "Agent",
+					herdrPaneId: pane,
+					...(meta?.sshHost ? { sshHost: meta.sshHost } : {}),
+					machine: meta?.sshHost ?? "MCP",
+					actorId: ctx.actorId,
+				},
+				createdAt: new Date().toISOString(),
+			};
+			await service.add(watch);
+			return textResult(
+				`Watching ${describeScopeTarget(target)} (watch ${watch.id}). mdly will type a line into pane ${pane} when docs in scope get edits or comments from others (batched, at most one per ~5 s).`,
+				{ watch },
 			);
 		} catch (error) {
 			return errorResult(

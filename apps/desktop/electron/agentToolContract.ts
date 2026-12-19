@@ -87,6 +87,8 @@ export interface AgentToolContext {
 	tabs?: AgentTabsBridge;
 	/** The calling agent's herdr pane id (from its MCP connection), or null outside herdr. */
 	callerPane?: () => Promise<string | null>;
+	/** Folder/view watches (scopeWatchWiring); absent in tests/older hosts. */
+	scopeWatches?: import("./scopeWatchWiring").ScopeWatchService;
 }
 
 /** A descriptor plus its implementation. */

@@ -98,9 +98,18 @@ export function SavedViewContextMenu({
 	onDelete,
 	onMoveUp,
 	onMoveDown,
+	watchers = [],
+	onStopWatcher,
 }: {
 	anchor: HTMLElement | null;
 	name: string;
+	/** Agents watching this view (and the workspace's folders), with how to stop them. */
+	watchers?: readonly {
+		id: string;
+		label: string;
+		stoppable: boolean;
+	}[];
+	onStopWatcher?: (id: string) => void;
 	onClose: () => void;
 	onRename: () => void;
 	onChangeIcon?: () => void;
@@ -168,6 +177,34 @@ export function SavedViewContextMenu({
 						>
 							Delete view
 						</Menu.Item>
+						{watchers.length > 0 ? (
+							<Menu.Group aria-label="Watching agents">
+								<Menu.GroupLabel className="px-2 pt-2 pb-1 text-muted-foreground">
+									Watching agents
+								</Menu.GroupLabel>
+								{watchers.map((w) =>
+									w.stoppable ? (
+										<Menu.Item
+											key={w.id}
+											title="Stop this watch"
+											className="flex h-7 cursor-pointer items-center justify-between gap-2 rounded-mdly-control px-2 outline-hidden data-highlighted:bg-accent"
+											onClick={() => onStopWatcher?.(w.id)}
+										>
+											<span className="truncate">{w.label}</span>
+											<span className="text-muted-foreground">Remove</span>
+										</Menu.Item>
+									) : (
+										<div
+											key={w.id}
+											title="Started with mdly watch: stop it in its terminal"
+											className="flex h-7 items-center px-2 text-muted-foreground"
+										>
+											<span className="truncate">{w.label}</span>
+										</div>
+									),
+								)}
+							</Menu.Group>
+						) : null}
 					</Menu.Popup>
 				</Menu.Positioner>
 			</Menu.Portal>

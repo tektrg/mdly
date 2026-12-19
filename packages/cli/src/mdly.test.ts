@@ -16,7 +16,9 @@ import {
 	parseWatchScope,
 	readMcpEndpoint,
 	relayMcpMessage,
+	resolveCliScope,
 	runMdly,
+	scopeBatchLine,
 } from "./mdly.js";
 
 let root: string;
@@ -227,5 +229,48 @@ describe("parseWatchMeta", () => {
 		expect(parseWatchMeta(["--open"], {})).toEqual({});
 		expect(typeof parseWatchMeta(["--meta", "novalue"], {})).toBe("string");
 		expect(typeof parseWatchMeta(["--meta"], {})).toBe("string");
+	});
+});
+
+describe("mdly watch --folder / --view", () => {
+	it("parses --folder and --view (with --in)", () => {
+		expect(parseWatchScope(["--folder", "/ws/notes"])).toEqual({
+			kind: "folder",
+			root: "/ws/notes",
+		});
+		expect(parseWatchScope(["--view", "Review", "--in", "/ws"])).toEqual({
+			kind: "view-ref",
+			ref: "Review",
+			in: "/ws",
+		});
+		expect(typeof parseWatchScope(["--folder", "/a", "--open"])).toBe("string");
+	});
+
+	it("resolves a view by name from what the app published", async () => {
+		const { writeViewIndex } = await import("@mdly/agent-hook");
+		await writeViewIndex(root, "/ws", [{ id: "v1", name: "Review" }]);
+		expect(
+			await resolveCliScope({ kind: "view-ref", ref: "review" }, root),
+		).toEqual({ kind: "view", workspace: "/ws", viewId: "v1", name: "Review" });
+		expect(
+			typeof (await resolveCliScope({ kind: "view-ref", ref: "x" }, root)),
+		).toBe("string");
+	});
+
+	it("a batch prints as one JSON line with docs, counts and how to read", () => {
+		const line = scopeBatchLine("folder /ws/notes", [
+			{ type: "doc.changed", path: "/ws/notes/a.md", id: "e1" },
+			{ type: "doc.changed", path: "/ws/notes/a.md", id: "e2" },
+			{ type: "comment.added", path: "/ws/notes/b.md", id: "e3" },
+		]);
+		const parsed = JSON.parse(line);
+		expect(line).not.toContain("\n");
+		expect(parsed.type).toBe("scope.batch");
+		expect(parsed.docs).toEqual([
+			{ path: "/ws/notes/a.md", edit: 2, comment: 0, reply: 0, sent: 0 },
+			{ path: "/ws/notes/b.md", edit: 0, comment: 1, reply: 0, sent: 0 },
+		]);
+		expect(parsed.eventIds).toEqual(["e1", "e2", "e3"]);
+		expect(parsed.message).toContain("list_threads");
 	});
 });
