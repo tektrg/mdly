@@ -2,10 +2,15 @@ import {
 	DarkTheme,
 	DefaultTheme,
 	ThemeProvider as NavThemeProvider,
+	router,
 } from "expo-router";
+import { ChevronLeft } from "lucide-react-native";
 import { useMemo } from "react";
+import { Pressable } from "react-native";
 import { resolveFont } from "../model/fonts";
+import { hitSlopFor, MIN_TARGET } from "../model/touch";
 import { useLoadedFaces } from "./fontAssets";
+import { Text } from "./Text";
 import { useTheme } from "./theme";
 
 /**
@@ -53,4 +58,29 @@ export function NavigationTheme({ children }: { children: React.ReactNode }) {
 		};
 	}, [theme]);
 	return <NavThemeProvider value={value}>{children}</NavThemeProvider>;
+}
+
+/**
+ * The back chip for the first screen of the workspace stack: the stack has no
+ * history of its own, so "back" leaves it for the Workspaces screen. The
+ * native header wraps it like any bar item.
+ */
+export function BackToWorkspaces() {
+	const theme = useTheme();
+	return (
+		<Pressable
+			accessibilityRole="button"
+			accessibilityLabel="Workspaces"
+			hitSlop={hitSlopFor(MIN_TARGET, MIN_TARGET)}
+			onPress={() =>
+				router.canGoBack() ? router.back() : router.replace("/workspaces")
+			}
+			style={{ flexDirection: "row", alignItems: "center" }}
+		>
+			<ChevronLeft size={20} color={theme.color.text} />
+			<Text type="label" style={{ color: theme.color.text }}>
+				Workspaces
+			</Text>
+		</Pressable>
+	);
 }

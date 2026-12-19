@@ -16,6 +16,7 @@ import { emptyView } from "../../../model/listState";
 import { workspaceTitle } from "../../../model/workspaceTitle";
 import { EmptyState, Screen, SyncBanner } from "../../../ui/components";
 import { IconButton } from "../../../ui/controls";
+import { BackToWorkspaces } from "../../../ui/header";
 import { Text, TextInput } from "../../../ui/Text";
 import { useTheme } from "../../../ui/theme";
 
@@ -65,6 +66,7 @@ export default function Docs() {
 			<Stack.Screen
 				options={{
 					title,
+					headerLeft: () => <BackToWorkspaces />,
 					headerRight: () => (
 						<View
 							style={{

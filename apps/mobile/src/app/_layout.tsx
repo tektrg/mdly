@@ -16,6 +16,8 @@ function Navigator() {
 				<Stack.Screen name="sign-in" options={{ title: "Sign in" }} />
 				<Stack.Screen name="auth" options={{ title: "Signing in" }} />
 				<Stack.Screen name="workspaces" options={{ title: "Workspaces" }} />
+				{/* The workspace stack draws its own header; a second one here showed the raw route name. */}
+				<Stack.Screen name="w/[ws]" options={{ headerShown: false }} />
 			</Stack>
 		</NavigationTheme>
 	);
