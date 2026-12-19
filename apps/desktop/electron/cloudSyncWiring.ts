@@ -60,7 +60,11 @@ import {
 import type { KeychainCredentialStore } from "@mdly/cloudflare-client/keychain";
 import { SHARED_CLOUD_SYNC_ACCOUNT } from "@mdly/cloudflare-client/keychain";
 import { createNodeWebSocketFactory } from "@mdly/cloudflare-client/node-ws";
-import { COMMENT_LOG_PATTERN } from "@mdly/doc-comments";
+import {
+	type AnyCommentEvent,
+	COMMENT_LOG_PATTERN,
+	readCommentEvents,
+} from "@mdly/doc-comments";
 import {
 	contentHash,
 	historyRootFor,
@@ -87,6 +91,7 @@ import {
 	readRawWorkspaceConfigFile,
 	updateCustomizedFilesScope,
 } from "./filesScopeWiring";
+import { newPulledComments } from "./pulledComments";
 
 export { SHARED_CLOUD_SYNC_ACCOUNT };
 export type { KeychainCredentialStore };
@@ -194,6 +199,17 @@ export interface CloudSyncWiringDeps {
 	 * `desktop:comments-changed` channel (no new preload/renderer work).
 	 */
 	notifyCommentsChanged?: (absoluteNotePath: string) => void;
+	/**
+	 * Genuinely new comments/replies a sync run pulled (phone, web,
+	 * teammates), per note — diffed by event id against the local log before
+	 * the pull, and only those newer than this sync session or than the
+	 * local copy (`newPulledComments`). `main.ts` routes them to the agent
+	 * hook (file watchers + scope watchers). Never throws into sync.
+	 */
+	notifyPulledComments?: (
+		absoluteNotePath: string,
+		comments: AnyCommentEvent[],
+	) => void | Promise<void>;
 	/**
 	 * Fired after a sync run pulled a note the server attributed to a
 	 * signed-in person (a teammate on mdly Mobile/web), with the note's
@@ -658,6 +674,8 @@ function createCloudAwareFileSystem(
 }
 
 interface RunningCloudSync {
+	/** When this sync session started: pulled comments older than this (and than the local copy) never notify. */
+	commentsSinceMs: number;
 	watcher: CloudSyncWatcher;
 	subscriber: Subscriber;
 	unsubscribeFiles: () => void;
@@ -890,6 +908,11 @@ async function runOnce(
 					handle,
 					computed,
 				);
+				const commentsBefore = await readPulledCommentIds(
+					workspaceRoot,
+					handle,
+					computed,
+				);
 				const syncResult = await executeSyncPlan(
 					computed,
 					backend,
@@ -903,6 +926,7 @@ async function runOnce(
 				// A comment pulled from another device sits on disk invisible
 				// until the note reopens — tell the open document view now.
 				await notifyPulledCommentLogs(workspaceRoot, handle, computed);
+				await notifyNewPulledComments(workspaceRoot, handle, commentsBefore);
 				await notifyPulledNotes(workspaceRoot, handle, syncResult, beforePull);
 				// Pulled bytes no local revision covers (web-authored) get
 				// their timeline entry here — sidecars already merged above,
@@ -1078,6 +1102,73 @@ async function recordPulledHistoryGaps(
  * break the sync loop — every failure mode here degrades to "reopen to
  * see it", never to a broken sync.
  */
+/** Doc ids of the comment logs this plan pulls or merges. */
+function pulledCommentDocIds(computed: SyncPlan): string[] {
+	const ids = new Set<string>();
+	for (const op of [
+		...(computed.sidecarOps?.toPull ?? []),
+		...(computed.sidecarOps?.merged ?? []),
+	]) {
+		if (!op.path.startsWith(".mdly/comments/")) continue;
+		const docId = docIdFromCommentLogPath(op.path);
+		if (docId) ids.add(docId);
+	}
+	return [...ids];
+}
+
+/** Before execute: the event ids each pulled comment log has locally (null = no local log). */
+async function readPulledCommentIds(
+	workspaceRoot: string,
+	handle: RunningCloudSync,
+	computed: SyncPlan,
+): Promise<Map<string, Set<string> | null>> {
+	const before = new Map<string, Set<string> | null>();
+	if (!handle.deps?.notifyPulledComments) return before;
+	const fsys = createDocHistoryNodeFileSystem();
+	for (const docId of pulledCommentDocIds(computed)) {
+		try {
+			const events = await readCommentEvents(fsys, workspaceRoot, docId);
+			before.set(
+				docId,
+				events.length ? new Set(events.map((e) => e.id)) : null,
+			);
+		} catch {
+			before.set(docId, null);
+		}
+	}
+	return before;
+}
+
+/** After execute: new comments/replies per note go to `deps.notifyPulledComments`. Never throws. */
+async function notifyNewPulledComments(
+	workspaceRoot: string,
+	handle: RunningCloudSync,
+	before: Map<string, Set<string> | null>,
+): Promise<void> {
+	const notify = handle.deps?.notifyPulledComments;
+	if (!notify || before.size === 0) return;
+	try {
+		const fsys = createDocHistoryNodeFileSystem();
+		const byPath = await resolvePathIndex(fsys, historyRootFor(workspaceRoot));
+		const pathByDocId = new Map<string, string>();
+		for (const [relativePath, docId] of byPath)
+			pathByDocId.set(docId, relativePath);
+		for (const [docId, ids] of before) {
+			const relativePath = pathByDocId.get(docId);
+			if (!relativePath) continue;
+			const fresh = newPulledComments(
+				ids,
+				await readCommentEvents(fsys, workspaceRoot, docId),
+				handle.commentsSinceMs,
+			);
+			if (fresh.length === 0) continue;
+			await notify(path.join(workspaceRoot, ...relativePath.split("/")), fresh);
+		}
+	} catch {
+		// A listener or half-written index must never break sync.
+	}
+}
+
 async function notifyPulledCommentLogs(
 	workspaceRoot: string,
 	handle: RunningCloudSync,
@@ -1451,6 +1542,7 @@ export async function startCloudSyncWatcherIfEnabled(
 
 	const token = await deps.keychain.getPassword(SHARED_CLOUD_SYNC_ACCOUNT);
 	const handle: RunningCloudSync = {
+		commentsSinceMs: Date.now(),
 		watcher: null as unknown as CloudSyncWatcher,
 		subscriber: null as unknown as Subscriber,
 		unsubscribeFiles: () => {},

@@ -173,6 +173,7 @@ import {
 	notifyPropertyChanges,
 	readFieldSettingsFile,
 } from "./propertyChangeWiring";
+import { deliverPulledComments } from "./pulledComments";
 import {
 	createScopeWatchService,
 	type DeliverResult,
@@ -383,6 +384,11 @@ function cloudSyncDeps(): CloudSyncWiringDeps {
 			broadcastToRenderers("desktop:comments-changed", absoluteFilePath),
 		// A teammate's review change from the phone/web wakes the agent the
 		// same way an in-app board move does (attributed to that person).
+		notifyPulledComments: (absolutePath, comments) =>
+			deliverPulledComments(hookTarget(absolutePath), comments, {
+				onActivity: (p, kind, actor) =>
+					scopeWatches().onActivity(p, kind, actor),
+			}),
 		notifyPulledNoteChanged: ({ absolutePath, before, after, person }) =>
 			notifyHumanPropertyChanges(absolutePath, before, after, person),
 	};

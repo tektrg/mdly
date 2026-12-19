@@ -9,7 +9,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { contentHash } from "@mdly/doc-history";
+import { contentHash, generateId } from "@mdly/doc-history";
 import { BUILT_IN_SYNC_EXCLUDED_PATTERNS } from "@mdly/workspace-kit/file-discovery";
 import type { FSWatcher } from "chokidar";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -721,6 +721,78 @@ describe("pulled comment logs notify the open document view (Round 5)", () => {
 		// under `debounceMs: 20` and race the count below.
 		await stopCloudSyncForWorkspace(workspaceRoot);
 		expect(notified).toEqual([expected]);
+	}, 15000);
+});
+
+describe("pulled comments reach the agent hook once (phone/teammates)", () => {
+	async function syncWithRemoteLog(events: object[]) {
+		await fs.writeFile(path.join(workspaceRoot, "note.md"), "hello");
+		const history = getHistoryStoreForWorkspace(workspaceRoot);
+		await history.recordRevision("note.md", "hello", {
+			by: { kind: "human", id: "device-1" },
+			cause: "manual",
+		});
+		const docId = (await history.resolveDocId("note.md")).id;
+		const content = events.map((e) => `${JSON.stringify(e)}\n`).join("");
+		const { backend } = createFakeBackend([
+			{
+				path: `.mdly/comments/${docId}.jsonl`,
+				contentHash: await contentHash(new TextEncoder().encode(content)),
+				content,
+				deviceId: "phone-1",
+				deleted: false,
+				updatedAt: Date.now(),
+			},
+		]);
+		const { subscriber } = createFakeSubscriber();
+		const got: { path: string; ids: string[] }[] = [];
+		let changed = 0;
+		await writeCloudSyncConfigFixture(workspaceRoot, {
+			backgroundSync: true,
+			workspaceId: "ws-1",
+			deploymentUrl: "http://127.0.0.1:8787",
+		});
+		await startCloudSyncWatcherIfEnabled(workspaceRoot, {
+			echoTracker: createSelfWriteEchoTracker(),
+			grantedRoots: [workspaceRoot],
+			keychain: createFakeKeychain({ [SHARED_CLOUD_SYNC_ACCOUNT]: "pw" }),
+			createBackend: () => backend,
+			createSubscriber: () => subscriber,
+			debounceMs: 20,
+			notifyCommentsChanged: () => {
+				changed += 1;
+			},
+			notifyPulledComments: (p: string, comments: { id: string }[]) => {
+				got.push({ path: p, ids: comments.map((c) => c.id) });
+			},
+		});
+		await waitFor(() => changed > 0, 10000);
+		await stopCloudSyncForWorkspace(workspaceRoot);
+		return got;
+	}
+	const event = (id: string) => ({
+		id,
+		threadId: id,
+		kind: "thread-opened",
+		prev: null,
+		by: { kind: "human", id: "phone-user" },
+		anchor: { quote: "hello" },
+		text: "from the phone",
+	});
+
+	it("a new mobile comment is reported once, with its note path", async () => {
+		const id = generateId(Date.now() + 1000);
+		const got = await syncWithRemoteLog([event(id)]);
+		expect(got).toEqual([
+			{ path: path.join(workspaceRoot, "note.md"), ids: [id] },
+		]);
+	}, 15000);
+
+	it("an initial full sync of old comments reports nothing", async () => {
+		const got = await syncWithRemoteLog([
+			event(generateId(Date.now() - 86_400_000)),
+		]);
+		expect(got).toEqual([]);
 	}, 15000);
 });
 
