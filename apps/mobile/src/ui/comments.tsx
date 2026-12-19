@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { FlatList, Modal, Pressable, View } from "react-native";
 import { loadDraft, saveDraft } from "../lib/cache";
 import { hitSlopFor } from "../model/touch";
-import { Button, Chip } from "./components";
+import { Button, Chip, ErrorNote } from "./components";
 import { Pill } from "./controls";
 import { Text, TextInput } from "./Text";
 import { useTheme } from "./theme";
@@ -44,7 +44,7 @@ export function WriteStatus({
 					flexWrap: "wrap",
 				}}
 			>
-				<Text type="meta" style={{ color: theme.color.need }}>
+				<Text type="meta" style={{ color: theme.color.text }}>
 					Not sent: {status.error}
 				</Text>
 				<Pill plain label="Retry" onPress={onRetry} />
@@ -395,11 +395,7 @@ export function NewThreadSheet({
 						maxHeight: 220,
 					}}
 				/>
-				{error ? (
-					<Text type="meta" style={{ color: theme.color.need }}>
-						{error}
-					</Text>
-				) : null}
+				{error ? <ErrorNote message={error} /> : null}
 				<Composer
 					draftKey={draftKey}
 					placeholder={

@@ -6,7 +6,7 @@ import { useSession } from "../lib/appState";
 import { describe } from "../lib/errors";
 import { DEFAULT_SERVER, savePendingServer } from "../lib/session";
 import { isDeviceToken, normalizeServerUrl } from "../model/deepLink";
-import { Button } from "../ui/components";
+import { Button, ErrorNote } from "../ui/components";
 import { Text, TextInput } from "../ui/Text";
 import { useTheme } from "../ui/theme";
 
@@ -135,9 +135,7 @@ export default function SignIn() {
 						app.
 					</Text>
 				) : null}
-				{phase.kind === "error" ? (
-					<Text style={{ color: theme.color.need }}>{phase.message}</Text>
-				) : null}
+				{phase.kind === "error" ? <ErrorNote message={phase.message} /> : null}
 				<View style={{ gap: theme.space["2"], marginTop: theme.space["6"] }}>
 					<Text type="meta">
 						Or paste a device token (Members screen on Mac or web)

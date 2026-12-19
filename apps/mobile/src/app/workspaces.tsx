@@ -1,5 +1,6 @@
 import { listWorkspaces } from "@mdly/cloudflare-client";
 import { agoLabel } from "@mdly/team-view";
+import NetInfo from "@react-native-community/netinfo";
 import { router, Stack } from "expo-router";
 import { ChevronRight, LogOut } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
@@ -12,7 +13,8 @@ import {
 } from "../lib/cache";
 import { describe } from "../lib/errors";
 import { authOf } from "../lib/session";
-import { Empty, Screen } from "../ui/components";
+import type { EmptyView } from "../model/listState";
+import { EmptyState, Screen } from "../ui/components";
 import { IconButton } from "../ui/controls";
 import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
@@ -22,7 +24,7 @@ export default function Workspaces() {
 	const { session, signOut } = useSession();
 	const theme = useTheme();
 	const [rows, setRows] = useState<WorkspaceRow[] | null>(null);
-	const [error, setError] = useState<string | null>(null);
+	const [failure, setFailure] = useState<EmptyView | null>(null);
 	const [refreshing, setRefreshing] = useState(false);
 
 	const load = useCallback(async () => {
@@ -36,9 +38,15 @@ export default function Workspaces() {
 			});
 			await replaceWorkspaces(list);
 			setRows(await listCachedWorkspaces());
-			setError(null);
+			setFailure(null);
 		} catch (e) {
-			setError(describe(e));
+			// Offline is its own calm state; anything else is a real error.
+			const net = await NetInfo.fetch().catch(() => null);
+			setFailure(
+				net?.isConnected === false
+					? { kind: "offline" }
+					: { kind: "error", message: describe(e) },
+			);
 		} finally {
 			setRefreshing(false);
 		}
@@ -66,10 +74,8 @@ export default function Workspaces() {
 					),
 				}}
 			/>
-			{error ? (
-				<Text style={{ color: theme.color.warn, padding: theme.space["4"] }}>
-					{error}
-				</Text>
+			{failure && rows && rows.length > 0 ? (
+				<EmptyState view={failure} onRetry={() => void load()} />
 			) : null}
 			<FlatList
 				data={rows ?? []}
@@ -78,13 +84,17 @@ export default function Workspaces() {
 					<RefreshControl refreshing={refreshing} onRefresh={load} />
 				}
 				ListEmptyComponent={
-					<Empty
-						busy={rows === null || refreshing}
-						text={
-							rows === null
-								? ""
-								: "No workspaces yet. Ask the owner to invite you."
+					<EmptyState
+						view={
+							failure ??
+							(rows === null || refreshing
+								? { kind: "loading", text: "" }
+								: {
+										kind: "empty",
+										text: "No workspaces yet. Ask the owner to invite you.",
+									})
 						}
+						onRetry={() => void load()}
 					/>
 				}
 				contentContainerStyle={{ padding: theme.space["3"] }}

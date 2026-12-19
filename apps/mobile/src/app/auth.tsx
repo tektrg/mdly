@@ -6,7 +6,7 @@ import { useSession } from "../lib/appState";
 import { describe } from "../lib/errors";
 import { loadPendingServer } from "../lib/session";
 import { parseAuthParams } from "../model/deepLink";
-import { Button, Empty } from "../ui/components";
+import { Button, Empty, ErrorNote } from "../ui/components";
 import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
 
@@ -56,7 +56,7 @@ export default function Auth() {
 	if (!error) return <Empty text="Signing in…" busy />;
 	return (
 		<View style={{ padding: theme.space["5"], gap: theme.space["4"] }}>
-			<Text style={{ color: theme.color.need }}>{error}</Text>
+			<ErrorNote message={error} />
 			<Text type="meta">Links work once and expire. Request a new one.</Text>
 			<Button
 				label="Back to sign in"

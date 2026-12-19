@@ -12,7 +12,8 @@ import { useMemo, useState } from "react";
 import { Alert, FlatList, Pressable, View } from "react-native";
 import { useWorkspaceSync } from "../../../lib/appState";
 import { useInbox } from "../../../lib/inboxRead";
-import { Chip, Empty, Screen, SyncBanner } from "../../../ui/components";
+import { emptyView } from "../../../model/listState";
+import { Chip, EmptyState, Screen, SyncBanner } from "../../../ui/components";
 import { Pill } from "../../../ui/controls";
 import { Text } from "../../../ui/Text";
 import { useTheme } from "../../../ui/theme";
@@ -57,6 +58,13 @@ export default function InboxScreen() {
 		const shown = new Set([...unread, ...keptVisible]);
 		return visibleInboxRows(rows ?? [], prefs, me, shown);
 	}, [rows, prefs, me, unread, keptVisible]);
+	const emptyState = emptyView({
+		cachedCount: rows?.length ?? null,
+		shownCount: visible.length,
+		sync: state,
+		loadingText: "Loading comments…",
+		emptyText: emptyLabel(prefs),
+	});
 	const now = Date.now();
 
 	function chooseReadFilter(next: InboxReadFilter) {
@@ -141,10 +149,13 @@ export default function InboxScreen() {
 				data={visible}
 				keyExtractor={(r) => r.key}
 				ListEmptyComponent={
-					<Empty
-						busy={rows === null}
-						text={rows === null ? "" : emptyLabel(prefs)}
-					/>
+					emptyState ? (
+						<EmptyState
+							view={emptyState}
+							onRetry={() => sync?.refresh()}
+							noMatchText={emptyLabel(prefs)}
+						/>
+					) : undefined
 				}
 				renderItem={({ item }) => {
 					const isUnread = unread.has(item.key);

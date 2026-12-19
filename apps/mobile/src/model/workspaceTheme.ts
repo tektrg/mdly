@@ -104,7 +104,11 @@ function themedColors(
 
 function surfacesAreReadable(c: Record<string, string>): boolean {
 	const surfaces = SURFACES.map((k) => c[k] as string);
-	const withSoft = [...surfaces, c.accentSoft as string];
+	const withSoft = [
+		...surfaces,
+		c.accentSoft as string,
+		c.negativeBg as string,
+	];
 	return (
 		worst(c.text as string, withSoft) >= MIN_TEXT_CONTRAST &&
 		worst(c.accentText as string, withSoft) >= MIN_TEXT_CONTRAST
@@ -183,9 +187,25 @@ function build(
 		}
 	}
 
+	// The error fill follows the canvas like the status tints; error text is
+	// the normal text colour on it (feedback.negative itself is a soft tone).
+	if (canvas) {
+		const neg = get("negative");
+		put(
+			"negativeBg",
+			layout === "flat"
+				? get("canvas")
+				: { ...mix(get("canvas"), neg, 0.14), h: neg.h },
+		);
+	}
+
 	// Check every text role against every surface the phone draws it on.
 	const surfaces = SURFACES.map((k) => c[k] as string);
-	const withSoft = [...surfaces, c.accentSoft as string];
+	const withSoft = [
+		...surfaces,
+		c.accentSoft as string,
+		c.negativeBg as string,
+	];
 	for (const key of ["text", "textSecondary", "textMuted"] as const)
 		c[key] = ensureContrast(c[key] as string, withSoft, MIN_TEXT_CONTRAST);
 	c.textFaint = ensureContrast(

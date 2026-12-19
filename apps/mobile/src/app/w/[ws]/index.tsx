@@ -12,8 +12,9 @@ import { FlatList, Pressable, RefreshControl, View } from "react-native";
 import { useWorkspaceSync } from "../../../lib/appState";
 import { listFileMeta, workspaceNameSync } from "../../../lib/cache";
 import { useInbox } from "../../../lib/inboxRead";
+import { emptyView } from "../../../model/listState";
 import { workspaceTitle } from "../../../model/workspaceTitle";
-import { Empty, Screen, SyncBanner } from "../../../ui/components";
+import { EmptyState, Screen, SyncBanner } from "../../../ui/components";
 import { IconButton } from "../../../ui/controls";
 import { Text, TextInput } from "../../../ui/Text";
 import { useTheme } from "../../../ui/theme";
@@ -50,6 +51,13 @@ export default function Docs() {
 
 	const rows = useMemo(() => visibleDocs(docs ?? [], query), [docs, query]);
 	const syncing = state.status === "syncing";
+	const emptyState = emptyView({
+		cachedCount: docs?.length ?? null,
+		shownCount: rows.length,
+		sync: state,
+		loadingText: "Downloading the note list…",
+		emptyText: "No notes yet.",
+	});
 	const unreadCount = useInbox(ws).unread.size;
 
 	return (
@@ -112,16 +120,9 @@ export default function Docs() {
 					/>
 				}
 				ListEmptyComponent={
-					<Empty
-						busy={docs === null || (docs.length === 0 && syncing)}
-						text={
-							docs && docs.length > 0
-								? "No notes match."
-								: syncing
-									? "Downloading the note list…"
-									: "No notes yet."
-						}
-					/>
+					emptyState ? (
+						<EmptyState view={emptyState} onRetry={() => sync?.refresh()} />
+					) : undefined
 				}
 				renderItem={({ item }) => (
 					<Pressable

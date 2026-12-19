@@ -37,6 +37,8 @@ function base(scheme: "light" | "dark"): PhoneTokens {
 			parkBg: c["status.park-bg"],
 			ask: c["status.ask"],
 			askBg: c["status.ask-bg"],
+			negative: c["feedback.negative"],
+			negativeBg: c["feedback.negative-soft"],
 		} as Record<string, string>,
 		space: indieTokens.space as Record<string, number>,
 		radius: indieTokens.radius as Record<string, number>,
@@ -84,6 +86,14 @@ function pairs(c: Record<string, string>) {
 			name: `${tone} on ${tone}Bg`,
 			fg: c[tone] as string,
 			bg: c[`${tone}Bg`] as string,
+			min: 4.5,
+		});
+	// Error cards: normal text on the error fill.
+	for (const t of ["text", "textSecondary"])
+		out.push({
+			name: `${t} on negativeBg`,
+			fg: c[t] as string,
+			bg: c.negativeBg as string,
 			min: 4.5,
 		});
 	out.push({

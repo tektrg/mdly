@@ -1,9 +1,10 @@
 import type { SyncState } from "@mdly/team-view";
 import { syncBanner } from "@mdly/team-view";
-import { CloudOff, RefreshCw } from "lucide-react-native";
+import { CircleAlert, CloudOff, RefreshCw } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
-import { IconButton } from "./controls";
+import type { EmptyView } from "../model/listState";
+import { IconButton, Pill } from "./controls";
 import { Text } from "./Text";
 import { type Tone, toneColors, useTheme } from "./theme";
 
@@ -140,4 +141,104 @@ export function Button({
 			</Text>
 		</Pressable>
 	);
+}
+
+/** An error message: the feedback.negative fill, normal text on it (feedback.negative is a soft tone, never the text colour), never a status colour. */
+export function ErrorNote({
+	message,
+	title,
+	onRetry,
+}: {
+	message: string;
+	title?: string;
+	onRetry?: () => void;
+}) {
+	const theme = useTheme();
+	return (
+		<View
+			accessibilityRole="alert"
+			style={{
+				margin: theme.space["3"],
+				padding: theme.space["4"],
+				gap: theme.space["2"],
+				borderRadius: theme.radius.lg,
+				backgroundColor: theme.color.negativeBg,
+			}}
+		>
+			<View
+				style={{
+					flexDirection: "row",
+					alignItems: "center",
+					gap: theme.space["2"],
+				}}
+			>
+				<CircleAlert size={20} color={theme.color.negative} />
+				{title ? (
+					<Text type="title" style={{ flex: 1, color: theme.color.text }}>
+						{title}
+					</Text>
+				) : null}
+			</View>
+			<Text type="body" style={{ color: theme.color.text }}>
+				{message}
+			</Text>
+			{onRetry ? (
+				<View style={{ alignSelf: "flex-start" }}>
+					<Pill label="Retry" selected onPress={onRetry} />
+				</View>
+			) : null}
+		</View>
+	);
+}
+
+/**
+ * What an empty list shows (model/listState.ts): loading, empty, no match,
+ * a real error with Retry, or offline (calm, not an error).
+ */
+export function EmptyState({
+	view,
+	onRetry,
+	noMatchText = "No notes match.",
+}: {
+	view: EmptyView;
+	onRetry?: () => void;
+	noMatchText?: string;
+}) {
+	const theme = useTheme();
+	switch (view.kind) {
+		case "loading":
+			return <Empty busy text={view.text} />;
+		case "empty":
+			return <Empty text={view.text} />;
+		case "noMatch":
+			return <Empty text={noMatchText} />;
+		case "error":
+			return (
+				<ErrorNote
+					title="Couldn't load"
+					message={view.message}
+					onRetry={onRetry}
+				/>
+			);
+		case "offline":
+			return (
+				<View
+					style={{
+						padding: theme.space["8"],
+						alignItems: "center",
+						gap: theme.space["3"],
+					}}
+				>
+					<CloudOff size={24} color={theme.color.textMuted} />
+					<Text
+						type="body"
+						style={{ color: theme.color.textMuted, textAlign: "center" }}
+					>
+						You're offline. Notes load as soon as you reconnect.
+					</Text>
+				</View>
+			);
+		case "removed":
+			return <Empty text="You no longer have access to this workspace." />;
+	}
 }

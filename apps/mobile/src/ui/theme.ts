@@ -49,6 +49,8 @@ function build(scheme: Scheme, override: PhoneThemeOverride | null = null) {
 			parkBg: c["status.park-bg"],
 			ask: c["status.ask"],
 			askBg: c["status.ask-bg"],
+			negative: c["feedback.negative"],
+			negativeBg: c["feedback.negative-soft"],
 		},
 		space: indieTokens.space as Record<string, number>,
 		radius: indieTokens.radius as Record<string, number>,
@@ -79,6 +81,8 @@ type ColorName =
 	| "accentSoft"
 	| "accentText"
 	| "onAccent"
+	| "negative"
+	| "negativeBg"
 	| Tint
 	| `${Tint}Bg`;
 
