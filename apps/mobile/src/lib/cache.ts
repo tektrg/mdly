@@ -65,6 +65,27 @@ function db(): Promise<SQLite.SQLiteDatabase> {
 	return dbPromise;
 }
 
+let syncDb: SQLite.SQLiteDatabase | null = null;
+
+/**
+ * The cached `.hubble/theme.json` text, read synchronously so the first
+ * frame of a workspace is already themed (the file is a few hundred bytes).
+ * Any failure (first launch, no table yet) reads as "no theme".
+ */
+export function themeTextSync(ws: string): string | null {
+	try {
+		syncDb ??= SQLite.openDatabaseSync("mdly-cache.db");
+		const row = syncDb.getFirstSync<{ content: string | null }>(
+			"SELECT content FROM files WHERE ws = ? AND path = ?",
+			ws,
+			".hubble/theme.json",
+		);
+		return row?.content ?? null;
+	} catch {
+		return null;
+	}
+}
+
 export type WorkspaceRow = {
 	id: string;
 	name: string;

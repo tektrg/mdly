@@ -251,7 +251,7 @@ export function parseColor(value: unknown): Oklch | null {
 }
 
 /** Moves `text` lightness away from `background` (toward black or white) until `min` contrast holds. Returns null when already passing. */
-function fixContrast(
+export function fixContrast(
 	text: Oklch,
 	background: Oklch,
 	min: number,

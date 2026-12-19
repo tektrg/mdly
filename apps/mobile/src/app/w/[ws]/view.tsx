@@ -11,7 +11,6 @@ import {
 	FlatList,
 	Pressable,
 	ScrollView,
-	Text,
 	useWindowDimensions,
 	View,
 } from "react-native";
@@ -23,6 +22,7 @@ import {
 	SyncBanner,
 	useTextStyles,
 } from "../../../ui/components";
+import { Text } from "../../../ui/Text";
 import { type Theme, useTheme } from "../../../ui/theme";
 
 const NAME_WIDTH = 200;

@@ -21,6 +21,7 @@
 		"@tektrg/design-tokens": "file:./vendor/design-tokens",
 		"expo": "58.0.26",
 		"expo-constants": "58.0.16",
+		"expo-font": "58.0.12",
 		"expo-image": "58.0.18",
 		"expo-linking": "58.0.17",
 		"expo-router": "58.0.32",

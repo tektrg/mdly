@@ -1,5 +1,11 @@
 import { indieTokens } from "@tektrg/design-tokens";
+import { createContext, useContext, useMemo } from "react";
 import { useColorScheme } from "react-native";
+import { DEFAULT_FONT_PLAN, type FontPlan } from "../model/fonts";
+import {
+	applyThemeOverride,
+	type PhoneThemeOverride,
+} from "../model/workspaceTheme";
 
 /**
  * The shared Indie design tokens (IndieLibKit → @tektrg/design-tokens),
@@ -14,12 +20,11 @@ type Scheme = "light" | "dark";
  */
 const ACCENT = "butter" as const;
 
-function build(scheme: Scheme) {
+function build(scheme: Scheme, override: PhoneThemeOverride | null = null) {
 	const c = indieTokens.color[scheme] as Record<string, string>;
 	const accent = indieTokens.accentPresets[ACCENT][scheme];
-	return {
-		scheme,
-		color: {
+	const base = {
+		color: <Record<ColorName, string>>{
 			page: c["surface.page"],
 			canvas: c["surface.canvas"],
 			raised: c["surface.raised"],
@@ -48,13 +53,56 @@ function build(scheme: Scheme) {
 		space: indieTokens.space as Record<string, number>,
 		radius: indieTokens.radius as Record<string, number>,
 	};
+	const themed = applyThemeOverride(base, scheme, override);
+	return {
+		scheme,
+		color: themed.color as Record<ColorName, string>,
+		space: themed.space,
+		radius: themed.radius,
+		fonts: override?.fonts ?? DEFAULT_FONT_PLAN,
+	};
 }
 
+type Tint = "need" | "run" | "warn" | "park" | "ask";
+type ColorName =
+	| "page"
+	| "canvas"
+	| "raised"
+	| "sunken"
+	| "text"
+	| "textSecondary"
+	| "textMuted"
+	| "textFaint"
+	| "border"
+	| "borderSubtle"
+	| "accent"
+	| "accentSoft"
+	| "accentText"
+	| "onAccent"
+	| Tint
+	| `${Tint}Bg`;
+
 const THEMES = { light: build("light"), dark: build("dark") };
-export type Theme = (typeof THEMES)["light"];
+export type Theme = {
+	scheme: Scheme;
+	color: Record<ColorName, string>;
+	space: Record<string, number>;
+	radius: Record<string, number>;
+	fonts: FontPlan;
+};
+
+/** The open workspace's theme (from the Mac's `.hubble/theme.json`), or null for the Indie defaults. */
+export const ThemeOverrideContext = createContext<PhoneThemeOverride | null>(
+	null,
+);
 
 export function useTheme(): Theme {
-	return THEMES[useColorScheme() === "dark" ? "dark" : "light"];
+	const scheme: Scheme = useColorScheme() === "dark" ? "dark" : "light";
+	const override = useContext(ThemeOverrideContext);
+	return useMemo(
+		() => (override ? build(scheme, override) : THEMES[scheme]),
+		[scheme, override],
+	);
 }
 
 export type Tone = "need" | "run" | "warn" | "park" | "ask";

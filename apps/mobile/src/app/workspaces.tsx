@@ -3,7 +3,7 @@ import { agoLabel } from "@mdly/team-view";
 import { router, Stack } from "expo-router";
 import { ChevronRight, LogOut } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
-import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
+import { FlatList, Pressable, RefreshControl, View } from "react-native";
 import { useSession } from "../lib/appState";
 import {
 	listCachedWorkspaces,
@@ -13,6 +13,7 @@ import {
 import { describe } from "../lib/errors";
 import { authOf } from "../lib/session";
 import { Empty, Screen, useTextStyles } from "../ui/components";
+import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
 
 /** Workspaces the signed-in person belongs to: cache first, then the server's list. */

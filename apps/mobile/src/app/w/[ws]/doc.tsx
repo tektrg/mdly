@@ -14,7 +14,7 @@ import NetInfo from "@react-native-community/netinfo";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { MessageSquare, Pin, PinOff } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { FlatList, Pressable, View } from "react-native";
 import { useOutbox, useSession, useWorkspaceSync } from "../../../lib/appState";
 import { docBody, markOpened, setPinned } from "../../../lib/cache";
 import {
@@ -50,6 +50,7 @@ import {
 	useTextStyles,
 } from "../../../ui/components";
 import { MarkdownBlock } from "../../../ui/MarkdownBlock";
+import { Text } from "../../../ui/Text";
 import { useTheme } from "../../../ui/theme";
 
 type Load =
@@ -273,7 +274,7 @@ export default function Doc() {
 				</View>
 			))}
 			{view.invalidFrontMatter ? (
-				<Text style={[t.meta, { fontFamily: "Menlo" }]}>
+				<Text style={t.meta} font="code">
 					{view.invalidFrontMatter}
 				</Text>
 			) : null}

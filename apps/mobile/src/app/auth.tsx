@@ -1,12 +1,13 @@
 import { acceptInvite, verifyEmailSignIn } from "@mdly/cloudflare-client";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import { useSession } from "../lib/appState";
 import { describe } from "../lib/errors";
 import { loadPendingServer } from "../lib/session";
 import { parseAuthParams } from "../model/deepLink";
 import { Button, Empty, useTextStyles } from "../ui/components";
+import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
 
 /**

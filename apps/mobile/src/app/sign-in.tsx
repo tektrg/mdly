@@ -1,18 +1,13 @@
 import { getMe, requestEmailSignInLink } from "@mdly/cloudflare-client";
 import { router } from "expo-router";
 import { useState } from "react";
-import {
-	KeyboardAvoidingView,
-	ScrollView,
-	Text,
-	TextInput,
-	View,
-} from "react-native";
+import { KeyboardAvoidingView, ScrollView, View } from "react-native";
 import { useSession } from "../lib/appState";
 import { describe } from "../lib/errors";
 import { DEFAULT_SERVER, savePendingServer } from "../lib/session";
 import { isDeviceToken, normalizeServerUrl } from "../model/deepLink";
 import { Button, useTextStyles } from "../ui/components";
+import { Text, TextInput } from "../ui/Text";
 import { useTheme } from "../ui/theme";
 
 type Phase =

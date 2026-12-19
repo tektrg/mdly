@@ -5,7 +5,7 @@ import {
 	SquareKanban,
 	Table2,
 } from "lucide-react-native";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { FlatList, Pressable, View } from "react-native";
 import { useWorkspaceSync } from "../../../lib/appState";
 import { useSavedViews } from "../../../lib/savedViews";
 import {
@@ -14,6 +14,7 @@ import {
 	SyncBanner,
 	useTextStyles,
 } from "../../../ui/components";
+import { Text } from "../../../ui/Text";
 import { useTheme } from "../../../ui/theme";
 
 /** The Mac's saved views (read-only), from the synced `.hubble/views.json`. */

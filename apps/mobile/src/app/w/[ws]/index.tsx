@@ -8,14 +8,7 @@ import {
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Inbox, LayoutGrid, Pin } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
-import {
-	FlatList,
-	Pressable,
-	RefreshControl,
-	Text,
-	TextInput,
-	View,
-} from "react-native";
+import { FlatList, Pressable, RefreshControl, View } from "react-native";
 import { useWorkspaceSync } from "../../../lib/appState";
 import { listFileMeta } from "../../../lib/cache";
 import { useInbox } from "../../../lib/inboxRead";
@@ -25,6 +18,7 @@ import {
 	SyncBanner,
 	useTextStyles,
 } from "../../../ui/components";
+import { Text, TextInput } from "../../../ui/Text";
 import { useTheme } from "../../../ui/theme";
 
 /** Document list: metadata only (bodies fetched on open), recent first, search. Renders from cache instantly. */

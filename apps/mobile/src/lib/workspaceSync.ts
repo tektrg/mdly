@@ -29,6 +29,10 @@ import { authOf, type Session } from "./session";
 export const SCHEMA_PATH = ".hubble/schema.json";
 /** The Mac's saved views (synced sidecar): kept fresh like the schema. */
 export const VIEWS_PATH = ".hubble/views.json";
+/** The Mac's workspace theme (synced sidecar): colours, fonts, spacing, radius. */
+export const THEME_PATH = ".hubble/theme.json";
+/** Small `.hubble` files kept fresh and never evicted. */
+const KEPT_SIDECARS = [SCHEMA_PATH, VIEWS_PATH, THEME_PATH];
 
 export type SyncListener = (state: SyncState, dataVersion: number) => void;
 
@@ -130,8 +134,8 @@ export class WorkspaceSync {
 				if (file)
 					await cache.storeBody(ws, path, file.content, file.contentHash);
 			}
-			// Field settings (review options) and saved views: small, always kept fresh.
-			for (const sidecar of [SCHEMA_PATH, VIEWS_PATH]) {
+			// Field settings (review options), saved views and the theme: small, always kept fresh.
+			for (const sidecar of KEPT_SIDECARS) {
 				const row = await cache.docBody(ws, sidecar);
 				if (!row || row.bodyHash === row.contentHash) continue;
 				const file = await getFileContent(options, ws, sidecar);
@@ -139,7 +143,7 @@ export class WorkspaceSync {
 					await cache.storeBody(ws, sidecar, file.content, file.contentHash);
 			}
 			const evict = bodiesToEvict(rows).filter(
-				(p) => p !== SCHEMA_PATH && p !== VIEWS_PATH,
+				(p) => !KEPT_SIDECARS.includes(p),
 			);
 			if (evict.length) await cache.dropBodies(ws, evict);
 

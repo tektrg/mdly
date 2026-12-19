@@ -8,16 +8,10 @@ import {
 	reviewTone,
 } from "@mdly/team-view";
 import { useEffect, useRef, useState } from "react";
-import {
-	FlatList,
-	Modal,
-	Pressable,
-	Text,
-	TextInput,
-	View,
-} from "react-native";
+import { FlatList, Modal, Pressable, View } from "react-native";
 import { loadDraft, saveDraft } from "../lib/cache";
 import { Button, Chip, useTextStyles } from "./components";
+import { Text, TextInput } from "./Text";
 import { useTheme } from "./theme";
 
 /** One line under a pending write: sending / waiting / failed+retry. */

@@ -9,7 +9,7 @@ import {
 } from "@mdly/team-view";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
-import { Alert, FlatList, Pressable, Text, View } from "react-native";
+import { Alert, FlatList, Pressable, View } from "react-native";
 import { useWorkspaceSync } from "../../../lib/appState";
 import { useInbox } from "../../../lib/inboxRead";
 import {
@@ -19,6 +19,7 @@ import {
 	SyncBanner,
 	useTextStyles,
 } from "../../../ui/components";
+import { Text } from "../../../ui/Text";
 import { useTheme } from "../../../ui/theme";
 
 const FILTERS: { key: InboxStateFilter; label: string }[] = [

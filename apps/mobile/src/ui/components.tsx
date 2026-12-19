@@ -5,10 +5,10 @@ import { useEffect, useState } from "react";
 import {
 	ActivityIndicator,
 	Pressable,
-	Text,
 	type TextStyle,
 	View,
 } from "react-native";
+import { Text } from "./Text";
 import { type Tone, toneColors, useTheme } from "./theme";
 
 /** Status chip: the shared status meanings (need/run/park…), never decoration. */

@@ -5,15 +5,27 @@ import {
 import { resolveMarkdownAssetPath } from "@mdly/team-view";
 import { Image } from "expo-image";
 import { useEffect, useState } from "react";
-import { Linking, ScrollView, Text, type TextStyle, View } from "react-native";
+import { Linking, ScrollView, type TextStyle, View } from "react-native";
 import { assetStorageId } from "../lib/cache";
+import type { FontRole } from "../model/fonts";
 import type { Block, Inline } from "../model/markdownBlocks";
+import { Text } from "./Text";
 import { type Theme, useTheme } from "./theme";
 
-function InlineText({ parts, style }: { parts: Inline[]; style: TextStyle }) {
+function InlineText({
+	parts,
+	style,
+	font = "body",
+}: {
+	parts: Inline[];
+	style: TextStyle;
+	font?: FontRole;
+}) {
 	const theme = useTheme();
+	// Nested runs re-resolve the theme font, so they carry the block's role and weight.
+	const base = style.fontWeight;
 	return (
-		<Text style={style}>
+		<Text style={style} font={font}>
 			{parts.map((p, i) => {
 				const key = `${i}`;
 				if (p.kind === "break") return "\n";
@@ -21,10 +33,8 @@ function InlineText({ parts, style }: { parts: Inline[]; style: TextStyle }) {
 					return (
 						<Text
 							key={key}
-							style={{
-								fontFamily: "Menlo",
-								backgroundColor: theme.color.sunken,
-							}}
+							font="code"
+							style={{ backgroundColor: theme.color.sunken }}
 						>
 							{p.text}
 						</Text>
@@ -33,22 +43,29 @@ function InlineText({ parts, style }: { parts: Inline[]; style: TextStyle }) {
 					return (
 						<Text
 							key={key}
+							font={font}
 							style={{
 								color: theme.color.accentText,
 								textDecorationLine: "underline",
+								fontWeight: base,
 							}}
 							onPress={() =>
 								/^https?:/i.test(p.url) && void Linking.openURL(p.url)
 							}
 						>
-							<InlineText parts={p.children} style={{}} />
+							<InlineText
+								parts={p.children}
+								style={{ fontWeight: base }}
+								font={font}
+							/>
 						</Text>
 					);
 				return (
 					<Text
 						key={key}
+						font={font}
 						style={{
-							fontWeight: p.bold ? "700" : undefined,
+							fontWeight: p.bold ? "700" : base,
 							fontStyle: p.italic ? "italic" : undefined,
 							textDecorationLine: p.strike ? "line-through" : undefined,
 						}}
@@ -160,6 +177,7 @@ export function MarkdownBlock({
 						fontWeight: "700",
 						marginTop: theme.space["3"],
 					}}
+					font="heading"
 				/>,
 			);
 		}
@@ -208,8 +226,8 @@ export function MarkdownBlock({
 					style={{ backgroundColor: c.sunken, borderRadius: theme.radius.md }}
 				>
 					<Text
+						font="code"
 						style={{
-							fontFamily: "Menlo",
 							fontSize: 13,
 							color: c.text,
 							padding: theme.space["3"],
