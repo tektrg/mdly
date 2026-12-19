@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import type { EmptyView } from "../model/listState";
 import { IconButton, Pill } from "./controls";
+import { EdgeFade } from "./EdgeFade";
 import { Text } from "./Text";
 import { type Tone, toneColors, useTheme } from "./theme";
 
@@ -74,11 +75,13 @@ export function SyncBanner({
 	);
 }
 
+/** A screen: the page colour, content full height, and the top edge fade over it (under the native header buttons). */
 export function Screen({ children }: { children: React.ReactNode }) {
 	const theme = useTheme();
 	return (
 		<View style={{ flex: 1, backgroundColor: theme.color.canvas }}>
 			{children}
+			<EdgeFade />
 		</View>
 	);
 }

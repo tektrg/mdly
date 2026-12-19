@@ -11,6 +11,7 @@
  * buttons) is capped so fixed-shape boxes still hold at the largest sizes.
  */
 export type TypeRole =
+	| "largeTitle"
 	| "h1"
 	| "h2"
 	| "h3"
@@ -38,6 +39,14 @@ export type TypeSpec = {
 };
 
 export const TYPE_SCALE: Record<TypeRole, TypeSpec> = {
+	// The screen's large title (first row of the list, scrolls away). iOS large
+	// title size; capped lower than the headings so a long name still fits.
+	largeTitle: {
+		fontSize: 34,
+		lineHeight: 41,
+		fontWeight: "700",
+		maxFontSizeMultiplier: 1.4,
+	},
 	h1: {
 		fontSize: 28,
 		lineHeight: 36,

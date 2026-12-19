@@ -14,9 +14,12 @@ import { Text } from "./Text";
 import { useTheme } from "./theme";
 
 /**
- * The ONE header treatment for every screen, themed or not: the page colour
- * (no separate bar tone), no shadow or hairline, the theme's heading font,
- * the text colour for back/actions. Same options in the root and workspace stacks.
+ * The ONE header treatment for every screen, themed or not: transparent (no
+ * bar colour, shadow or hairline; the native iOS 26 buttons keep their own
+ * glass), the title lives in the list as a large title so the bar holds only
+ * back + actions, the theme's heading font for a screen that does show one.
+ * The edge fade under it is `ui/EdgeFade.tsx`, drawn by `Screen`.
+ * Same options in the root and workspace stacks.
  */
 export function useStackOptions() {
 	const theme = useTheme();
@@ -25,7 +28,8 @@ export function useStackOptions() {
 		const heading = resolveFont(theme.fonts, "heading", 600, loaded);
 		return {
 			headerShown: true,
-			headerStyle: { backgroundColor: theme.color.canvas },
+			headerTransparent: true,
+			headerTitle: "",
 			headerTintColor: theme.color.text,
 			headerShadowVisible: false,
 			headerTitleStyle: {
