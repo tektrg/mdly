@@ -51,7 +51,10 @@ export function Text({
 	style,
 	...props
 }: TextProps & { font?: FontRole; type?: TypeRole }) {
-	const merged = [roleStyle(type), style];
+	const theme = useTheme();
+	// Default to the theme's text colour: RN's own default is black, which is
+	// unreadable on the dark canvas. A caller's `style.color` still wins.
+	const merged = [{ color: theme.color.text }, roleStyle(type), style];
 	const font = useFontStyle(merged, fontRole);
 	return (
 		<RNText
@@ -69,7 +72,8 @@ export function TextInput({
 	type = "input",
 	...props
 }: TextInputProps & { type?: TypeRole }) {
-	const merged = [roleStyle(type), style];
+	const theme = useTheme();
+	const merged = [{ color: theme.color.text }, roleStyle(type), style];
 	const font = useFontStyle(merged as TextProps["style"], "body");
 	return (
 		<RNTextInput
