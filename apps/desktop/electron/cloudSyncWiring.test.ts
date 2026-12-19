@@ -645,6 +645,18 @@ describe("isWatchedSidecarPath (Round 5)", () => {
 	});
 });
 
+describe("isWatchedSidecarPath: theme", () => {
+	it("watches .hubble/theme.json by exact path only", () => {
+		expect(isWatchedSidecarPath("/ws/.hubble/theme.json", "/ws")).toBe(true);
+		expect(isWatchedSidecarPath("/ws/.hubble/theme.json.bak", "/ws")).toBe(
+			false,
+		);
+		expect(isWatchedSidecarPath("/ws/sub/.hubble/theme.json", "/ws")).toBe(
+			false,
+		);
+	});
+});
+
 describe("isWatchedSidecarPath: saved views (R24)", () => {
 	it("watches .hubble/views.json (and descends into .hubble) but nothing else there", () => {
 		expect(isWatchedSidecarPath("/ws/.hubble/views.json", "/ws")).toBe(true);

@@ -50,10 +50,19 @@ export const VIEWS_FILE_PATH = ".hubble/views.json";
  */
 export const SCHEMA_FILE_PATH = ".hubble/schema.json";
 
+/**
+ * The workspace's look (`theme.json`: colours, fonts, spacing, radius) so
+ * mdly Mobile follows the Mac. Edited on the Mac only; the Mac's copy wins,
+ * and deleting it on the Mac deletes it everywhere (the phone goes back to
+ * defaults). The reader validates it again: the file is untrusted.
+ */
+export const THEME_FILE_PATH = ".hubble/theme.json";
+
 /** Every `.hubble` file sync carries, by exact path (config.json never). */
 export const SYNCED_HUBBLE_FILES: readonly string[] = [
 	VIEWS_FILE_PATH,
 	SCHEMA_FILE_PATH,
+	THEME_FILE_PATH,
 ];
 
 /** Workspace-relative prefix for per-document comment logs. */

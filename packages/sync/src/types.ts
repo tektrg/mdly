@@ -274,6 +274,8 @@ export type SyncPlan = {
 		toPush: PlannedPush[];
 		toPull: PlannedPull[];
 		merged: PlannedSidecarMerge[];
+		/** Sidecar paths deleted locally on purpose (only `.hubble/theme.json`): soft-delete remotely. */
+		toDelete?: string[];
 	};
 };
 

@@ -22,6 +22,7 @@ import {
 	isSidecarPath,
 	isSyncedSidecarPath,
 	SCHEMA_FILE_PATH,
+	THEME_FILE_PATH,
 	VIEWS_FILE_PATH,
 } from "./sidecarScope.js";
 import type {
@@ -433,7 +434,8 @@ async function planWith(
 		nextPlan.assetOps.toDelete.length +
 		(nextPlan.sidecarOps?.toPush.length ?? 0) +
 		(nextPlan.sidecarOps?.toPull.length ?? 0) +
-		(nextPlan.sidecarOps?.merged.length ?? 0);
+		(nextPlan.sidecarOps?.merged.length ?? 0) +
+		(nextPlan.sidecarOps?.toDelete?.length ?? 0);
 	planViews.set(nextPlan, view);
 	return nextPlan;
 }
@@ -491,8 +493,17 @@ export async function planSidecars(
 		if (!remote || remote.deleted) {
 			// No live remote row. A tombstone is answered with IGNORE (never
 			// delete an append-only log); a genuinely missing row pushes what
-			// this device may write and skips what it may not.
-			if (remote?.deleted) continue;
+			// this device may write and skips what it may not. The theme is
+			// the exception: deleted remotely, then recreated here (no
+			// baseline left after the delete) pushes again.
+			if (
+				remote?.deleted &&
+				!(
+					local.relativePath === THEME_FILE_PATH &&
+					!baseline[local.relativePath]
+				)
+			)
+				continue;
 			if (!isPushableSidecarPath(local.relativePath)) continue;
 			ops.toPush.push({
 				path: local.relativePath,
@@ -520,8 +531,9 @@ export async function planSidecars(
 		const content =
 			local.relativePath === VIEWS_FILE_PATH
 				? mergeViewsJson(local.content, remote.content)
-				: local.relativePath === SCHEMA_FILE_PATH
-					? local.content // field settings are edited on this Mac: its copy wins
+				: local.relativePath === SCHEMA_FILE_PATH ||
+						local.relativePath === THEME_FILE_PATH
+					? local.content // field settings + theme are edited on this Mac: its copy wins
 					: mergeJsonlUnion(local.content, remote.content);
 		// An unreadable views.json on either side: plan nothing, clobber nothing.
 		if (content === null) continue;
@@ -535,6 +547,16 @@ export async function planSidecars(
 	for (const remote of remoteByPath.values()) {
 		if (remote.deleted) continue;
 		if (localByPath.has(remote.path)) continue;
+		// The theme file was synced before, is gone locally, and the server
+		// still holds exactly what we synced: the user deleted it. Delete it
+		// remotely so the phone returns to defaults, instead of re-pulling.
+		if (
+			remote.path === THEME_FILE_PATH &&
+			baseline[remote.path]?.hash === remote.contentHash
+		) {
+			(ops.toDelete ??= []).push(remote.path);
+			continue;
+		}
 		ops.toPull.push({
 			path: remote.path,
 			hash: remote.contentHash,
@@ -658,6 +680,22 @@ export async function executeSidecars(
 		nextSidecars[op.path] = statFor(hash);
 		result.sidecarsPulled++;
 		tick(op.path, "pull");
+	}
+
+	for (const path of sidecarOps.toDelete ?? []) {
+		try {
+			await backend.softDeleteFile({ workspaceId, path, deviceId });
+			delete nextSidecars[path];
+		} catch (error) {
+			// Keep the baseline: the next run plans the delete again.
+			result.failedFiles.push({
+				path,
+				permanent: isPermanentFailure(error),
+				kind: "sidecar",
+				...failureInfo(error),
+			});
+		}
+		tick(path, "push");
 	}
 
 	for (const op of sidecarOps.merged) {
