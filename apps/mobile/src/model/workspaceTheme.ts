@@ -8,15 +8,23 @@
  */
 import {
 	contrastRatio,
+	emptyTheme,
 	fixContrast,
+	isNeutralPersonalFonts,
 	type NormalizedTheme,
 	type Oklch,
 	oklchToHex,
+	type PersonalFonts,
 	parseColor,
 	parseThemeText,
 	type ThemeColorKey,
 } from "@mdly/workspace-theme";
-import { DEFAULT_FONT_PLAN, type FontPlan, fontPlanFor } from "./fonts";
+import {
+	DEFAULT_FONT_PLAN,
+	type FontPlan,
+	fontPlanFor,
+	personalFontPlan,
+} from "./fonts";
 
 export type Scheme = "light" | "dark";
 
@@ -39,13 +47,23 @@ const MIN_FAINT_CONTRAST = 3;
 /** Aim a hair above the minimum so rounding to 8-bit hex cannot dip below it. */
 const MARGIN = 0.05;
 
-/** Cached file text (null = no file) → the override, or null when it changes nothing. */
+/**
+ * Cached file text (null = no file) + the person's own font choices → the
+ * override, or null when both change nothing. Fonts: personal choice beats
+ * the workspace file, which beats the defaults.
+ */
 export function themeOverrideFrom(
 	text: string | null,
+	personal: PersonalFonts | null = null,
 ): PhoneThemeOverride | null {
 	const report = parseThemeText(text);
-	if (report.isEmpty) return null;
-	return { theme: report.theme, fonts: fontPlanFor(report.theme.fonts) };
+	const neutral = isNeutralPersonalFonts(personal);
+	if (report.isEmpty && neutral) return null;
+	const theme = report.isEmpty ? emptyTheme() : report.theme;
+	return {
+		theme,
+		fonts: personalFontPlan(fontPlanFor(theme.fonts), personal),
+	};
 }
 
 const ok = (hex: string): Oklch => {

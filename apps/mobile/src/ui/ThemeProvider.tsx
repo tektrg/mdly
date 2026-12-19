@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { useWorkspaceSync } from "../lib/appState";
+import { useSession, useWorkspaceSync } from "../lib/appState";
 import { docBody, themeTextSync } from "../lib/cache";
 import { THEME_PATH } from "../lib/workspaceSync";
 import { facesToLoad } from "../model/fonts";
+import { personalOverrideFrom } from "../model/personalFonts";
 import { themeOverrideFrom } from "../model/workspaceTheme";
 import { ensureFaces } from "./fontAssets";
 import { ThemeOverrideContext } from "./theme";
@@ -22,6 +23,8 @@ export function WorkspaceThemeProvider({
 	children: React.ReactNode;
 }) {
 	const { dataVersion } = useWorkspaceSync(ws);
+	const { session, refreshFonts } = useSession();
+	const personal = session?.fonts ?? null;
 	const [text, setText] = useState<string | null>(() => themeTextSync(ws));
 	// biome-ignore lint/correctness/useExhaustiveDependencies: dataVersion is the "cache changed" signal; re-read on it
 	useEffect(() => {
@@ -35,7 +38,38 @@ export function WorkspaceThemeProvider({
 			live = false;
 		};
 	}, [ws, dataVersion]);
-	const override = useMemo(() => themeOverrideFrom(text), [text]);
+	// The sync version moving is a good moment to look for a new personal font (throttled).
+	// biome-ignore lint/correctness/useExhaustiveDependencies: dataVersion is the trigger
+	useEffect(() => {
+		refreshFonts();
+	}, [dataVersion, refreshFonts]);
+	const override = useMemo(
+		() => themeOverrideFrom(text, personal),
+		[text, personal],
+	);
+	useEffect(() => {
+		if (override) ensureFaces(facesToLoad(override.fonts));
+	}, [override]);
+	return (
+		<ThemeOverrideContext.Provider value={override}>
+			{children}
+		</ThemeOverrideContext.Provider>
+	);
+}
+
+/**
+ * The person's own font choices for screens outside a workspace (workspace
+ * list, sign-in). Inside a workspace, WorkspaceThemeProvider takes over and
+ * lays the same choices over the workspace theme.
+ */
+export function PersonalFontsProvider({
+	children,
+}: {
+	children: React.ReactNode;
+}) {
+	const { session } = useSession();
+	const personal = session?.fonts ?? null;
+	const override = useMemo(() => personalOverrideFrom(personal), [personal]);
 	useEffect(() => {
 		if (override) ensureFaces(facesToLoad(override.fonts));
 	}, [override]);

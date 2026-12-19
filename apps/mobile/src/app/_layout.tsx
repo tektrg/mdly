@@ -3,6 +3,7 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { SessionProvider } from "../lib/appState";
 import { NavigationTheme, useStackOptions } from "../ui/header";
+import { PersonalFontsProvider } from "../ui/ThemeProvider";
 import { useTheme } from "../ui/theme";
 
 function Navigator() {
@@ -27,7 +28,9 @@ export default function RootLayout() {
 	return (
 		<SafeAreaProvider>
 			<SessionProvider>
-				<Navigator />
+				<PersonalFontsProvider>
+					<Navigator />
+				</PersonalFontsProvider>
 			</SessionProvider>
 		</SafeAreaProvider>
 	);

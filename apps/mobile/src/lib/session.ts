@@ -1,4 +1,5 @@
 import type { CloudflareAuth } from "@mdly/cloudflare-client";
+import type { PersonalFonts } from "@mdly/workspace-theme";
 import * as SecureStore from "expo-secure-store";
 
 /**
@@ -15,6 +16,12 @@ export type Session = {
 		/** The account's device aliases (cached from /api/me; absent in older sessions). */
 		aliases?: string[];
 	};
+	/**
+	 * The person's own Mac font choices (never the workspace theme's), cached
+	 * from /api/me/settings. Part of the session so a sign-out or account
+	 * switch drops them with it.
+	 */
+	fonts?: PersonalFonts;
 };
 
 export const DEFAULT_SERVER = "https://garden.theindie.app";

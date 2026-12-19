@@ -1,4 +1,4 @@
-import { getMe } from "@mdly/cloudflare-client";
+import { getMe, getMySettings } from "@mdly/cloudflare-client";
 import {
 	EMPTY_OUTBOX,
 	INITIAL_SYNC,
@@ -6,9 +6,18 @@ import {
 	type SyncState,
 } from "@mdly/team-view";
 import NetInfo from "@react-native-community/netinfo";
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import {
+	createContext,
+	useCallback,
+	useContext,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { AppState } from "react-native";
 import { withAliases } from "../model/identity";
+import { applyServerFonts } from "../model/personalFonts";
 import { forgetEverything } from "./cache";
 import { resetInboxRead } from "./inboxRead";
 import { Outbox } from "./outbox";
@@ -26,7 +35,12 @@ type SessionContext = {
 	session: Session | null | undefined;
 	signIn(session: Session): Promise<void>;
 	signOut(): Promise<void>;
+	/** Pulls the person's personal fonts (throttled; offline or an older server keeps the cached value). */
+	refreshFonts(): void;
 };
+
+/** Foreground / sync-version pulls of the personal fonts are at most this often. */
+const FONTS_PULL_MIN_MS = 30_000;
 
 const Ctx = createContext<SessionContext | null>(null);
 
@@ -35,26 +49,62 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 	useEffect(() => {
 		void loadSession().then(setSession);
 	}, []);
-	// Refresh the account's device aliases (the Mac's old per-computer comment
-	// ids) once per sign-in/launch; offline keeps the cached list.
+	// The latest session, so an async refresh patches the current one (a slow
+	// alias call must not overwrite fonts that arrived meanwhile).
+	const latest = useRef<Session | null | undefined>(undefined);
+	latest.current = session;
+	const patchSession = useCallback(
+		async (token: string, update: (s: Session) => Session) => {
+			const current = latest.current;
+			if (!current || current.token !== token) return;
+			const next = update(current);
+			if (next === current) return;
+			latest.current = next;
+			await saveSession(next);
+			setSession(next);
+		},
+		[],
+	);
+	const lastFontsPull = useRef(0);
+	const pullFonts = useCallback(
+		async (force: boolean) => {
+			const current = latest.current;
+			if (!current) return;
+			const now = Date.now();
+			if (!force && now - lastFontsPull.current < FONTS_PULL_MIN_MS) return;
+			lastFontsPull.current = now;
+			try {
+				const settings = await getMySettings({
+					baseUrl: current.baseUrl,
+					auth: authOf(current),
+				});
+				await patchSession(current.token, (s) => applyServerFonts(s, settings));
+			} catch {
+				// Offline or an older server: the cached value stays.
+			}
+		},
+		[patchSession],
+	);
+	// Once per sign-in/launch: the account's device aliases (the Mac's old
+	// per-computer comment ids) and personal fonts. Offline keeps the cache.
 	const signedInToken = session?.token;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: once per token, not per session object
 	useEffect(() => {
-		if (!session) return;
-		let live = true;
-		void getMe({ baseUrl: session.baseUrl, auth: authOf(session) })
-			.then(async (me) => {
-				if (!live) return;
-				const next = withAliases(session, me.aliases);
-				if (next === session) return;
-				await saveSession(next);
-				if (live) setSession(next);
-			})
+		const current = latest.current;
+		if (!current) return;
+		void getMe({ baseUrl: current.baseUrl, auth: authOf(current) })
+			.then((me) =>
+				patchSession(current.token, (s) => withAliases(s, me.aliases)),
+			)
 			.catch(() => {});
-		return () => {
-			live = false;
-		};
+		void pullFonts(true);
 	}, [signedInToken]);
+	useEffect(() => {
+		const app = AppState.addEventListener("change", (s) => {
+			if (s === "active") void pullFonts(false);
+		});
+		return () => app.remove();
+	}, [pullFonts]);
 	const value = useMemo<SessionContext>(
 		() => ({
 			session,
@@ -74,8 +124,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 				resetInboxRead();
 				setSession(null);
 			},
+			refreshFonts: () => void pullFonts(false),
 		}),
-		[session],
+		[session, pullFonts],
 	);
 	return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -4,7 +4,11 @@
  * font names come from the shared fixed list (@mdly/workspace-theme); the
  * bundled files live in assets/fonts (see ui/fontAssets.ts).
  */
-import type { ThemeFontKey } from "@mdly/workspace-theme";
+import {
+	type PersonalFonts,
+	SYSTEM_EDITOR_FONT,
+	type ThemeFontKey,
+} from "@mdly/workspace-theme";
 
 export type FontRole = "body" | "heading" | "code";
 
@@ -38,7 +42,12 @@ const SYSTEM_FAMILY: Record<string, string | undefined> = {
 
 export type FontChoice =
 	| { kind: "bundled"; family: BundledFamily }
-	| { kind: "system"; family: string | undefined };
+	/** `weights`: the weights a named iOS family ships; a request snaps to one of them. */
+	| {
+			kind: "system";
+			family: string | undefined;
+			weights?: readonly number[];
+	  };
 
 export type FontPlan = Record<FontRole, FontChoice>;
 
@@ -93,6 +102,139 @@ export function facesToLoad(plan: FontPlan): string[] {
 	return [...names];
 }
 
+/**
+ * Families iOS ships with, by the name the Mac shows, and the weights each
+ * has. From Apple's iOS font list (iosfonts.com / Apple's "Fonts Included
+ * with iOS"); not probed on a device. RN picks the face from family +
+ * fontWeight, so a name outside this list is never passed to it: it would
+ * silently render in the default face with the wrong weight.
+ */
+export const IOS_FONT_FAMILIES: Record<string, readonly number[]> = {
+	"American Typewriter": [300, 400, 700],
+	Arial: [400, 700],
+	Avenir: [300, 400, 500, 800, 900],
+	"Avenir Next": [100, 400, 500, 600, 700, 800],
+	"Avenir Next Condensed": [100, 400, 500, 600, 700, 800],
+	Baskerville: [400, 600, 700],
+	"Bodoni 72": [400, 700],
+	Charter: [400, 700, 900],
+	"Chalkboard SE": [300, 400, 700],
+	Cochin: [400, 700],
+	Copperplate: [300, 400, 700],
+	Courier: [400, 700],
+	"Courier New": [400, 700],
+	Didot: [400, 700],
+	Futura: [500, 700],
+	Georgia: [400, 700],
+	"Gill Sans": [300, 400, 600, 700],
+	Helvetica: [300, 400, 700],
+	"Helvetica Neue": [100, 200, 300, 400, 500, 700],
+	"Hoefler Text": [400, 700, 900],
+	"Iowan Old Style": [400, 700, 900],
+	"Marker Felt": [400],
+	Menlo: [400, 700],
+	Noteworthy: [300, 700],
+	Optima: [400, 500, 700, 800],
+	Palatino: [400, 700],
+	Superclarendon: [300, 400, 700, 900],
+	Thonburi: [300, 400, 700],
+	"Times New Roman": [400, 700],
+	"Trebuchet MS": [400, 700],
+	Verdana: [400, 700],
+};
+
+/** Mac family names that are Apple's own faces, which iOS has as design families. */
+const APPLE_DESIGN_FAMILY: Record<string, string | undefined> = {
+	"sf pro": undefined,
+	"sf pro text": undefined,
+	"sf pro display": undefined,
+	"san francisco": undefined,
+	"system-ui": undefined,
+	"sf pro rounded": "ui-rounded",
+	"new york": "ui-serif",
+	"sf mono": "ui-monospace",
+	"sf compact": undefined,
+};
+
+const SYSTEM_DEFAULT: FontChoice = { kind: "system", family: undefined };
+
+/** Mac family aliases for an iOS built-in. */
+const IOS_ALIAS: Record<string, string> = { times: "Times New Roman" };
+
+const BY_LOWERCASE = new Map<string, string>([
+	...Object.keys(BUNDLED_FACES).map((n) => [n.toLowerCase(), n] as const),
+	...Object.keys(IOS_FONT_FAMILIES).map((n) => [n.toLowerCase(), n] as const),
+]);
+
+/**
+ * One font family name from the Mac (any installed family) → a face the
+ * phone can draw: a bundled file, an iOS built-in by name, or the system
+ * font. Never throws; a Mac-only font is the system font.
+ */
+export function macFamilyChoice(name: string): FontChoice {
+	const key = name.trim().toLowerCase();
+	if (Object.hasOwn(APPLE_DESIGN_FAMILY, key))
+		return { kind: "system", family: APPLE_DESIGN_FAMILY[key] };
+	const canonical = Object.hasOwn(IOS_ALIAS, key)
+		? IOS_ALIAS[key]
+		: BY_LOWERCASE.get(key);
+	if (canonical === undefined) return SYSTEM_DEFAULT;
+	if (Object.hasOwn(BUNDLED_FACES, canonical))
+		return { kind: "bundled", family: canonical as BundledFamily };
+	return {
+		kind: "system",
+		family: canonical,
+		weights: IOS_FONT_FAMILIES[canonical],
+	};
+}
+
+/** The Mac's heading-font ids (apps/desktop HEADING_FONT_OPTIONS) on the phone. */
+function macHeadingChoice(id: string): FontChoice | null {
+	switch (id) {
+		case "default":
+			return null;
+		case "fraunces":
+			return { kind: "bundled", family: "Fraunces" };
+		case "instrument-serif":
+			return { kind: "bundled", family: "Instrument Serif" };
+		case "system-serif":
+			return { kind: "system", family: "ui-serif" };
+		default:
+			return SYSTEM_DEFAULT;
+	}
+}
+
+/**
+ * The owner's personal Mac choices laid over a plan (precedence: personal >
+ * workspace theme > defaults). The editor font replaces the body role (notes
+ * and the UI around them), the heading font the heading role; code is never
+ * touched. "system" / "default" mean no personal choice.
+ */
+export function personalFontPlan(
+	plan: FontPlan,
+	personal: PersonalFonts | null,
+): FontPlan {
+	if (!personal) return plan;
+	const next = { ...plan };
+	if (personal.editorFont !== SYSTEM_EDITOR_FONT)
+		next.body = macFamilyChoice(personal.editorFont);
+	const heading = macHeadingChoice(personal.headingFont);
+	if (heading) next.heading = heading;
+	return next;
+}
+
+/** The weight in `available` nearest to `weight` (a tie goes to the heavier). */
+function snapWeight(available: readonly number[], weight: number): number {
+	let best = available[0] ?? weight;
+	for (const w of available)
+		if (
+			Math.abs(w - weight) < Math.abs(best - weight) ||
+			(Math.abs(w - weight) === Math.abs(best - weight) && w > best)
+		)
+			best = w;
+	return best;
+}
+
 /** Numeric weight from a RN `fontWeight` value (default regular). */
 export function weightOf(value: string | number | undefined): number {
 	if (value === undefined || value === "normal") return 400;
@@ -119,9 +261,14 @@ export function resolveFont(
 	loaded: ReadonlySet<string>,
 ): ResolvedFont {
 	const choice = plan[role];
+	if (choice.kind === "system") {
+		const w = choice.weights ? snapWeight(choice.weights, weight) : weight;
+		return {
+			fontFamily: choice.family,
+			fontWeight: w === 400 ? undefined : String(w),
+		};
+	}
 	const asWeight = weight === 400 ? undefined : String(weight);
-	if (choice.kind === "system")
-		return { fontFamily: choice.family, fontWeight: asWeight };
 	const shipped: readonly number[] = BUNDLED_FACES[choice.family];
 	const bold = weight >= 600 && shipped.includes(600) ? 600 : 400;
 	const name = faceName(choice.family, bold);
