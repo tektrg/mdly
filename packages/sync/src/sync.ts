@@ -554,7 +554,7 @@ export async function planSidecars(
 			remote.path === THEME_FILE_PATH &&
 			baseline[remote.path]?.hash === remote.contentHash
 		) {
-			(ops.toDelete ??= []).push(remote.path);
+			ops.toDelete = [...(ops.toDelete ?? []), remote.path];
 			continue;
 		}
 		ops.toPull.push({
