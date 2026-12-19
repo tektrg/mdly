@@ -58,6 +58,8 @@ export default defineConfig({
 					// Path patterns + saved-view model, shared with mdly Mobile.
 					"@mdly/saved-views",
 					"@mdly/saved-views/textPattern",
+					// Workspace theme model, shared with mdly Mobile.
+					"@mdly/workspace-theme",
 					"@mdly/team-view",
 					"@mdly/team-view/frontMatter",
 					"@mdly/team-view/inbox",
