@@ -6,7 +6,7 @@ import { useSession } from "../lib/appState";
 import { describe } from "../lib/errors";
 import { DEFAULT_SERVER, savePendingServer } from "../lib/session";
 import { isDeviceToken, normalizeServerUrl } from "../model/deepLink";
-import { Button, useTextStyles } from "../ui/components";
+import { Button } from "../ui/components";
 import { Text, TextInput } from "../ui/Text";
 import { useTheme } from "../ui/theme";
 
@@ -23,7 +23,6 @@ type Phase =
  */
 export default function SignIn() {
 	const theme = useTheme();
-	const t = useTextStyles();
 	const { signIn } = useSession();
 	const [server, setServer] = useState(DEFAULT_SERVER);
 	const [email, setEmail] = useState("");
@@ -37,7 +36,6 @@ export default function SignIn() {
 		padding: theme.space["3"],
 		color: theme.color.text,
 		backgroundColor: theme.color.raised,
-		fontSize: 16,
 	};
 
 	async function sendLink() {
@@ -96,10 +94,10 @@ export default function SignIn() {
 					gap: theme.space["4"],
 				}}
 			>
-				<Text style={t.title}>mdly Mobile</Text>
-				<Text style={t.meta}>Read your team's workspaces, offline too.</Text>
+				<Text type="title">mdly Mobile</Text>
+				<Text type="meta">Read your team's workspaces, offline too.</Text>
 				<View style={{ gap: theme.space["2"] }}>
-					<Text style={t.meta}>Server</Text>
+					<Text type="meta">Server</Text>
 					<TextInput
 						value={server}
 						onChangeText={setServer}
@@ -111,7 +109,7 @@ export default function SignIn() {
 					/>
 				</View>
 				<View style={{ gap: theme.space["2"] }}>
-					<Text style={t.meta}>Email</Text>
+					<Text type="meta">Email</Text>
 					<TextInput
 						value={email}
 						onChangeText={setEmail}
@@ -132,7 +130,7 @@ export default function SignIn() {
 					/>
 				</View>
 				{phase.kind === "sent" ? (
-					<Text style={t.body}>
+					<Text type="body">
 						Check {phase.email} on this iPhone and tap the link. It opens this
 						app.
 					</Text>
@@ -141,7 +139,7 @@ export default function SignIn() {
 					<Text style={{ color: theme.color.need }}>{phase.message}</Text>
 				) : null}
 				<View style={{ gap: theme.space["2"], marginTop: theme.space["6"] }}>
-					<Text style={t.meta}>
+					<Text type="meta">
 						Or paste a device token (Members screen on Mac or web)
 					</Text>
 					<TextInput

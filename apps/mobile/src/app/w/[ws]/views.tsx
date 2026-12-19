@@ -8,12 +8,7 @@ import {
 import { FlatList, Pressable, View } from "react-native";
 import { useWorkspaceSync } from "../../../lib/appState";
 import { useSavedViews } from "../../../lib/savedViews";
-import {
-	Empty,
-	Screen,
-	SyncBanner,
-	useTextStyles,
-} from "../../../ui/components";
+import { Empty, Screen, SyncBanner } from "../../../ui/components";
 import { Text } from "../../../ui/Text";
 import { useTheme } from "../../../ui/theme";
 
@@ -23,7 +18,6 @@ export default function Views() {
 	const { sync, state } = useWorkspaceSync(ws);
 	const list = useSavedViews(ws);
 	const theme = useTheme();
-	const t = useTextStyles();
 
 	return (
 		<Screen>
@@ -71,10 +65,10 @@ export default function Views() {
 							>
 								<Icon size={20} color={theme.color.textSecondary} />
 								<View style={{ flex: 1, gap: theme.space["1"] }}>
-									<Text style={t.title} numberOfLines={1}>
+									<Text type="title" numberOfLines={1}>
 										{item.name}
 									</Text>
-									<Text style={t.meta}>
+									<Text type="meta">
 										{item.kind === "unsupported"
 											? `${item.viewType[0]?.toUpperCase()}${item.viewType.slice(1)} view · not supported on phone yet`
 											: item.kind === "board"

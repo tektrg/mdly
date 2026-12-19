@@ -7,6 +7,7 @@ import {
 	type TextStyle,
 } from "react-native";
 import { type FontRole, resolveFont, weightOf } from "../model/fonts";
+import { TYPE_SCALE, type TypeRole } from "../model/typeScale";
 import { useLoadedFaces } from "./fontAssets";
 import { useTheme } from "./theme";
 
@@ -32,20 +33,49 @@ export function useFontStyle(
 	};
 }
 
+/** Size, line height, weight of a type-scale role as style. */
+function roleStyle(type: TypeRole | undefined): TextStyle | undefined {
+	if (!type) return undefined;
+	const { fontSize, lineHeight, fontWeight } = TYPE_SCALE[type];
+	return { fontSize, lineHeight, ...(fontWeight ? { fontWeight } : {}) };
+}
+
 /**
  * react-native's Text, in the workspace theme's font. `font` picks which of
  * the theme's three fonts: body (default, notes and UI), heading, or code.
+ * `type` picks the type-scale role: its size and its Dynamic Type cap.
  */
 export function Text({
 	font: fontRole = "body",
+	type,
 	style,
 	...props
-}: TextProps & { font?: FontRole }) {
-	const font = useFontStyle(style, fontRole);
-	return <RNText {...props} style={[style, font]} />;
+}: TextProps & { font?: FontRole; type?: TypeRole }) {
+	const merged = [roleStyle(type), style];
+	const font = useFontStyle(merged, fontRole);
+	return (
+		<RNText
+			maxFontSizeMultiplier={
+				type ? TYPE_SCALE[type].maxFontSizeMultiplier : undefined
+			}
+			{...props}
+			style={[merged, font]}
+		/>
+	);
 }
 
-export function TextInput({ style, ...props }: TextInputProps) {
-	const font = useFontStyle(style as TextProps["style"], "body");
-	return <RNTextInput {...props} style={[style, font]} />;
+export function TextInput({
+	style,
+	type = "input",
+	...props
+}: TextInputProps & { type?: TypeRole }) {
+	const merged = [roleStyle(type), style];
+	const font = useFontStyle(merged as TextProps["style"], "body");
+	return (
+		<RNTextInput
+			maxFontSizeMultiplier={TYPE_SCALE[type].maxFontSizeMultiplier}
+			{...props}
+			style={[merged, font]}
+		/>
+	);
 }

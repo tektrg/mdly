@@ -5,10 +5,22 @@ import {
 import { resolveMarkdownAssetPath } from "@mdly/team-view";
 import { Image } from "expo-image";
 import { useEffect, useState } from "react";
-import { Linking, ScrollView, type TextStyle, View } from "react-native";
+import {
+	Linking,
+	ScrollView,
+	type TextStyle,
+	useWindowDimensions,
+	View,
+} from "react-native";
 import { assetStorageId } from "../lib/cache";
 import type { FontRole } from "../model/fonts";
 import type { Block, Inline } from "../model/markdownBlocks";
+import {
+	headingRole,
+	scaledWidth,
+	TYPE_SCALE,
+	type TypeRole,
+} from "../model/typeScale";
 import { Text } from "./Text";
 import { type Theme, useTheme } from "./theme";
 
@@ -16,16 +28,18 @@ function InlineText({
 	parts,
 	style,
 	font = "body",
+	type = "body",
 }: {
 	parts: Inline[];
 	style: TextStyle;
 	font?: FontRole;
+	type?: TypeRole;
 }) {
 	const theme = useTheme();
 	// Nested runs re-resolve the theme font, so they carry the block's role and weight.
-	const base = style.fontWeight;
+	const base = style.fontWeight ?? TYPE_SCALE[type].fontWeight;
 	return (
-		<Text style={style} font={font}>
+		<Text type={type} style={style} font={font}>
 			{parts.map((p, i) => {
 				const key = `${i}`;
 				if (p.kind === "break") return "\n";
@@ -57,6 +71,7 @@ function InlineText({
 								parts={p.children}
 								style={{ fontWeight: base }}
 								font={font}
+								type={type}
 							/>
 						</Text>
 					);
@@ -152,7 +167,8 @@ export function MarkdownBlock({
 }) {
 	const theme = useTheme();
 	const c = theme.color;
-	const body: TextStyle = { color: c.text, fontSize: 16, lineHeight: 24 };
+	const { fontScale } = useWindowDimensions();
+	const body: TextStyle = { color: c.text };
 	const wrap = (child: React.ReactNode) => (
 		<View
 			style={{
@@ -166,17 +182,11 @@ export function MarkdownBlock({
 	);
 	switch (block.kind) {
 		case "heading": {
-			const size = [28, 23, 20, 18, 17, 16][block.level - 1] ?? 16;
 			return wrap(
 				<InlineText
 					parts={block.inlines}
-					style={{
-						...body,
-						fontSize: size,
-						lineHeight: size * 1.3,
-						fontWeight: "700",
-						marginTop: theme.space["3"],
-					}}
+					type={headingRole(block.level)}
+					style={{ ...body, marginTop: theme.space["3"] }}
 					font="heading"
 				/>,
 			);
@@ -207,7 +217,7 @@ export function MarkdownBlock({
 						gap: theme.space["2"],
 					}}
 				>
-					<Text style={{ ...body, color: c.textMuted }}>
+					<Text type="body" style={{ ...body, color: c.textMuted }}>
 						{block.checked === null
 							? block.marker
 							: block.checked
@@ -227,8 +237,8 @@ export function MarkdownBlock({
 				>
 					<Text
 						font="code"
+						type="code"
 						style={{
-							fontSize: 13,
 							color: c.text,
 							padding: theme.space["3"],
 						}}
@@ -261,15 +271,15 @@ export function MarkdownBlock({
 									<View
 										// biome-ignore lint/suspicious/noArrayIndexKey: table cells are a static parse; position is the identity
 										key={`${i}`}
-										style={{ width: 140, padding: theme.space["2"] }}
+										style={{
+											width: scaledWidth(140, "cell", fontScale),
+											padding: theme.space["2"],
+										}}
 									>
 										<InlineText
 											parts={cell}
-											style={{
-												...body,
-												fontSize: 14,
-												fontWeight: r === 0 ? "600" : undefined,
-											}}
+											type={r === 0 ? "cellHead" : "cell"}
+											style={body}
 										/>
 									</View>
 								))}

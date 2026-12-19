@@ -12,12 +12,7 @@ import { FlatList, Pressable, RefreshControl, View } from "react-native";
 import { useWorkspaceSync } from "../../../lib/appState";
 import { listFileMeta } from "../../../lib/cache";
 import { useInbox } from "../../../lib/inboxRead";
-import {
-	Empty,
-	Screen,
-	SyncBanner,
-	useTextStyles,
-} from "../../../ui/components";
+import { Empty, Screen, SyncBanner } from "../../../ui/components";
 import { Text, TextInput } from "../../../ui/Text";
 import { useTheme } from "../../../ui/theme";
 
@@ -26,7 +21,6 @@ export default function Docs() {
 	const { ws } = useLocalSearchParams<{ ws: string }>();
 	const { sync, state, dataVersion } = useWorkspaceSync(ws);
 	const theme = useTheme();
-	const t = useTextStyles();
 	const [docs, setDocs] = useState<DocMeta[] | null>(null);
 	const [query, setQuery] = useState("");
 
@@ -94,21 +88,15 @@ export default function Docs() {
 											top: -6,
 											right: -10,
 											minWidth: 16,
-											height: 16,
-											borderRadius: 8,
-											paddingHorizontal: 4,
+											minHeight: 16,
+											borderRadius: theme.radius.full,
+											paddingHorizontal: theme.space["1"],
 											alignItems: "center",
 											justifyContent: "center",
 											backgroundColor: theme.color.accent,
 										}}
 									>
-										<Text
-											style={{
-												color: theme.color.onAccent,
-												fontSize: 11,
-												fontWeight: "700",
-											}}
-										>
+										<Text type="badge" style={{ color: theme.color.onAccent }}>
 											{unreadCount > 99 ? "99+" : unreadCount}
 										</Text>
 									</View>
@@ -132,7 +120,6 @@ export default function Docs() {
 					borderRadius: theme.radius.md,
 					backgroundColor: theme.color.sunken,
 					color: theme.color.text,
-					fontSize: 16,
 				}}
 			/>
 			<FlatList
@@ -183,11 +170,11 @@ export default function Docs() {
 							{item.pinned ? (
 								<Pin size={14} color={theme.color.accentText} />
 							) : null}
-							<Text style={[t.title, { flex: 1 }]} numberOfLines={1}>
+							<Text type="title" style={{ flex: 1 }} numberOfLines={1}>
 								{noteTitle(item.path)}
 							</Text>
 						</View>
-						<Text style={t.meta} numberOfLines={1}>
+						<Text type="meta" numberOfLines={1}>
 							{[
 								noteFolder(item.path),
 								agoLabel(Date.now() - item.updatedAt),

@@ -16,12 +16,8 @@ import {
 } from "react-native";
 import { useWorkspaceSync } from "../../../lib/appState";
 import { useViewResult } from "../../../lib/savedViews";
-import {
-	Empty,
-	Screen,
-	SyncBanner,
-	useTextStyles,
-} from "../../../ui/components";
+import { scaledWidth } from "../../../model/typeScale";
+import { Empty, Screen, SyncBanner } from "../../../ui/components";
 import { Text } from "../../../ui/Text";
 import { type Theme, useTheme } from "../../../ui/theme";
 
@@ -75,7 +71,6 @@ export default function SavedView() {
 }
 
 function Status({ result, filling }: { result: ViewResult; filling: boolean }) {
-	const t = useTextStyles();
 	const theme = useTheme();
 	const parts = [
 		`${result.rows.length} note${result.rows.length === 1 ? "" : "s"}`,
@@ -85,13 +80,11 @@ function Status({ result, filling }: { result: ViewResult; filling: boolean }) {
 	if (filling) parts.push("updating…");
 	return (
 		<Text
-			style={[
-				t.meta,
-				{
-					paddingHorizontal: theme.space["4"],
-					paddingVertical: theme.space["2"],
-				},
-			]}
+			type="meta"
+			style={{
+				paddingHorizontal: theme.space["4"],
+				paddingVertical: theme.space["2"],
+			}}
 		>
 			{parts.join(" · ")}
 		</Text>
@@ -146,9 +139,11 @@ function Table({
 	filling: boolean;
 }) {
 	const theme = useTheme();
-	const t = useTextStyles();
 	const lines = useMemo(() => tableLines(result), [result]);
-	const width = (c: ViewColumn) => (c.id === "name" ? NAME_WIDTH : CELL_WIDTH);
+	// Columns grow with (capped) Dynamic Type so a cell holds the same words.
+	const { fontScale } = useWindowDimensions();
+	const width = (c: ViewColumn) =>
+		scaledWidth(c.id === "name" ? NAME_WIDTH : CELL_WIDTH, "cell", fontScale);
 	const total = result.columns.reduce((n, c) => n + width(c), 0);
 	if (result.rows.length === 0 && result.unsynced.length === 0)
 		return <Empty text="No notes match this view." />;
@@ -168,11 +163,8 @@ function Table({
 						{result.columns.map((c) => (
 							<Text
 								key={c.id}
-								style={[
-									t.meta,
-									cellStyle(theme, width(c)),
-									{ fontWeight: "600" },
-								]}
+								type="cellHead"
+								style={cellStyle(theme, width(c))}
 								numberOfLines={1}
 							>
 								{c.label}
@@ -189,16 +181,13 @@ function Table({
 							if (item.kind === "section")
 								return (
 									<Text
-										style={[
-											t.meta,
-											{
-												fontWeight: "600",
-												paddingHorizontal: theme.space["3"],
-												paddingTop: theme.space["4"],
-												paddingBottom: theme.space["1"],
-												backgroundColor: theme.color.canvas,
-											},
-										]}
+										type="cellHead"
+										style={{
+											paddingHorizontal: theme.space["3"],
+											paddingTop: theme.space["4"],
+											paddingBottom: theme.space["1"],
+											backgroundColor: theme.color.canvas,
+										}}
 									>
 										{item.label} · {item.count}
 									</Text>
@@ -222,18 +211,16 @@ function Table({
 											<Text
 												key={c.id}
 												numberOfLines={1}
-												style={[
-													c.id === "name" ? t.title : t.body,
-													cellStyle(theme, width(c)),
-													{ fontSize: 15 },
-												]}
+												type={c.id === "name" ? "title" : "cell"}
+												style={cellStyle(theme, width(c))}
 											>
 												{item.row.cells[c.id] ?? ""}
 											</Text>
 										))
 									) : (
 										<Text
-											style={[t.meta, cellStyle(theme, total)]}
+											type="meta"
+											style={cellStyle(theme, total)}
 											numberOfLines={1}
 										>
 											{noteTitle(path)} · connect to load its properties
@@ -259,7 +246,6 @@ function Board({
 	filling: boolean;
 }) {
 	const theme = useTheme();
-	const t = useTextStyles();
 	const { width: screen } = useWindowDimensions();
 	const columnWidth = Math.round(screen * 0.85);
 	const groups: ViewGroup[] = result.groups ?? [];
@@ -290,8 +276,8 @@ function Board({
 							borderRadius: theme.radius.md,
 						}}
 					>
-						<Text style={[t.title, { padding: theme.space["3"] }]}>
-							{group.label} <Text style={t.meta}>{group.rows.length}</Text>
+						<Text type="title" style={{ padding: theme.space["3"] }}>
+							{group.label} <Text type="meta">{group.rows.length}</Text>
 						</Text>
 						<FlatList
 							data={group.rows}
@@ -304,7 +290,7 @@ function Board({
 								paddingBottom: theme.space["16"],
 							}}
 							ListEmptyComponent={
-								<Text style={[t.meta, { padding: theme.space["2"] }]}>
+								<Text type="meta" style={{ padding: theme.space["2"] }}>
 									No notes
 								</Text>
 							}
@@ -321,12 +307,12 @@ function Board({
 											: theme.color.raised,
 									})}
 								>
-									<Text style={t.title} numberOfLines={2}>
+									<Text type="title" numberOfLines={2}>
 										{item.cells.name}
 									</Text>
 									{fields.map((f) =>
 										item.cells[f.id] ? (
-											<Text key={f.id} style={t.meta} numberOfLines={1}>
+											<Text key={f.id} type="meta" numberOfLines={1}>
 												{f.label}: {item.cells[f.id]}
 											</Text>
 										) : null,
@@ -338,7 +324,7 @@ function Board({
 				)}
 			/>
 			{result.unsynced.length ? (
-				<Text style={[t.meta, { padding: theme.space["4"] }]}>
+				<Text type="meta" style={{ padding: theme.space["4"] }}>
 					{result.unsynced.length} note
 					{result.unsynced.length === 1 ? "" : "s"} in this view aren't on this
 					phone yet. Connect to load them.

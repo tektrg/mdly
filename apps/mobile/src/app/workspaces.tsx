@@ -12,7 +12,7 @@ import {
 } from "../lib/cache";
 import { describe } from "../lib/errors";
 import { authOf } from "../lib/session";
-import { Empty, Screen, useTextStyles } from "../ui/components";
+import { Empty, Screen } from "../ui/components";
 import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
 
@@ -20,7 +20,6 @@ import { useTheme } from "../ui/theme";
 export default function Workspaces() {
 	const { session, signOut } = useSession();
 	const theme = useTheme();
-	const t = useTextStyles();
 	const [rows, setRows] = useState<WorkspaceRow[] | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [refreshing, setRefreshing] = useState(false);
@@ -108,8 +107,8 @@ export default function Workspaces() {
 						})}
 					>
 						<View style={{ flex: 1, gap: theme.space["1"] }}>
-							<Text style={t.title}>{item.name}</Text>
-							<Text style={t.meta}>
+							<Text type="title">{item.name}</Text>
+							<Text type="meta">
 								{item.lastSyncedAt
 									? `Saved on this phone, synced ${agoLabel(Date.now() - item.lastSyncedAt)}`
 									: "Not downloaded yet"}
@@ -120,7 +119,7 @@ export default function Workspaces() {
 				)}
 			/>
 			{session ? (
-				<Text style={[t.meta, { padding: theme.space["4"] }]}>
+				<Text type="meta" style={{ padding: theme.space["4"] }}>
 					Signed in as {session.user.email ?? session.user.displayName}
 				</Text>
 			) : null}

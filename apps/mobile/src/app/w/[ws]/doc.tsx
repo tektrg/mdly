@@ -14,7 +14,7 @@ import NetInfo from "@react-native-community/netinfo";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { MessageSquare, Pin, PinOff } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Pressable, View } from "react-native";
+import { FlatList, Pressable, useWindowDimensions, View } from "react-native";
 import { useOutbox, useSession, useWorkspaceSync } from "../../../lib/appState";
 import { docBody, markOpened, setPinned } from "../../../lib/cache";
 import {
@@ -36,19 +36,14 @@ import {
 	findQuoteBlock,
 	parseBlocks,
 } from "../../../model/markdownBlocks";
+import { scaledWidth } from "../../../model/typeScale";
 import {
 	CommentsSheet,
 	NewThreadSheet,
 	ReviewControl,
 	ThreadCard,
 } from "../../../ui/comments";
-import {
-	Button,
-	Empty,
-	Screen,
-	SyncBanner,
-	useTextStyles,
-} from "../../../ui/components";
+import { Button, Empty, Screen, SyncBanner } from "../../../ui/components";
 import { MarkdownBlock } from "../../../ui/MarkdownBlock";
 import { Text } from "../../../ui/Text";
 import { useTheme } from "../../../ui/theme";
@@ -77,7 +72,7 @@ export default function Doc() {
 	const { session } = useSession();
 	const { sync, state, dataVersion } = useWorkspaceSync(ws);
 	const theme = useTheme();
-	const t = useTextStyles();
+	const { fontScale } = useWindowDimensions();
 	const [load, setLoad] = useState<Load>({ kind: "loading" });
 	const [pinned, setPinnedState] = useState(false);
 	const list = useRef<FlatList>(null);
@@ -267,24 +262,28 @@ export default function Doc() {
 					key={p.key}
 					style={{ flexDirection: "row", gap: theme.space["3"] }}
 				>
-					<Text style={[t.meta, { width: 110 }]} numberOfLines={1}>
+					<Text
+						type="meta"
+						style={{ width: scaledWidth(110, "meta", fontScale) }}
+						numberOfLines={1}
+					>
 						{p.key}
 					</Text>
-					<Text style={[t.body, { flex: 1, fontSize: 14 }]}>{p.value}</Text>
+					<Text type="label" style={{ flex: 1 }}>
+						{p.value}
+					</Text>
 				</View>
 			))}
 			{view.invalidFrontMatter ? (
-				<Text style={t.meta} font="code">
+				<Text type="meta" font="code">
 					{view.invalidFrontMatter}
 				</Text>
 			) : null}
 			{load.kind === "ready" && load.stale ? (
-				<Text style={t.meta}>Showing saved copy, updating…</Text>
+				<Text type="meta">Showing saved copy, updating…</Text>
 			) : null}
 			{quote && target < 0 ? (
-				<Text style={t.meta}>
-					The commented text is no longer in this note.
-				</Text>
+				<Text type="meta">The commented text is no longer in this note.</Text>
 			) : null}
 		</View>
 	) : null;

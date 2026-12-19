@@ -10,7 +10,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { FlatList, Modal, Pressable, View } from "react-native";
 import { loadDraft, saveDraft } from "../lib/cache";
-import { Button, Chip, useTextStyles } from "./components";
+import { Button, Chip } from "./components";
 import { Text, TextInput } from "./Text";
 import { useTheme } from "./theme";
 
@@ -24,12 +24,11 @@ export function WriteStatus({
 	onRetry: () => void;
 	onDiscard: () => void;
 }) {
-	const t = useTextStyles();
 	const theme = useTheme();
-	if (status.state === "sending") return <Text style={t.meta}>Sending…</Text>;
+	if (status.state === "sending") return <Text type="meta">Sending…</Text>;
 	if (status.state === "queued")
 		return (
-			<Text style={t.meta}>
+			<Text type="meta">
 				{status.lastError ? "Waiting to send (will retry)" : "Waiting to send"}
 			</Text>
 		);
@@ -43,7 +42,7 @@ export function WriteStatus({
 					flexWrap: "wrap",
 				}}
 			>
-				<Text style={[t.meta, { color: theme.color.need }]}>
+				<Text type="meta" style={{ color: theme.color.need }}>
 					Not sent: {status.error}
 				</Text>
 				<Pressable accessibilityRole="button" onPress={onRetry} hitSlop={8}>
@@ -113,7 +112,6 @@ export function Composer({
 					borderRadius: theme.radius.button,
 					paddingHorizontal: theme.space["3"],
 					paddingVertical: theme.space["2"],
-					fontSize: 16,
 				}}
 			/>
 			<Button
@@ -153,7 +151,6 @@ export function ThreadCard({
 	onDiscard: (outboxId: string) => void;
 }) {
 	const theme = useTheme();
-	const t = useTextStyles();
 	const resolved = thread.state === "resolved";
 	return (
 		<View
@@ -173,7 +170,8 @@ export function ThreadCard({
 				}}
 			>
 				<Text
-					style={[t.meta, { flex: 1, fontStyle: "italic" }]}
+					type="meta"
+					style={{ flex: 1, fontStyle: "italic" }}
 					numberOfLines={2}
 				>
 					“{thread.opener.anchor.quote}”
@@ -192,7 +190,7 @@ export function ThreadCard({
 								: "deleted this";
 				return (
 					<View key={e.id} style={{ gap: theme.space["1"] }}>
-						<Text style={t.meta}>
+						<Text type="meta">
 							<Text
 								style={{ fontWeight: "600", color: theme.color.textSecondary }}
 							>
@@ -201,9 +199,7 @@ export function ThreadCard({
 							{label ? ` ${label}` : ""} ·{" "}
 							{p ? "now" : relativeTime(eventTime(e.id), now)}
 						</Text>
-						{"text" in e && e.text ? (
-							<Text style={t.body}>{e.text}</Text>
-						) : null}
+						{"text" in e && e.text ? <Text type="body">{e.text}</Text> : null}
 						{p ? (
 							<WriteStatus
 								status={p.status}
@@ -251,7 +247,6 @@ export function ReviewControl({
 	onDiscard: () => void;
 }) {
 	const theme = useTheme();
-	const t = useTextStyles();
 	const [open, setOpen] = useState(false);
 	const all = value && !options.includes(value) ? [value, ...options] : options;
 	return (
@@ -316,7 +311,7 @@ export function ReviewControl({
 						borderRadius: theme.radius.button,
 					}}
 				>
-					<Text style={[t.body, { color: theme.color.warn }]}>
+					<Text type="body" style={{ color: theme.color.warn }}>
 						Changed by someone else to “{status.theirValue ?? "nothing"}”.
 					</Text>
 					<View style={{ flexDirection: "row", gap: theme.space["2"] }}>
@@ -348,7 +343,6 @@ export function NewThreadSheet({
 	onSubmit: (quote: string, text: string) => string | null;
 }) {
 	const theme = useTheme();
-	const t = useTextStyles();
 	const [selection, setSelection] = useState({ start: 0, end: 0 });
 	const [error, setError] = useState<string | null>(null);
 	useEffect(() => {
@@ -374,10 +368,12 @@ export function NewThreadSheet({
 				}}
 			>
 				<View style={{ flexDirection: "row", alignItems: "center" }}>
-					<Text style={[t.title, { flex: 1 }]}>Comment on a passage</Text>
+					<Text type="title" style={{ flex: 1 }}>
+						Comment on a passage
+					</Text>
 					<Button kind="plain" label="Cancel" onPress={onClose} />
 				</View>
-				<Text style={t.meta}>
+				<Text type="meta">
 					Select the words to comment on (the whole passage is selected).
 				</Text>
 				<TextInput
@@ -398,12 +394,13 @@ export function NewThreadSheet({
 						backgroundColor: theme.color.sunken,
 						borderRadius: theme.radius.button,
 						padding: theme.space["3"],
-						fontSize: 16,
 						maxHeight: 220,
 					}}
 				/>
 				{error ? (
-					<Text style={[t.meta, { color: theme.color.need }]}>{error}</Text>
+					<Text type="meta" style={{ color: theme.color.need }}>
+						{error}
+					</Text>
 				) : null}
 				<Composer
 					draftKey={draftKey}
@@ -447,7 +444,6 @@ export function CommentsSheet({
 	renderThread: (thread: CommentThread) => React.ReactElement;
 }) {
 	const theme = useTheme();
-	const t = useTextStyles();
 	const shown = threads.filter((th) => th.state !== "deleted");
 	return (
 		<Modal
@@ -466,7 +462,7 @@ export function CommentsSheet({
 						borderBottomColor: theme.color.borderSubtle,
 					}}
 				>
-					<Text style={[t.title, { flex: 1 }]}>
+					<Text type="title" style={{ flex: 1 }}>
 						Comments{shown.length ? ` (${shown.length})` : ""}
 					</Text>
 					<Button kind="plain" label="Done" onPress={onClose} />
@@ -478,19 +474,17 @@ export function CommentsSheet({
 					automaticallyAdjustKeyboardInsets
 					ListHeaderComponent={
 						<Text
-							style={[
-								t.meta,
-								{
-									paddingHorizontal: theme.space["4"],
-									paddingTop: theme.space["3"],
-								},
-							]}
+							type="meta"
+							style={{
+								paddingHorizontal: theme.space["4"],
+								paddingTop: theme.space["3"],
+							}}
 						>
 							{hint}
 						</Text>
 					}
 					ListEmptyComponent={
-						<Text style={[t.body, { padding: theme.space["4"] }]}>
+						<Text type="body" style={{ padding: theme.space["4"] }}>
 							No comments yet.
 						</Text>
 					}

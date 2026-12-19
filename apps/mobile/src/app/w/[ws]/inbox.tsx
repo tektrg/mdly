@@ -12,13 +12,7 @@ import { useMemo, useState } from "react";
 import { Alert, FlatList, Pressable, View } from "react-native";
 import { useWorkspaceSync } from "../../../lib/appState";
 import { useInbox } from "../../../lib/inboxRead";
-import {
-	Chip,
-	Empty,
-	Screen,
-	SyncBanner,
-	useTextStyles,
-} from "../../../ui/components";
+import { Chip, Empty, Screen, SyncBanner } from "../../../ui/components";
 import { Text } from "../../../ui/Text";
 import { useTheme } from "../../../ui/theme";
 
@@ -76,7 +70,6 @@ export default function InboxScreen() {
 	const { ws } = useLocalSearchParams<{ ws: string }>();
 	const { sync, state } = useWorkspaceSync(ws);
 	const theme = useTheme();
-	const t = useTextStyles();
 	const inbox = useInbox(ws);
 	const { rows, me, unread } = inbox;
 	const [filter, setFilter] = useState<InboxStateFilter>("open");
@@ -234,10 +227,8 @@ export default function InboxScreen() {
 									/>
 								) : null}
 								<Text
-									style={[
-										t.title,
-										{ flex: 1, fontWeight: isUnread ? "800" : "500" },
-									]}
+									type="title"
+									style={{ flex: 1, fontWeight: isUnread ? "800" : "500" }}
 									numberOfLines={1}
 								>
 									{item.title}
@@ -248,19 +239,20 @@ export default function InboxScreen() {
 							</View>
 							{item.quote ? (
 								<Text
-									style={[t.meta, { fontStyle: "italic" }]}
+									type="meta"
+									style={{ fontStyle: "italic" }}
 									numberOfLines={1}
 								>
 									“{item.quote}”
 								</Text>
 							) : null}
-							<Text style={t.body} numberOfLines={2}>
+							<Text type="body" numberOfLines={2}>
 								<Text style={{ fontWeight: "600" }}>
 									{authorLabel(item.latest.by, me)}:{" "}
 								</Text>
 								{item.latest.text}
 							</Text>
-							<Text style={t.meta}>
+							<Text type="meta">
 								{[
 									relativeTime(item.lastActivity, now),
 									item.replyCount ? `${item.replyCount} replies` : null,

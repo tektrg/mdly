@@ -2,12 +2,7 @@ import type { SyncState } from "@mdly/team-view";
 import { syncBanner } from "@mdly/team-view";
 import { CloudOff, RefreshCw } from "lucide-react-native";
 import { useEffect, useState } from "react";
-import {
-	ActivityIndicator,
-	Pressable,
-	type TextStyle,
-	View,
-} from "react-native";
+import { ActivityIndicator, Pressable, View } from "react-native";
 import { Text } from "./Text";
 import { type Tone, toneColors, useTheme } from "./theme";
 
@@ -25,7 +20,7 @@ export function Chip({ label, tone }: { label: string; tone: Tone }) {
 				paddingVertical: theme.space["1"] / 2,
 			}}
 		>
-			<Text style={{ color: fg, fontSize: 12, fontWeight: "600" }}>
+			<Text type="caption" style={{ color: fg }}>
 				{label}
 			</Text>
 		</View>
@@ -62,7 +57,9 @@ export function SyncBanner({
 			}}
 		>
 			<CloudOff size={16} color={fg} />
-			<Text style={{ color: fg, flex: 1, fontSize: 13 }}>{banner.text}</Text>
+			<Text type="meta" style={{ color: fg, flex: 1 }}>
+				{banner.text}
+			</Text>
 			{onRetry && state.status === "waiting" ? (
 				<Pressable
 					accessibilityLabel="Retry now"
@@ -96,7 +93,10 @@ export function Empty({ text, busy }: { text: string; busy?: boolean }) {
 			}}
 		>
 			{busy ? <ActivityIndicator color={theme.color.textMuted} /> : null}
-			<Text style={{ color: theme.color.textMuted, textAlign: "center" }}>
+			<Text
+				type="body"
+				style={{ color: theme.color.textMuted, textAlign: "center" }}
+			>
 				{text}
 			</Text>
 		</View>
@@ -131,24 +131,13 @@ export function Button({
 			})}
 		>
 			<Text
+				type="button"
 				style={{
 					color: primary ? theme.color.onAccent : theme.color.accentText,
-					fontWeight: "600",
-					fontSize: 16,
 				}}
 			>
 				{label}
 			</Text>
 		</Pressable>
 	);
-}
-
-export function useTextStyles() {
-	const theme = useTheme();
-	const base: TextStyle = { color: theme.color.text };
-	return {
-		title: { ...base, fontSize: 17, fontWeight: "600" } as TextStyle,
-		body: { ...base, fontSize: 16, lineHeight: 24 } as TextStyle,
-		meta: { color: theme.color.textMuted, fontSize: 13 } as TextStyle,
-	};
 }
