@@ -155,9 +155,7 @@ function Table({
 					<View
 						style={{
 							flexDirection: "row",
-							borderBottomWidth: 1,
-							borderBottomColor: theme.color.border,
-							backgroundColor: theme.color.raised,
+							backgroundColor: theme.color.sunken,
 						}}
 					>
 						{result.columns.map((c) => (
@@ -177,7 +175,7 @@ function Table({
 						initialNumToRender={30}
 						windowSize={9}
 						contentContainerStyle={{ paddingBottom: theme.space["16"] }}
-						renderItem={({ item }) => {
+						renderItem={({ item, index }) => {
 							if (item.kind === "section")
 								return (
 									<Text
@@ -199,11 +197,11 @@ function Table({
 									onPress={() => openNote(ws, path)}
 									style={({ pressed }) => ({
 										flexDirection: "row",
-										borderBottomWidth: 1,
-										borderBottomColor: theme.color.borderSubtle,
 										backgroundColor: pressed
 											? theme.color.sunken
-											: "transparent",
+											: index % 2
+												? theme.color.raised
+												: "transparent",
 									})}
 								>
 									{item.kind === "row" ? (

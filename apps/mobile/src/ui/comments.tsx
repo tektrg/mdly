@@ -151,10 +151,12 @@ export function ThreadCard({
 	return (
 		<View
 			style={{
+				marginHorizontal: theme.space["3"],
+				marginBottom: theme.space["2"],
 				padding: theme.space["4"],
 				gap: theme.space["2"],
-				borderBottomWidth: 1,
-				borderBottomColor: theme.color.borderSubtle,
+				borderRadius: theme.radius.lg,
+				backgroundColor: theme.color.raised,
 				opacity: resolved ? 0.75 : 1,
 			}}
 		>
@@ -454,8 +456,6 @@ export function CommentsSheet({
 						flexDirection: "row",
 						alignItems: "center",
 						padding: theme.space["4"],
-						borderBottomWidth: 1,
-						borderBottomColor: theme.color.borderSubtle,
 					}}
 				>
 					<Text type="title" style={{ flex: 1 }}>

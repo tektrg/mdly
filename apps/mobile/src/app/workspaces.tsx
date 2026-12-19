@@ -87,10 +87,9 @@ export default function Workspaces() {
 						}
 					/>
 				}
+				contentContainerStyle={{ padding: theme.space["3"] }}
 				ItemSeparatorComponent={() => (
-					<View
-						style={{ height: 1, backgroundColor: theme.color.borderSubtle }}
-					/>
+					<View style={{ height: theme.space["2"] }} />
 				)}
 				renderItem={({ item }) => (
 					<Pressable
@@ -101,6 +100,7 @@ export default function Workspaces() {
 							flexDirection: "row",
 							alignItems: "center",
 							padding: theme.space["4"],
+							borderRadius: theme.radius.lg,
 							backgroundColor: pressed
 								? theme.color.sunken
 								: theme.color.raised,

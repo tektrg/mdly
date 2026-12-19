@@ -234,10 +234,11 @@ export default function Doc() {
 	const header = view ? (
 		<View
 			style={{
+				margin: theme.space["3"],
 				padding: theme.space["4"],
 				gap: theme.space["2"],
-				borderBottomWidth: 1,
-				borderBottomColor: theme.color.borderSubtle,
+				borderRadius: theme.radius.lg,
+				backgroundColor: theme.color.raised,
 			}}
 		>
 			<ReviewControl

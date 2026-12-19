@@ -154,11 +154,14 @@ export default function InboxScreen() {
 							onPress={() => open(item)}
 							onLongPress={() => showActions(item)}
 							style={({ pressed }) => ({
+								marginHorizontal: theme.space["3"],
+								marginBottom: theme.space["2"],
 								padding: theme.space["4"],
 								gap: theme.space["1"],
-								backgroundColor: pressed ? theme.color.sunken : "transparent",
-								borderBottomWidth: 1,
-								borderBottomColor: theme.color.borderSubtle,
+								borderRadius: theme.radius.lg,
+								backgroundColor: pressed
+									? theme.color.sunken
+									: theme.color.raised,
 								// Resolved threads stay listed below the open ones, faded.
 								opacity: item.state === "resolved" && !pressed ? 0.5 : 1,
 							})}
