@@ -16,6 +16,19 @@ export type {
 	LocalFile,
 } from "./fs.js";
 export { contentHash } from "./fs.js";
+export {
+	bypassesWorkspaceGitignore,
+	countSkippedByGitignore,
+	decideGitignoredScope,
+	GITIGNORED_COUNT_MAX_ENTRIES,
+	GITIGNORED_ROOT_FILES,
+	type GitignoredScopeVerdict,
+	type GitignoredTopRow,
+	isSecretPath,
+	listGitignoredTops,
+	normalizeGitignoredInclude,
+	SECRET_DENY_PATTERNS,
+} from "./gitignoredScope.js";
 export type { ExcludedTopInfo, SubtreeCount } from "./scope.js";
 export {
 	classifyExcludedTop,

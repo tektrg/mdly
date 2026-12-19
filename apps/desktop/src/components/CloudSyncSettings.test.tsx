@@ -22,6 +22,8 @@ const {
 	getCloudSyncPreview,
 	approveCloudSyncPendingFolder,
 	excludeCloudSyncPendingFolder,
+	getCloudSyncGitignored,
+	setCloudSyncGitignoredInclude,
 } = vi.hoisted(() => ({
 	getCloudSyncState: vi.fn(),
 	onCloudSyncStatusChange: vi.fn(),
@@ -32,6 +34,8 @@ const {
 	getCloudSyncPreview: vi.fn(),
 	approveCloudSyncPendingFolder: vi.fn(),
 	excludeCloudSyncPendingFolder: vi.fn(),
+	getCloudSyncGitignored: vi.fn(async () => ({ rows: [], skippedNotes: 0 })),
+	setCloudSyncGitignoredInclude: vi.fn(),
 }));
 
 vi.mock("../desktopApi", () => ({
@@ -45,6 +49,8 @@ vi.mock("../desktopApi", () => ({
 		getCloudSyncPreview,
 		approveCloudSyncPendingFolder,
 		excludeCloudSyncPendingFolder,
+		getCloudSyncGitignored,
+		setCloudSyncGitignoredInclude,
 	},
 }));
 

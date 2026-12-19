@@ -85,12 +85,14 @@ import {
 	onCloudSyncProgressChange,
 	onCloudSyncStatusChange,
 	prepareCloudSyncPreview,
+	readCloudSyncGitignored,
 	readCloudSyncWorkspaceState,
 	readRawWorkspaceConfigFile,
 	restartCloudSyncWatcher,
 	resumeCloudSyncForGrantedRoots,
 	retryPendingCloudSyncDeletions,
 	setCloudSyncExcludedFolders,
+	setCloudSyncGitignoredInclude,
 	stopAllCloudSync,
 } from "./cloudSyncWiring";
 import { inboxDocumentForPath, listInboxDocuments } from "./commentInbox";
@@ -2469,6 +2471,22 @@ function registerIpc() {
 				conflicts: plan.conflicts.length,
 			};
 		},
+	);
+
+	ipcMain.handle(
+		"desktop:cloud-sync-gitignored",
+		async (_event, { workspacePath }) =>
+			readCloudSyncGitignored(resolvePath(workspacePath)),
+	);
+
+	ipcMain.handle(
+		"desktop:cloud-sync-set-gitignored-include",
+		async (_event, { workspacePath, include }) =>
+			setCloudSyncGitignoredInclude(
+				resolvePath(workspacePath),
+				Array.isArray(include) ? include : [],
+				cloudSyncDeps(),
+			),
 	);
 
 	ipcMain.handle(

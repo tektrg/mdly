@@ -290,6 +290,22 @@ export type PendingFolder = {
 	discoveredAt: number;
 };
 
+/** One top-level entry hidden by the workspace .gitignore (Settings → Cloud Sync). */
+export type GitignoredTopRow = {
+	/** Folder name, or "." for loose files in the root. */
+	path: string;
+	markdownCount: number;
+	countIsLowerBound: boolean;
+	/** Secrets / always-pruned folders: never sync, whatever is ticked. */
+	alwaysExcluded: boolean;
+	ticked: boolean;
+};
+
+export type CloudSyncGitignoredState = {
+	rows: GitignoredTopRow[];
+	skippedNotes: number;
+};
+
 /** Structured sync progress — `scan` is indeterminate (no total until the walk ends). */
 export type SyncProgress = {
 	phase: "scan" | "push" | "pull" | "assets" | "done";
@@ -644,6 +660,15 @@ export type DesktopApi = {
 		workspacePath: string,
 		options: PrepareSyncPreviewOptions,
 	): Promise<SyncPreview>;
+	/** Settings → "Files hidden by .gitignore": gitignored top-level rows with Markdown counts. */
+	getCloudSyncGitignored(
+		workspacePath: string,
+	): Promise<CloudSyncGitignoredState>;
+	/** Saves the ticked gitignored folders ([] = Skip). */
+	setCloudSyncGitignoredInclude(
+		workspacePath: string,
+		include: string[],
+	): Promise<CloudSyncWorkspaceState>;
 	/** Approves a pending folder: it syncs from now on. */
 	approveCloudSyncPendingFolder(
 		workspacePath: string,

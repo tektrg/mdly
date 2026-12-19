@@ -110,6 +110,13 @@ const desktopApi = {
 			workspacePath,
 			...options,
 		}),
+	getCloudSyncGitignored: (workspacePath) =>
+		ipcRenderer.invoke("desktop:cloud-sync-gitignored", { workspacePath }),
+	setCloudSyncGitignoredInclude: (workspacePath, include) =>
+		ipcRenderer.invoke("desktop:cloud-sync-set-gitignored-include", {
+			workspacePath,
+			include,
+		}),
 	approveCloudSyncPendingFolder: (workspacePath, folderPath) =>
 		ipcRenderer.invoke("desktop:cloud-sync-approve-pending", {
 			workspacePath,

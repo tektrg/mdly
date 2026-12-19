@@ -216,6 +216,8 @@ export interface CreateNodeFileSystemOptions {
 	excludedFolders?: readonly string[];
 	/** Nested repos walked as "docs only" (their Markdown syncs, code never) instead of pruned — `syncDocsOnlyRepos(scope)`. */
 	docsOnlyRepos?: readonly string[];
+	/** Top-level gitignored entries the owner ticked to sync (`cloudSync.gitignoredInclude`); the workspace-root .gitignore no longer hides them. Secrets stay denied regardless. */
+	gitignoredInclude?: readonly string[];
 	/** Caps how many entries the notes/assets walk visits before throwing `WorkspaceTraversalLimitError`, instead of walking an unbounded tree. */
 	maxEntries?: number;
 	/** Caps how many directories the walk visits before throwing `WorkspaceDirectoryLimitError` — directories are what consume OS watch handles, so this is the watcher's actual constraint. */
@@ -243,6 +245,9 @@ export function createNodeFileSystem(
 	const walkOptions = {
 		excludedFolders: options?.excludedFolders,
 		docsOnlyRepos: options?.docsOnlyRepos,
+		gitignoredInclude: options?.gitignoredInclude,
+		// Hard deny list: secrets never sync, whatever is ticked.
+		denySecrets: true,
 		maxEntries: options?.maxEntries,
 		maxDirectories: options?.maxDirectories,
 		onVisit: options?.onScan,

@@ -34,6 +34,8 @@ export async function notesAndAssetsWalker(
 		maxDirectories: options?.maxDirectories,
 		pruneNestedRepos: true,
 		docsOnlyRepos: options?.docsOnlyRepos,
+		gitignoredInclude: options?.gitignoredInclude,
+		denySecrets: options?.denySecrets,
 		onVisit: options?.onVisit,
 		cache: options?.cache,
 	});

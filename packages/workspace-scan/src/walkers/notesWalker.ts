@@ -36,6 +36,10 @@ export interface NotesWalkerOptions {
 	cache?: WorkspaceWalkCache;
 	/** Nested repos walked as "docs only" instead of pruned (see `discoverWorkspaceFiles`). */
 	docsOnlyRepos?: readonly string[];
+	/** Ticked top-level entries the workspace-root .gitignore no longer hides (`gitignored-scope.ts`). */
+	gitignoredInclude?: readonly string[];
+	/** Never return secrets (`isSecretPath`). */
+	denySecrets?: boolean;
 }
 
 export async function notesWalker(
@@ -52,6 +56,8 @@ export async function notesWalker(
 		maxDirectories: options?.maxDirectories,
 		pruneNestedRepos: true,
 		docsOnlyRepos: options?.docsOnlyRepos,
+		gitignoredInclude: options?.gitignoredInclude,
+		denySecrets: options?.denySecrets,
 		onVisit: options?.onVisit,
 		cache: options?.cache,
 	});

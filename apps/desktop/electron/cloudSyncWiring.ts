@@ -24,12 +24,16 @@ import {
 	type CloudSyncConfig,
 	classifyExcludedTop,
 	countDocsOnlyRepoSubtree,
+	countSkippedByGitignore,
 	countSubtreeWithEarlyBail,
 	execute as executeSyncPlan,
 	type FolderSummaryEntry,
+	type GitignoredTopRow,
 	isOverPendingThreshold,
+	listGitignoredTops,
 	matchesExcludedPattern,
 	normalizeExcludedEntries,
+	normalizeGitignoredInclude,
 	type PendingFolder,
 	plan as planSync,
 	readConfigOrDefault,
@@ -165,6 +169,8 @@ export interface CloudSyncWiringDeps {
 	createWatcher?: (
 		workspaceRoot: string,
 		excludedFolders: readonly string[],
+		/** Ticked gitignored top-level entries (`cloudSync.gitignoredInclude`). */
+		gitignoredInclude?: readonly string[],
 	) => CloudSyncWatcher;
 	/**
 	 * Deletes a workspace's cloud copy (R36). Not a `SyncBackend` method — same
@@ -378,8 +384,13 @@ function defaultCreateSubscriber(opts: {
 function defaultCreateWatcher(
 	workspaceRoot: string,
 	excludedFolders: readonly string[],
+	gitignoredInclude: readonly string[] = [],
 ): CloudSyncWatcher {
-	return createRecursiveFsWatcher(workspaceRoot, excludedFolders);
+	return createRecursiveFsWatcher(
+		workspaceRoot,
+		excludedFolders,
+		gitignoredInclude,
+	);
 }
 
 /**
@@ -405,11 +416,12 @@ function defaultCreateWatcher(
 export function createRecursiveFsWatcher(
 	workspaceRoot: string,
 	excludedFolders: readonly string[],
+	gitignoredInclude: readonly string[] = [],
 ): CloudSyncWatcher {
 	const excluded = new Set(excludedFolders);
 	// Gitignore is evaluated on the paths fs.watch REPORTS — never by adding
 	// watchers (a per-path watcher population is what hung quit at 41k).
-	const gitignore = createGitignoreEvaluator(workspaceRoot);
+	const gitignore = createGitignoreEvaluator(workspaceRoot, gitignoredInclude);
 	const listeners = new Map<string, Set<(arg?: unknown) => void>>();
 	const emit = (event: string, arg?: unknown) => {
 		for (const listener of listeners.get(event) ?? []) listener(arg);
@@ -1537,6 +1549,8 @@ export async function startCloudSyncWatcherIfEnabled(
 				],
 				// Repos the owner ticked "Sync docs" for: walked for Markdown only.
 				docsOnlyRepos: effectiveSyncDocsOnlyRepos(fresh),
+				// Gitignored top-level folders the owner ticked to sync.
+				gitignoredInclude: freshSync?.gitignoredInclude,
 				maxEntries: SYNC_MAX_ENTRIES,
 				maxDirectories: SYNC_MAX_DIRECTORIES,
 				// Honest indeterminate progress: a throttled count-up ("scanned N
@@ -1616,10 +1630,11 @@ export async function startCloudSyncWatcherIfEnabled(
 		},
 	);
 
-	const watcher = createWatcher(workspaceRoot, [
-		...excludedFolders,
-		...pendingFolders.map((p) => p.path),
-	]);
+	const watcher = createWatcher(
+		workspaceRoot,
+		[...excludedFolders, ...pendingFolders.map((p) => p.path)],
+		freshSync?.gitignoredInclude ?? [],
+	);
 	handle.watcher = watcher;
 	const onFsEvent = () =>
 		scheduleSync(workspaceRoot, handle, backend, cloudFs, debounceMs);
@@ -1840,6 +1855,7 @@ export async function enableCloudSyncForWorkspace(
 		approvedFolders: existing.cloudSync?.approvedFolders
 			? [...existing.cloudSync.approvedFolders]
 			: undefined,
+		gitignoredInclude: existing.cloudSync?.gitignoredInclude,
 	});
 
 	return startCloudSyncWatcherIfEnabled(options.workspaceRoot, deps);
@@ -2098,6 +2114,7 @@ export async function prepareCloudSyncPreview(
 		excludedFolders: existing.cloudSync?.excludedFolders,
 		pendingFolders: existing.cloudSync?.pendingFolders,
 		approvedFolders: existing.cloudSync?.approvedFolders,
+		gitignoredInclude: existing.cloudSync?.gitignoredInclude,
 	});
 	const prepared = await readConfigOrDefault(fsAdapter, options.workspaceRoot);
 	const preparedSync = prepared.cloudSync as CloudSyncConfig | undefined;
@@ -2108,6 +2125,7 @@ export async function prepareCloudSyncPreview(
 		createNodeFileSystem({
 			excludedFolders: [...excluded, ...pendingPaths],
 			docsOnlyRepos: effectiveSyncDocsOnlyRepos(prepared),
+			gitignoredInclude: preparedSync?.gitignoredInclude,
 			maxEntries: SYNC_MAX_ENTRIES,
 			maxDirectories: SYNC_MAX_DIRECTORIES,
 			onScan: (() => {
@@ -2245,6 +2263,55 @@ export async function detectAndHoldPendingFolders(
 		);
 	}
 	return newly;
+}
+
+export interface CloudSyncGitignoredState {
+	/** Top-level entries hidden by the workspace .gitignore, with Markdown counts. */
+	rows: GitignoredTopRow[];
+	/** Notes in unticked, syncable rows — "N notes skipped by .gitignore". */
+	skippedNotes: number;
+}
+
+/**
+ * Settings → "Files hidden by .gitignore". Counts walk each gitignored top
+ * once with async fs (bounded), so the window never waits on it.
+ */
+export async function readCloudSyncGitignored(
+	workspaceRoot: string,
+): Promise<CloudSyncGitignoredState> {
+	const config = await readConfigOrDefault(
+		createNodeFileSystem(),
+		workspaceRoot,
+	);
+	const rows = await listGitignoredTops(workspaceRoot, {
+		gitignoredInclude: config.cloudSync?.gitignoredInclude,
+		excludedEntries: effectiveSyncExcludedEntries(config),
+	});
+	return { rows, skippedNotes: countSkippedByGitignore(rows) };
+}
+
+/**
+ * Persists the ticked gitignored folders ([] = "Skip") and restarts a live
+ * watcher, whose start re-runs the large-folder detect — a big ticked folder
+ * lands in "Folders waiting for approval" instead of syncing at once.
+ */
+export async function setCloudSyncGitignoredInclude(
+	workspaceRoot: string,
+	include: readonly string[],
+	deps: CloudSyncWiringDeps,
+): Promise<CloudSyncWorkspaceState> {
+	const fsAdapter = createNodeFileSystem();
+	const config = await readConfigOrDefault(fsAdapter, workspaceRoot);
+	const cloudSync = config.cloudSync as CloudSyncConfig | undefined;
+	if (!cloudSync)
+		throw new Error("Turn Cloud Sync on for this workspace first.");
+	const normalized = normalizeGitignoredInclude(include);
+	await writeCloudSyncConfig(fsAdapter, workspaceRoot, {
+		...cloudSync,
+		gitignoredInclude: normalized.length > 0 ? normalized : undefined,
+	});
+	await restartWatcherPreservingVetting(workspaceRoot, deps);
+	return readCloudSyncWorkspaceState(workspaceRoot);
 }
 
 /** Approves a pending folder: it syncs from now on. Restarts a live watcher so the newly-included subtree is actually watched. */

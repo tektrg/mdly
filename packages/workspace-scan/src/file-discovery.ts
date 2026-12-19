@@ -2,6 +2,11 @@ import { type Dirent, Stats, statSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import ignore from "ignore";
+import {
+	bypassesWorkspaceGitignore,
+	isSecretPath,
+	normalizeGitignoredInclude,
+} from "./gitignored-scope.js";
 
 export * from "./files-scope.js";
 export {
@@ -119,6 +124,14 @@ export type WorkspaceDiscoveryOptions = {
 	 * Repos nested inside a chosen repo stay pruned unless listed themselves.
 	 */
 	docsOnlyRepos?: readonly string[];
+	/**
+	 * Top-level entries the workspace-ROOT ignore sources no longer hide
+	 * (Cloud Sync "Files hidden by .gitignore" → Choose folders); see
+	 * `gitignored-scope.ts`. Nested ignore files still apply inside them.
+	 */
+	gitignoredInclude?: readonly string[];
+	/** Never return secrets (`isSecretPath`) — the sync walkers enable it. */
+	denySecrets?: boolean;
 	signal?: AbortSignal;
 	isVisibleFolderName?: (folderName: string) => boolean;
 	/**
@@ -224,6 +237,8 @@ type DiscoveryContext = {
 	docsOnlyRepos: ReadonlySet<string>;
 	/** Absolute walk paths of the docs-only repos actually entered. */
 	docsOnlyRoots: string[];
+	gitignoredInclude: readonly string[];
+	denySecrets: boolean;
 	startedAtMs: number;
 	stats: Omit<WorkspaceDiscoveryStats, "durationMs">;
 	errors: WorkspaceDiscoveryError[];
@@ -557,7 +572,30 @@ function isIgnoredByRules(
 	 * `isIgnoredPath` probes) keeps testing both forms.
 	 */
 	kind?: "file" | "directory",
+	scope?: { gitignoredInclude: readonly string[]; denySecrets: boolean },
 ): boolean {
+	const scopeRelative =
+		scope && (scope.denySecrets || scope.gitignoredInclude.length > 0)
+			? relativeWithin(workspaceRootPath, candidatePath)
+					.split(path.sep)
+					.join("/")
+			: "";
+	if (
+		scope?.denySecrets &&
+		scopeRelative !== "" &&
+		!scopeRelative.startsWith("..") &&
+		isSecretPath(scopeRelative)
+	)
+		return true;
+	const skipRootRules =
+		scope !== undefined &&
+		scopeRelative !== "" &&
+		!scopeRelative.startsWith("..") &&
+		bypassesWorkspaceGitignore(
+			scopeRelative,
+			kind === "directory",
+			scope.gitignoredInclude,
+		);
 	if (
 		isAlwaysIgnoredWorkspacePath(
 			candidatePath,
@@ -585,6 +623,7 @@ function isIgnoredByRules(
 
 	let ignored = false;
 	for (const { dir, matcher } of rules) {
+		if (skipRootRules && dir === workspaceRootPath) continue;
 		const relative = relativeWithin(dir, candidatePath);
 		if (
 			relative === "" ||
@@ -1019,6 +1058,7 @@ async function walkDirectory(
 							: entry.isFile()
 								? "file"
 								: undefined,
+						context,
 					),
 				);
 	if (listingEntry?.entries === entries && ignoredFlags !== reusable?.flags)
@@ -1228,8 +1268,12 @@ export async function discoverWorkspaceFiles(
 			),
 		),
 		docsOnlyRoots: [],
+		gitignoredInclude: normalizeGitignoredInclude(options.gitignoredInclude),
+		denySecrets: options.denySecrets === true,
 		exclusionKey: JSON.stringify([
 			workspaceRoot,
+			normalizeGitignoredInclude(options.gitignoredInclude),
+			options.denySecrets === true,
 			[...alwaysIgnoredDirectoryNames],
 			[...(options.alwaysIgnoredDirectoryNames ?? [])],
 		]),
@@ -1297,6 +1341,8 @@ export async function discoverWorkspaceFiles(
 				workspaceRoot,
 				alwaysIgnoredDirectoryNames,
 				context.excludedEntries,
+				undefined,
+				context,
 			),
 		errors: context.errors,
 	};

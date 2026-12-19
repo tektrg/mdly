@@ -20,7 +20,9 @@ export * from "./files-scope.js";
 export {
 	createGitignoreEvaluator,
 	type GitignoreEvaluator,
+	loadWorkspaceRootIgnoreRules,
 } from "./gitignore-evaluator.js";
+export * from "./gitignored-scope.js";
 export { assetsWalker, MAX_ASSET_SIZE } from "./walkers/assetsWalker.js";
 export {
 	countDocsOnlyRepoNotes,

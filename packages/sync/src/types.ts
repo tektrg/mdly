@@ -54,6 +54,10 @@ export const WorkspaceConfigSchema = z
 				// approved path (stale watcher backlog must not un-approve),
 				// and restarts/enables carry it over like exclusions.
 				approvedFolders: z.array(z.string()).optional(),
+				// "Files hidden by .gitignore" → Choose folders: top-level
+				// gitignored folders (and "." for loose root files) the owner
+				// ticked to sync. Absent/empty = "Skip" (old configs).
+				gitignoredInclude: z.array(z.string()).optional(),
 			})
 			.optional(),
 	})

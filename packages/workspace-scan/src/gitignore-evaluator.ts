@@ -2,6 +2,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import ignore from "ignore";
 import { rootExtraIgnoreFiles } from "./file-discovery.js";
+import {
+	bypassesWorkspaceGitignore,
+	normalizeGitignoredInclude,
+} from "./gitignored-scope.js";
 
 const IGNORE_FILE_NAMES = [".gitignore", ".ignore"];
 
@@ -30,8 +34,11 @@ async function readIfPresent(filePath: string): Promise<string | null> {
  */
 export function createGitignoreEvaluator(
 	workspaceRoot: string,
+	/** Ticked top-level entries the root ignore sources no longer hide (`gitignored-scope.ts`). */
+	gitignoredInclude: readonly string[] = [],
 ): GitignoreEvaluator {
 	const root = path.resolve(workspaceRoot);
+	const include = normalizeGitignoredInclude(gitignoredInclude);
 	const matcherByDir = new Map<
 		string,
 		Promise<ReturnType<typeof ignore> | null>
@@ -57,8 +64,13 @@ export function createGitignoreEvaluator(
 	const isPathIgnored = async (segments: string[], isFolder: boolean) => {
 		let ignored = false;
 		let dir = root;
+		const skipRoot = bypassesWorkspaceGitignore(
+			segments.join("/"),
+			isFolder,
+			include,
+		);
 		for (let index = 0; index < segments.length; index += 1) {
-			const matcher = await loadMatcher(dir);
+			const matcher = index === 0 && skipRoot ? null : await loadMatcher(dir);
 			if (matcher) {
 				const rel = segments.slice(index).join("/");
 				const result = matcher.test(isFolder ? `${rel}/` : rel);
@@ -96,6 +108,28 @@ export function createGitignoreEvaluator(
 		},
 		isIgnoreFile(absolutePath) {
 			return IGNORE_FILE_NAMES.includes(path.basename(absolutePath));
+		},
+	};
+}
+
+/**
+ * The workspace-ROOT ignore sources only (root `.gitignore`/`.ignore`, git's
+ * root extras) — exactly what a "Files hidden by .gitignore" tick bypasses.
+ * Used to list which top-level entries those rules hide.
+ */
+export async function loadWorkspaceRootIgnoreRules(workspaceRoot: string) {
+	const root = path.resolve(workspaceRoot);
+	const files = [
+		...IGNORE_FILE_NAMES.map((name) => path.join(root, name)),
+		...rootExtraIgnoreFiles({ workspaceRootPath: root }),
+	];
+	const contents = await Promise.all(files.map(readIfPresent));
+	const matcher = ignore().add(
+		contents.filter((text): text is string => !!text).join("\n"),
+	);
+	return {
+		ignoresTop(name: string, isDirectory: boolean): boolean {
+			return matcher.ignores(isDirectory ? `${name}/` : name);
 		},
 	};
 }

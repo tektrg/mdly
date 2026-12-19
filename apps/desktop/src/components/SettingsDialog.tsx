@@ -53,6 +53,11 @@ import {
 } from "../store/state";
 import { CloudSyncReviewDialog } from "./CloudSyncReviewDialog";
 import { FilesScopeSettings } from "./FilesScopeSettings";
+import {
+	GitignoredSkippedLine,
+	GitignoredSyncSettings,
+	useCloudSyncGitignored,
+} from "./GitignoredSyncSettings";
 
 export type SettingsPaneGroup = "main" | "footer";
 
@@ -595,6 +600,10 @@ export function CloudSyncSettings({
 	const [actionError, setActionError] = useState<string | null>(null);
 	const [progress, setProgress] = useState<SyncProgress | null>(null);
 	const [reviewOpen, setReviewOpen] = useState(false);
+	const gitignored = useCloudSyncGitignored(
+		workspacePath ?? "",
+		Boolean(workspacePath && state?.backgroundSync),
+	);
 	useEffect(() => {
 		if (!workspacePath) {
 			setState(null);
@@ -736,6 +745,11 @@ export function CloudSyncSettings({
 						{state.status === "syncing" && (
 							<SyncProgressLine progress={progress} />
 						)}
+						{gitignored.state && (
+							<GitignoredSkippedLine
+								skippedNotes={gitignored.state.skippedNotes}
+							/>
+						)}
 					</span>
 					<button
 						className="h-8 shrink-0 rounded-full bg-mdly-control px-3 text-[11px] text-foreground outline-hidden disabled:opacity-50"
@@ -839,6 +853,19 @@ export function CloudSyncSettings({
 							))}
 						</ul>
 					</div>
+				)}
+				{state.backgroundSync && (
+					<GitignoredSyncSettings
+						workspacePath={workspacePath}
+						state={gitignored.state}
+						onSaved={setState}
+						onStateChange={gitignored.setState}
+					/>
+				)}
+				{gitignored.error && (
+					<span className="text-[11px] leading-4 text-destructive">
+						{gitignored.error}
+					</span>
 				)}
 				{actionError && (
 					<span className="text-[11px] leading-4 text-destructive">
