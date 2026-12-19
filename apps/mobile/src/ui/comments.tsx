@@ -10,7 +10,9 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { FlatList, Modal, Pressable, View } from "react-native";
 import { loadDraft, saveDraft } from "../lib/cache";
+import { hitSlopFor } from "../model/touch";
 import { Button, Chip } from "./components";
+import { Pill } from "./controls";
 import { Text, TextInput } from "./Text";
 import { useTheme } from "./theme";
 
@@ -45,14 +47,8 @@ export function WriteStatus({
 				<Text type="meta" style={{ color: theme.color.need }}>
 					Not sent: {status.error}
 				</Text>
-				<Pressable accessibilityRole="button" onPress={onRetry} hitSlop={8}>
-					<Text style={{ color: theme.color.accentText, fontWeight: "600" }}>
-						Retry
-					</Text>
-				</Pressable>
-				<Pressable accessibilityRole="button" onPress={onDiscard} hitSlop={8}>
-					<Text style={{ color: theme.color.textSecondary }}>Discard</Text>
-				</Pressable>
+				<Pill plain label="Retry" onPress={onRetry} />
+				<Pill plain tone="muted" label="Discard" onPress={onDiscard} />
 			</View>
 		);
 	return null;
@@ -255,7 +251,7 @@ export function ReviewControl({
 				accessibilityRole="button"
 				accessibilityLabel={`Review status: ${value ?? "not set"}. Change`}
 				onPress={() => setOpen((o) => !o)}
-				hitSlop={8}
+				hitSlop={hitSlopFor(96, 24)}
 			>
 				{value ? (
 					<Chip label={`Review: ${value} ▾`} tone={reviewTone(value)} />
@@ -371,7 +367,7 @@ export function NewThreadSheet({
 					<Text type="title" style={{ flex: 1 }}>
 						Comment on a passage
 					</Text>
-					<Button kind="plain" label="Cancel" onPress={onClose} />
+					<Pill plain label="Cancel" onPress={onClose} />
 				</View>
 				<Text type="meta">
 					Select the words to comment on (the whole passage is selected).
@@ -465,7 +461,7 @@ export function CommentsSheet({
 					<Text type="title" style={{ flex: 1 }}>
 						Comments{shown.length ? ` (${shown.length})` : ""}
 					</Text>
-					<Button kind="plain" label="Done" onPress={onClose} />
+					<Pill plain label="Done" onPress={onClose} />
 				</View>
 				<FlatList
 					data={shown}

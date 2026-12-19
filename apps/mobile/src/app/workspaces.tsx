@@ -13,6 +13,7 @@ import {
 import { describe } from "../lib/errors";
 import { authOf } from "../lib/session";
 import { Empty, Screen } from "../ui/components";
+import { IconButton } from "../ui/controls";
 import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
 
@@ -56,13 +57,12 @@ export default function Workspaces() {
 			<Stack.Screen
 				options={{
 					headerRight: () => (
-						<Pressable
-							accessibilityLabel="Sign out"
-							hitSlop={12}
+						<IconButton
+							icon={LogOut}
+							label="Sign out"
+							color={theme.color.textMuted}
 							onPress={() => void signOut()}
-						>
-							<LogOut size={20} color={theme.color.textMuted} />
-						</Pressable>
+						/>
 					),
 				}}
 			/>

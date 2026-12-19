@@ -44,6 +44,7 @@ import {
 	ThreadCard,
 } from "../../../ui/comments";
 import { Button, Empty, Screen, SyncBanner } from "../../../ui/components";
+import { IconButton } from "../../../ui/controls";
 import { MarkdownBlock } from "../../../ui/MarkdownBlock";
 import { Text } from "../../../ui/Text";
 import { useTheme } from "../../../ui/theme";
@@ -298,50 +299,22 @@ export default function Doc() {
 							style={{
 								flexDirection: "row",
 								alignItems: "center",
-								gap: theme.space["4"],
+								gap: theme.space["3"],
 							}}
 						>
-							<Pressable
-								accessibilityRole="button"
-								accessibilityLabel={summary.label}
-								hitSlop={12}
+							<IconButton
+								icon={MessageSquare}
+								label={summary.label}
+								badge={summary.open}
+								color={summary.open ? theme.color.accentText : theme.color.text}
 								onPress={() => setCommentsOpen(true)}
-								style={{
-									flexDirection: "row",
-									alignItems: "center",
-									gap: theme.space["1"],
-								}}
-							>
-								<MessageSquare
-									size={20}
-									color={
-										summary.open ? theme.color.accentText : theme.color.text
-									}
-								/>
-								{summary.open ? (
-									<Text
-										style={{
-											color: theme.color.accentText,
-											fontWeight: "600",
-										}}
-									>
-										{summary.open}
-									</Text>
-								) : null}
-							</Pressable>
-							<Pressable
-								accessibilityLabel={
-									pinned ? "Stop keeping offline" : "Keep offline"
-								}
-								hitSlop={12}
+							/>
+							<IconButton
+								icon={pinned ? PinOff : Pin}
+								label={pinned ? "Stop keeping offline" : "Keep offline"}
+								color={pinned ? theme.color.accentText : theme.color.text}
 								onPress={() => void togglePin()}
-							>
-								{pinned ? (
-									<PinOff size={20} color={theme.color.accentText} />
-								) : (
-									<Pin size={20} color={theme.color.text} />
-								)}
-							</Pressable>
+							/>
 						</View>
 					),
 				}}

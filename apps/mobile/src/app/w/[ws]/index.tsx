@@ -13,6 +13,7 @@ import { useWorkspaceSync } from "../../../lib/appState";
 import { listFileMeta } from "../../../lib/cache";
 import { useInbox } from "../../../lib/inboxRead";
 import { Empty, Screen, SyncBanner } from "../../../ui/components";
+import { IconButton } from "../../../ui/controls";
 import { Text, TextInput } from "../../../ui/Text";
 import { useTheme } from "../../../ui/theme";
 
@@ -59,49 +60,24 @@ export default function Docs() {
 							style={{
 								flexDirection: "row",
 								alignItems: "center",
-								gap: theme.space["5"],
+								gap: theme.space["3"],
 							}}
 						>
-							<Pressable
-								accessibilityLabel="Views"
-								hitSlop={12}
+							<IconButton
+								icon={LayoutGrid}
+								label="Views"
 								onPress={() =>
 									router.push({ pathname: "/w/[ws]/views", params: { ws } })
 								}
-							>
-								<LayoutGrid size={20} color={theme.color.text} />
-							</Pressable>
-							<Pressable
-								accessibilityLabel={
-									unreadCount ? `Inbox, ${unreadCount} unread` : "Inbox"
-								}
-								hitSlop={12}
+							/>
+							<IconButton
+								icon={Inbox}
+								label={unreadCount ? `Inbox, ${unreadCount} unread` : "Inbox"}
+								badge={unreadCount}
 								onPress={() =>
 									router.push({ pathname: "/w/[ws]/inbox", params: { ws } })
 								}
-							>
-								<Inbox size={20} color={theme.color.text} />
-								{unreadCount > 0 ? (
-									<View
-										style={{
-											position: "absolute",
-											top: -6,
-											right: -10,
-											minWidth: 16,
-											minHeight: 16,
-											borderRadius: theme.radius.full,
-											paddingHorizontal: theme.space["1"],
-											alignItems: "center",
-											justifyContent: "center",
-											backgroundColor: theme.color.accent,
-										}}
-									>
-										<Text type="badge" style={{ color: theme.color.onAccent }}>
-											{unreadCount > 99 ? "99+" : unreadCount}
-										</Text>
-									</View>
-								) : null}
-							</Pressable>
+							/>
 						</View>
 					),
 				}}

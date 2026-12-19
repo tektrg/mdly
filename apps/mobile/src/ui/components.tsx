@@ -3,6 +3,7 @@ import { syncBanner } from "@mdly/team-view";
 import { CloudOff, RefreshCw } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
+import { IconButton } from "./controls";
 import { Text } from "./Text";
 import { type Tone, toneColors, useTheme } from "./theme";
 
@@ -61,13 +62,12 @@ export function SyncBanner({
 				{banner.text}
 			</Text>
 			{onRetry && state.status === "waiting" ? (
-				<Pressable
-					accessibilityLabel="Retry now"
+				<IconButton
+					icon={RefreshCw}
+					label="Retry now"
+					color={fg}
 					onPress={onRetry}
-					hitSlop={12}
-				>
-					<RefreshCw size={16} color={fg} />
-				</Pressable>
+				/>
 			) : null}
 		</View>
 	);

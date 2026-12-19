@@ -13,6 +13,7 @@ import { Alert, FlatList, Pressable, View } from "react-native";
 import { useWorkspaceSync } from "../../../lib/appState";
 import { useInbox } from "../../../lib/inboxRead";
 import { Chip, Empty, Screen, SyncBanner } from "../../../ui/components";
+import { Pill } from "../../../ui/controls";
 import { Text } from "../../../ui/Text";
 import { useTheme } from "../../../ui/theme";
 
@@ -26,40 +27,6 @@ const READ_FILTERS: { key: InboxReadFilter; label: string }[] = [
 	{ key: "all", label: "All" },
 	{ key: "unread", label: "Unread" },
 ];
-
-function FilterPill({
-	label,
-	selected,
-	onPress,
-}: {
-	label: string;
-	selected: boolean;
-	onPress: () => void;
-}) {
-	const theme = useTheme();
-	return (
-		<Pressable
-			accessibilityRole="button"
-			accessibilityState={{ selected }}
-			onPress={onPress}
-			style={{
-				paddingHorizontal: theme.space["3"],
-				paddingVertical: theme.space["2"],
-				borderRadius: theme.radius.full,
-				backgroundColor: selected ? theme.color.accentSoft : theme.color.sunken,
-			}}
-		>
-			<Text
-				style={{
-					color: selected ? theme.color.accentText : theme.color.textSecondary,
-					fontWeight: "600",
-				}}
-			>
-				{label}
-			</Text>
-		</Pressable>
-	);
-}
 
 /**
  * Every comment thread in the workspace (same rules as the Mac Inbox), recent
@@ -133,7 +100,7 @@ export default function InboxScreen() {
 				}}
 			>
 				{FILTERS.map((f) => (
-					<FilterPill
+					<Pill
 						key={f.key}
 						label={f.label}
 						selected={filter === f.key}
@@ -151,7 +118,7 @@ export default function InboxScreen() {
 				}}
 			>
 				{READ_FILTERS.map((f) => (
-					<FilterPill
+					<Pill
 						key={f.key}
 						label={
 							f.key === "unread" && unread.size
@@ -163,24 +130,12 @@ export default function InboxScreen() {
 					/>
 				))}
 				<View style={{ flex: 1 }} />
-				<Pressable
-					accessibilityRole="button"
+				<Pill
+					plain
+					label="Mark all read"
 					disabled={unread.size === 0}
 					onPress={() => inbox.markAllRead(rows ?? [])}
-					hitSlop={8}
-				>
-					<Text
-						style={{
-							color:
-								unread.size === 0
-									? theme.color.textFaint
-									: theme.color.accentText,
-							fontWeight: "600",
-						}}
-					>
-						Mark all read
-					</Text>
-				</Pressable>
+				/>
 			</View>
 			<FlatList
 				data={visible}
