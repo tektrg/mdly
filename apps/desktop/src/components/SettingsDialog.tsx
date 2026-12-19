@@ -429,6 +429,10 @@ export function AppearanceSettings() {
 					</select>
 				</label>
 			</div>
+			<p className="text-[11px] leading-4 text-muted-foreground [margin-block-start:0.5rem]">
+				Editor and heading fonts show on your phone when you are signed in to
+				sync. Teammates keep their own.
+			</p>
 			<label className="flex items-start justify-between gap-4 rounded-mdly-control bg-foreground/[0.04] [padding-block:0.625rem] [padding-inline:0.75rem] [margin-block-start:1rem]">
 				<span className="flex min-w-0 flex-col gap-1">
 					<span className="text-[11px] font-medium text-foreground">
